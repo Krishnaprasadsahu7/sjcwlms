@@ -45,3 +45,13 @@ it('prefers stored values over defaults and clears cache on set', function () {
     Settings::set('bulk_upload_enabled', false);
     expect(\App\Models\Setting::count())->toBe(1);
 });
+
+it('binds the settings store as a singleton and caches reads per request', function () {
+    expect(app(\App\Support\SettingsStore::class))->toBe(app(\App\Support\SettingsStore::class));
+
+    \Illuminate\Support\Facades\DB::enableQueryLog();
+    \Illuminate\Support\Facades\DB::flushQueryLog();
+    Settings::get('college_name');
+    Settings::get('college_name');
+    expect(\Illuminate\Support\Facades\DB::getQueryLog())->toHaveCount(1);
+});
