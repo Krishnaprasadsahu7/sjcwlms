@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\Role;
 use App\Http\Controllers\ProfileController;
 use Illuminate\Support\Facades\Route;
 
@@ -8,8 +9,18 @@ Route::get('/', function () {
 });
 
 Route::get('/dashboard', function () {
-    return view('dashboard');
-})->middleware(['auth', 'verified'])->name('dashboard');
+    return redirect(auth()->user()->role === Role::Student ? '/student' : '/admin');
+})->middleware('auth')->name('dashboard');
+
+Route::middleware(['auth', 'role:super_admin,dept_admin,faculty'])
+    ->prefix('admin')->name('admin.')->group(function () {
+        Route::view('/', 'admin.dashboard')->name('dashboard');
+    });
+
+Route::middleware(['auth', 'role:student'])
+    ->prefix('student')->name('student.')->group(function () {
+        Route::view('/', 'student.dashboard')->name('dashboard');
+    });
 
 Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
