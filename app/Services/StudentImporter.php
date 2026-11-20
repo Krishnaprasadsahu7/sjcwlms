@@ -77,7 +77,12 @@ class StudentImporter
                 'password' => Str::random(40),
             ]);
             $user->save();
-            Password::sendResetLink(['email' => $user->email]);
+            try {
+                Password::sendResetLink(['email' => $user->email]);
+            } catch (\Throwable $e) {
+                report($e);
+                $result->emailFailed[] = ['row' => $rowNumber, 'email' => $user->email];
+            }
 
             $seenRolls[strtolower($roll)] = true;
             $seenEmails[$email] = true;

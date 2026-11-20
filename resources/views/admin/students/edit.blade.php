@@ -22,14 +22,16 @@
                     @endforeach
                 </select>
             </div>
+            @if ($user->status !== \App\Enums\UserStatus::Pending)
             <div class="mb-4">
                 <label class="block text-sm font-medium" for="status">Status</label>
                 <select id="status" name="status" class="mt-1 w-full border-gray-300 rounded">
-                    @foreach (\App\Enums\UserStatus::cases() as $st)
-                        <option value="{{ $st->value }}" @selected(old('status', $user->status->value) === $st->value)>{{ ucfirst($st->value) }}</option>
+                    @foreach (['active', 'disabled'] as $st)
+                        <option value="{{ $st }}" @selected(old('status', $user->status->value) === $st)>{{ ucfirst($st) }}</option>
                     @endforeach
                 </select>
             </div>
+            @endif
             <x-primary-button>Save</x-primary-button>
         </form>
     </div>

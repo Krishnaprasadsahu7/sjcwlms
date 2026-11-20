@@ -2,7 +2,6 @@
 
 namespace App\Http\Requests\Admin;
 
-use App\Enums\UserStatus;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -30,7 +29,7 @@ class StudentRequest extends FormRequest
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($id)],
             'phone' => ['nullable', 'string', 'max:30'],
             'department_id' => ['nullable', 'integer', 'exists:departments,id'],
-            'status' => ['required', Rule::enum(UserStatus::class)],
+            'status' => ['sometimes', 'in:active,disabled'],
         ];
     }
 }

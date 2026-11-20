@@ -7,6 +7,7 @@ use App\Models\Department;
 use App\Models\User;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Password;
 
 it('lets super admin appoint a department admin and sends set-password email', function () {
     Notification::fake();
@@ -115,4 +116,14 @@ it('refuses to demote the last active super admin but allows it with another', f
     User::factory()->superAdmin()->create();
     $this->actingAs($only)->put(route('admin.staff.update', $only), $payload)->assertRedirect();
     expect($only->fresh()->role)->toBe(Role::DeptAdmin);
+});
+
+it('keeps the staff member created and warns when the set-password email fails', function () {
+    Password::shouldReceive('sendResetLink')->andThrow(new RuntimeException('smtp down'));
+    $d = Department::factory()->create();
+    $this->actingAs(User::factory()->superAdmin()->create())
+        ->post(route('admin.staff.store'), ['name' => 'Dr Rao', 'email' => 'rao@college.edu', 'role' => 'faculty', 'department_id' => $d->id])
+        ->assertRedirect(route('admin.staff.index'))
+        ->assertSessionHas('warning', 'Staff member created, but the set-password email could not be sent. Use “Forgot password” to resend.');
+    expect(User::where('email', 'rao@college.edu')->exists())->toBeTrue();
 });

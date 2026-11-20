@@ -2,6 +2,7 @@
     <x-slot name="header"><h2 class="font-semibold text-xl text-gray-800 leading-tight">Staff</h2></x-slot>
     <div class="py-6 max-w-5xl mx-auto sm:px-6 lg:px-8">
         @if (session('status'))<p class="mb-4 text-green-700">{{ session('status') }}</p>@endif
+        @if (session('warning'))<p class="mb-4 text-amber-700">{{ session('warning') }}</p>@endif
         @if ($errors->any())
             <div class="mb-4 text-red-600 text-sm"><ul>@foreach ($errors->all() as $e)<li>{{ $e }}</li>@endforeach</ul></div>
         @endif

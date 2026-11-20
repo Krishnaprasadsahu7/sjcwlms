@@ -25,6 +25,7 @@ class StaffController extends Controller
     {
         Gate::authorize('viewStaff', User::class);
         $actor = $request->user();
+        abort_if(! $actor->isSuperAdmin() && $actor->department_id === null, 403);
 
         $query = User::with('department')
             ->whereIn('role', [Role::SuperAdmin->value, Role::DeptAdmin->value, Role::Faculty->value])
@@ -69,7 +70,14 @@ class StaffController extends Controller
         $user->save();
         Audit::log('user.created', $user, ['role' => $role->value, 'department_id' => $department?->id]);
 
-        Password::sendResetLink(['email' => $user->email]);
+        try {
+            Password::sendResetLink(['email' => $user->email]);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return redirect()->route('admin.staff.index')
+                ->with('warning', 'Staff member created, but the set-password email could not be sent. Use “Forgot password” to resend.');
+        }
 
         return redirect()->route('admin.staff.index')->with('status', 'Staff member added. A set-password email was sent.');
     }

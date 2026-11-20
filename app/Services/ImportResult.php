@@ -8,4 +8,7 @@ final class ImportResult
 
     /** @var list<array{row:int, reason:string}> */
     public array $skipped = [];
+
+    /** @var list<array{row:int, email:string}> */
+    public array $emailFailed = [];
 }

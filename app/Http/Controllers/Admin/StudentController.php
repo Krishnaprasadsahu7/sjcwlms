@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Enums\Role;
+use App\Enums\UserStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StudentRequest;
 use App\Models\Department;
@@ -17,6 +18,7 @@ class StudentController extends Controller
     public function index(Request $request): View
     {
         $actor = $request->user();
+        abort_if(! $actor->isSuperAdmin() && $actor->department_id === null, 403);
         $query = User::with('department')->where('role', Role::Student->value)->orderBy('name');
 
         if ($actor->isSuperAdmin()) {
@@ -53,11 +55,19 @@ class StudentController extends Controller
             'phone' => $data['phone'] ?? null,
             'department_id' => $data['department_id'] ?? null,
         ]);
-        $user->forceFill(['status' => $data['status']]);
         $changed = array_keys($user->getDirty());
         $user->save();
         if ($changed) {
             Audit::log('student.updated', $user, ['changed' => $changed]);
+        }
+
+        // Pending students are decided through Approvals, never via this form.
+        if (isset($data['status']) && $user->status !== UserStatus::Pending) {
+            $new = UserStatus::from($data['status']);
+            if ($new !== $user->status) {
+                $user->forceFill(['status' => $new])->save();
+                Audit::log($new === UserStatus::Disabled ? 'user.disabled' : 'user.enabled', $user);
+            }
         }
 
         return redirect()->route('admin.students.index')->with('status', 'Student updated.');

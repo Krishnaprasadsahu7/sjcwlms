@@ -23,3 +23,10 @@ test('new users can register and await approval', function () {
     $response->assertRedirect('/login');
     expect(User::where('email', 'test@example.com')->first()->status)->toBe(UserStatus::Pending);
 });
+
+test('registration is throttled', function () {
+    for ($i = 0; $i < 6; $i++) {
+        $this->post('/register', ['name' => '']);
+    }
+    $this->post('/register', ['name' => ''])->assertStatus(429);
+});

@@ -6,6 +6,7 @@ use App\Services\StudentImporter;
 use App\Support\Settings;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Password;
 
 it('imports valid rows and reports bad ones without crashing', function () {
     Notification::fake();
@@ -76,4 +77,52 @@ it('imports an xlsx file with numeric roll numbers and serves the template', fun
     $result = app(StudentImporter::class)->import($path);
     expect($result->created)->toBe(1)->and(User::where('roll_number', '12345')->exists())->toBeTrue();
     $this->actingAs(User::factory()->superAdmin()->create())->get(route('admin.students.import.template'))->assertOk();
+});
+
+it('keeps a row created and records it when the set-password email fails', function () {
+    Password::shouldReceive('sendResetLink')->andThrow(new RuntimeException('smtp down'));
+    $file = UploadedFile::fake()->createWithContent('s.csv', "name,roll_number,email
+A,R1,a@c.edu
+B,R2,b@c.edu
+");
+    $result = app(StudentImporter::class)->import($file->getRealPath());
+    expect($result->created)->toBe(2)
+        ->and($result->emailFailed)->toEqual([['row' => 2, 'email' => 'a@c.edu'], ['row' => 3, 'email' => 'b@c.edu']])
+        ->and(User::where('roll_number', 'R2')->exists())->toBeTrue();
+    $this->actingAs(User::factory()->superAdmin()->create())
+        ->post(route('admin.students.import'), ['file' => UploadedFile::fake()->createWithContent('t.csv', "name,roll_number,email
+C,R3,c@c.edu
+")])
+        ->assertOk()->assertSee('Created, but the set-password email could not be sent')->assertSee('c@c.edu');
+});
+
+it('does not change a pending student status through the edit form', function () {
+    $s = User::factory()->student()->create(['status' => 'pending', 'roll_number' => 'R9']);
+    $this->actingAs(User::factory()->superAdmin()->create())
+        ->get(route('admin.students.edit', $s))->assertOk()->assertDontSee('name="status"', false);
+    $this->put(route('admin.students.update', $s), [
+        'name' => 'N', 'roll_number' => $s->roll_number, 'email' => $s->email, 'status' => 'active',
+    ])->assertRedirect();
+    expect($s->fresh()->status->value)->toBe('pending')->and($s->fresh()->name)->toBe('N');
+    $this->assertDatabaseMissing('audit_logs', ['action' => 'signup.approved']);
+});
+
+it('rejects pending as a status for an active student and audits enable and disable', function () {
+    $s = User::factory()->student()->create(['roll_number' => 'R8']);
+    $admin = User::factory()->superAdmin()->create();
+    $base = ['name' => $s->name, 'roll_number' => $s->roll_number, 'email' => $s->email];
+    $this->actingAs($admin)->put(route('admin.students.update', $s), $base + ['status' => 'pending'])->assertSessionHasErrors('status');
+    expect($s->fresh()->status->value)->toBe('active');
+    $this->put(route('admin.students.update', $s), $base + ['status' => 'disabled'])->assertRedirect();
+    $this->assertDatabaseHas('audit_logs', ['action' => 'user.disabled']);
+    $this->put(route('admin.students.update', $s), $base + ['status' => 'active'])->assertRedirect();
+    $this->assertDatabaseHas('audit_logs', ['action' => 'user.enabled']);
+    $this->assertDatabaseMissing('audit_logs', ['action' => 'student.updated']);
+});
+
+it('forbids a department-less dept admin from staff and student lists', function () {
+    $a = User::factory()->deptAdmin(Department::factory()->create())->create();
+    $a->forceFill(['department_id' => null])->save();
+    $this->actingAs($a)->get(route('admin.staff.index'))->assertForbidden();
+    $this->actingAs($a)->get(route('admin.students.index'))->assertForbidden();
 });

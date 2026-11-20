@@ -13,6 +13,17 @@
         </form>
         @if ($result)
             <p class="mt-6 font-medium">Created: {{ $result->created }}</p>
+            @if ($result->emailFailed)
+                <p class="mt-4">Created, but the set-password email could not be sent: {{ count($result->emailFailed) }}</p>
+                <table class="w-full mt-2 text-left bg-white">
+                    <thead><tr><th class="p-2">Row</th><th>Email</th></tr></thead>
+                    <tbody>
+                    @foreach ($result->emailFailed as $f)
+                        <tr class="border-t"><td class="p-2">{{ $f['row'] }}</td><td>{{ $f['email'] }}</td></tr>
+                    @endforeach
+                    </tbody>
+                </table>
+            @endif
             @if ($result->skipped)
                 <p class="mt-4">Skipped rows: {{ count($result->skipped) }}</p>
                 <table class="w-full mt-2 text-left bg-white">
