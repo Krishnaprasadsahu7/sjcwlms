@@ -1,11 +1,11 @@
 <x-app-layout>
-    <x-slot name="header"><h2 class="font-semibold text-xl text-gray-800 leading-tight">Edit {{ $department->name }}</h2></x-slot>
-    <div class="py-6 max-w-xl mx-auto sm:px-6 lg:px-8">
-        <form method="POST" action="{{ route('admin.departments.update', $department) }}" enctype="multipart/form-data">
-            @csrf
-            @method('PUT')
-            @include('admin.departments._fields')
-            <x-primary-button>Save</x-primary-button>
-        </form>
+    <x-slot name="header"><x-breadcrumb :items="['Manage', 'Departments', $department->name]" /></x-slot>
+    <div class="mx-auto max-w-3xl px-4 py-8 sm:px-6 lg:px-8">
+        <x-page-header :title="$department->name" subtitle="Department settings and default course rules." />
+        <div class="mt-6">
+            <x-form-card :action="route('admin.departments.update', $department)" method="PUT" files submit="Save changes" :cancel="auth()->user()->isSuperAdmin() ? route('admin.departments.index') : route('admin.dashboard')">
+                @include('admin.departments._fields')
+            </x-form-card>
+        </div>
     </div>
 </x-app-layout>

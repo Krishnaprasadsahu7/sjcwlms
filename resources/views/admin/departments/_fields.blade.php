@@ -1,32 +1,55 @@
 @php($d = $department ?? null)
 @php($isSuper = auth()->user()->isSuperAdmin())
-@if ($errors->any())
-    <div class="mb-4 text-red-600 text-sm"><ul>@foreach ($errors->all() as $e)<li>{{ $e }}</li>@endforeach</ul></div>
-@endif
 @if ($isSuper)
-    <div class="mb-4">
-        <label class="block text-sm font-medium" for="name">Name</label>
-        <input id="name" name="name" value="{{ old('name', $d?->name) }}" required maxlength="120" class="mt-1 w-full border-gray-300 rounded">
+    <div class="grid gap-6 sm:grid-cols-3">
+        <div class="sm:col-span-2">
+            <label class="form-label" for="name">Name</label>
+            <input id="name" name="name" value="{{ old('name', $d?->name) }}" required maxlength="120" class="form-input" placeholder="e.g. Pharmacology">
+        </div>
+        <div>
+            <label class="form-label" for="code">Code</label>
+            <input id="code" name="code" value="{{ old('code', $d?->code) }}" required maxlength="10" class="form-input uppercase" placeholder="PHAR">
+            <p class="form-hint">Used in certificate numbers.</p>
+        </div>
     </div>
-    <div class="mb-4">
-        <label class="block text-sm font-medium" for="code">Code</label>
-        <input id="code" name="code" value="{{ old('code', $d?->code) }}" required maxlength="10" class="mt-1 w-full border-gray-300 rounded">
-    </div>
-    <div class="mb-4">
+    <div>
         <input type="hidden" name="active" value="0">
-        <label><input type="checkbox" name="active" value="1" @checked(old('active', $d?->active ?? true))> Active</label>
+        <label class="flex items-center gap-3">
+            <input type="checkbox" name="active" value="1" class="form-check" @checked(old('active', $d?->active ?? true))>
+            <span class="text-sm font-medium text-slate-700">Active</span>
+        </label>
+        <p class="form-hint ms-7">Inactive departments are hidden from students.</p>
     </div>
 @endif
-<div class="mb-4">
-    <label class="block text-sm font-medium" for="default_watch_percent">Default watch % (0-100)</label>
-    <input id="default_watch_percent" type="number" min="0" max="100" name="default_watch_percent" value="{{ old('default_watch_percent', $d?->default_watch_percent ?? 80) }}" class="mt-1 w-full border-gray-300 rounded">
+
+<div class="grid gap-6 sm:grid-cols-2">
+    <div>
+        <label class="form-label" for="default_watch_percent">Default watch %</label>
+        <div class="relative">
+            <input id="default_watch_percent" type="number" min="0" max="100" name="default_watch_percent" value="{{ old('default_watch_percent', $d?->default_watch_percent ?? 80) }}" class="form-input pe-10">
+            <span class="pointer-events-none absolute inset-y-0 end-3 mt-1 flex items-center text-sm text-slate-400">%</span>
+        </div>
+        <p class="form-hint">How much of each video a student must watch (0–100).</p>
+    </div>
+    <div>
+        <label class="form-label" for="default_pass_percent">Default pass %</label>
+        <div class="relative">
+            <input id="default_pass_percent" type="number" min="1" max="100" name="default_pass_percent" value="{{ old('default_pass_percent', $d?->default_pass_percent ?? 50) }}" class="form-input pe-10">
+            <span class="pointer-events-none absolute inset-y-0 end-3 mt-1 flex items-center text-sm text-slate-400">%</span>
+        </div>
+        <p class="form-hint">Quiz score needed for a certificate (1–100).</p>
+    </div>
 </div>
-<div class="mb-4">
-    <label class="block text-sm font-medium" for="default_pass_percent">Default pass % (1-100)</label>
-    <input id="default_pass_percent" type="number" min="1" max="100" name="default_pass_percent" value="{{ old('default_pass_percent', $d?->default_pass_percent ?? 50) }}" class="mt-1 w-full border-gray-300 rounded">
-</div>
-<div class="mb-4">
-    <label class="block text-sm font-medium" for="logo">Logo (png/jpg/webp, max 2 MB)</label>
-    <input id="logo" type="file" name="logo" accept="image/png,image/jpeg,image/webp" class="mt-1">
-    @if ($d?->logo_path)<img src="{{ asset('storage/'.$d->logo_path) }}" alt="" class="h-12 mt-2">@endif
+
+<div>
+    <label class="form-label" for="logo">Logo</label>
+    <div class="mt-2 flex items-center gap-4">
+        @if ($d?->logo_path)
+            <img src="{{ asset('storage/'.$d->logo_path) }}" alt="" class="h-14 w-14 rounded-xl object-contain ring-1 ring-slate-200">
+        @else
+            <span class="flex h-14 w-14 items-center justify-center rounded-xl bg-slate-100 text-slate-400"><x-icon name="building" class="h-6 w-6" /></span>
+        @endif
+        <input id="logo" type="file" name="logo" accept="image/png,image/jpeg,image/webp">
+    </div>
+    <p class="form-hint">PNG, JPG or WebP, up to 2 MB.</p>
 </div>

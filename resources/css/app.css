@@ -1,3 +1,86 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/*
+ * Theme tokens, as space-separated RGB channels.
+ * Phase 5's Appearance screen will override these per college.
+ */
+:root {
+    --c-primary: 67 56 202;      /* indigo  #4338CA */
+    --c-primary-fg: 255 255 255;
+    --c-accent: 13 148 136;      /* teal    #0D9488 */
+    --c-sidebar: 30 27 75;       /* night   #1E1B4B */
+    --c-sidebar-fg: 199 210 254;
+    --c-page: 244 246 251;
+    --c-success: 22 163 74;
+    --c-warning: 217 119 6;
+    --c-danger: 220 38 38;
+}
+
+@layer base {
+    body { @apply bg-page text-slate-800; }
+    h1, h2, h3 { @apply text-slate-900; }
+}
+
+@layer components {
+    /* Surfaces */
+    .card { @apply bg-white rounded-2xl shadow-card ring-1 ring-slate-900/5; }
+    .card-body { @apply p-6; }
+    .page-title { @apply text-xl font-semibold tracking-tight text-slate-900; }
+    .page-subtitle { @apply mt-1 text-sm text-slate-500; }
+
+    /* Buttons */
+    .btn { @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed; }
+    .btn-primary { @apply btn bg-primary text-primary-fg shadow-sm hover:bg-primary/90 focus-visible:ring-primary; }
+    .btn-secondary { @apply btn bg-white text-slate-700 ring-1 ring-inset ring-slate-300 hover:bg-slate-50 focus-visible:ring-primary; }
+    .btn-danger { @apply btn bg-danger text-white shadow-sm hover:bg-danger/90 focus-visible:ring-danger; }
+    .btn-sm { @apply px-3 py-1.5 text-xs; }
+    .link-action { @apply text-sm font-medium text-primary hover:text-primary/80 hover:underline underline-offset-2; }
+    .link-danger { @apply text-sm font-medium text-danger hover:text-danger/80 hover:underline underline-offset-2; }
+
+    /* Forms */
+    .form-label { @apply block text-sm font-medium text-slate-700; }
+    .form-input { @apply mt-1 block w-full rounded-lg border-slate-300 bg-white text-sm shadow-sm placeholder:text-slate-400 focus:border-primary focus:ring-primary; }
+    .form-hint { @apply mt-1 text-xs text-slate-500; }
+    .form-check { @apply rounded border-slate-300 text-primary focus:ring-primary; }
+
+    /* Tables */
+    .table-wrap { @apply bg-white rounded-2xl shadow-card ring-1 ring-slate-900/5 overflow-x-auto; }
+    .data-table { @apply min-w-full divide-y divide-slate-200 text-sm; }
+    .data-table thead { @apply bg-slate-50; }
+    .data-table th { @apply px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500 whitespace-nowrap; }
+    .data-table td { @apply px-4 py-3 text-slate-700 align-middle; }
+    .data-table tbody { @apply divide-y divide-slate-100 bg-white; }
+    .data-table tbody tr { @apply transition hover:bg-slate-50; }
+
+    /* Badges */
+    .badge { @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset; }
+    .badge-success { @apply badge bg-success/10 text-success ring-success/20; }
+    .badge-warning { @apply badge bg-warning/10 text-warning ring-warning/20; }
+    .badge-danger { @apply badge bg-danger/10 text-danger ring-danger/20; }
+    .badge-neutral { @apply badge bg-slate-100 text-slate-600 ring-slate-500/10; }
+    .badge-primary { @apply badge bg-primary/10 text-primary ring-primary/20; }
+
+    /* Alerts */
+    .alert { @apply flex items-start gap-3 rounded-xl px-4 py-3 text-sm ring-1 ring-inset; }
+    .alert-success { @apply alert bg-success/10 text-success ring-success/20; }
+    .alert-danger { @apply alert bg-danger/10 text-danger ring-danger/20; }
+    .alert-warning { @apply alert bg-warning/10 text-warning ring-warning/20; }
+
+    /* Sidebar */
+    .side-link { @apply flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-sidebar-fg transition hover:bg-white/10 hover:text-white; }
+    .side-link-active { @apply bg-white/15 text-white; }
+
+    /*
+     * Safety net: plain form controls inside the app content pick up the
+     * design even where a view hasn't been given classes.
+     */
+    .app-content input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=hidden]):not(.form-input),
+    .app-content select:not(.form-input),
+    .app-content textarea:not(.form-input) {
+        @apply rounded-lg border-slate-300 text-sm shadow-sm focus:border-primary focus:ring-primary;
+    }
+    .app-content input[type=checkbox] { @apply rounded border-slate-300 text-primary focus:ring-primary; }
+    .app-content input[type=file] { @apply block text-sm text-slate-600 file:mr-4 file:rounded-lg file:border-0 file:bg-primary/10 file:px-4 file:py-2 file:text-sm file:font-semibold file:text-primary hover:file:bg-primary/20; }
+}

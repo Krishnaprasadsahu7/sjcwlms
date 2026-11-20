@@ -1,45 +1,66 @@
 <x-app-layout>
-    <x-slot name="header"><h2 class="font-semibold text-xl text-gray-800 leading-tight">Staff</h2></x-slot>
-    <div class="py-6 max-w-5xl mx-auto sm:px-6 lg:px-8">
-        @if (session('status'))<p class="mb-4 text-green-700">{{ session('status') }}</p>@endif
-        @if (session('warning'))<p class="mb-4 text-amber-700">{{ session('warning') }}</p>@endif
-        @if ($errors->any())
-            <div class="mb-4 text-red-600 text-sm"><ul>@foreach ($errors->all() as $e)<li>{{ $e }}</li>@endforeach</ul></div>
-        @endif
-        <a href="{{ route('admin.staff.create') }}" class="underline">Add staff member</a>
+    <x-slot name="header"><x-breadcrumb :items="['Manage', 'Staff']" /></x-slot>
+    <div class="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
+        <x-page-header title="Staff" subtitle="Department admins and faculty who run courses.">
+            <x-slot name="actions">
+                <a href="{{ route('admin.staff.create') }}" class="btn-primary"><x-icon name="plus" class="h-4 w-4" /> Add staff member</a>
+            </x-slot>
+        </x-page-header>
+
+        <div class="mt-6">
+            <x-flash />
+            @if (session('warning'))
+                <div class="alert-warning mb-6" role="status"><span>{{ session('warning') }}</span></div>
+            @endif
+        </div>
+
         @if ($departments->isNotEmpty())
-            <form method="GET" class="mt-4">
-                <select name="department_id" class="border-gray-300 rounded">
+            <form method="GET" class="mb-4 flex flex-wrap items-center gap-2">
+                <select name="department_id" class="form-input mt-0 w-auto min-w-56">
                     <option value="">All departments</option>
                     @foreach ($departments as $d)
                         <option value="{{ $d->id }}" @selected((string) request('department_id') === (string) $d->id)>{{ $d->name }}</option>
                     @endforeach
                 </select>
-                <button class="underline">Filter</button>
+                <button class="btn-secondary"><x-icon name="filter" class="h-4 w-4" /> Filter</button>
             </form>
         @endif
-        <table class="w-full mt-4 text-left bg-white">
-            <thead><tr><th class="p-2">Name</th><th>Email</th><th>Role</th><th>Department</th><th>Status</th><th></th></tr></thead>
-            <tbody>
-            @foreach ($staff as $s)
-                <tr class="border-t">
-                    <td class="p-2">{{ $s->name }}</td>
-                    <td>{{ $s->email }}</td>
-                    <td>{{ $s->role->label() }}</td>
-                    <td>{{ $s->department?->name ?? '-' }}</td>
-                    <td>{{ ucfirst($s->status->value) }}</td>
-                    <td class="flex gap-3">
-                        @can('manageStaff', $s)
-                            <a href="{{ route('admin.staff.edit', $s) }}" class="underline">Edit</a>
-                            <form method="POST" action="{{ route('admin.staff.'.($s->isActive() ? 'disable' : 'enable'), $s) }}">
-                                @csrf
-                                <button class="underline">{{ $s->isActive() ? 'Disable' : 'Enable' }}</button>
-                            </form>
-                        @endcan
-                    </td>
-                </tr>
-            @endforeach
-            </tbody>
-        </table>
+
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead><tr><th>Name</th><th>Role</th><th>Department</th><th>Status</th><th class="text-right">Actions</th></tr></thead>
+                <tbody>
+                @forelse ($staff as $s)
+                    <tr>
+                        <td>
+                            <div class="flex items-center gap-3">
+                                <x-avatar :name="$s->name" />
+                                <div class="min-w-0">
+                                    <p class="truncate font-medium text-slate-900">{{ $s->name }}</p>
+                                    <p class="truncate text-xs text-slate-500">{{ $s->email }}</p>
+                                </div>
+                            </div>
+                        </td>
+                        <td><span class="{{ $s->role === \App\Enums\Role::Faculty ? 'badge-neutral' : 'badge-primary' }}">{{ $s->role->label() }}</span></td>
+                        <td>{{ $s->department?->name ?? '—' }}</td>
+                        <td><x-status-badge :status="$s->status" /></td>
+                        <td>
+                            <div class="flex items-center justify-end gap-4">
+                                @can('manageStaff', $s)
+                                    <a href="{{ route('admin.staff.edit', $s) }}" class="link-action">Edit</a>
+                                    <form method="POST" action="{{ route('admin.staff.'.($s->isActive() ? 'disable' : 'enable'), $s) }}">
+                                        @csrf
+                                        <button class="{{ $s->isActive() ? 'link-danger' : 'link-action' }}">{{ $s->isActive() ? 'Disable' : 'Enable' }}</button>
+                                    </form>
+                                @endcan
+                            </div>
+                        </td>
+                    </tr>
+                @empty
+                    <tr><td colspan="5"><x-empty-state icon="users" title="No staff yet" text="Add department admins and faculty to get started." /></td></tr>
+                @endforelse
+                </tbody>
+            </table>
+        </div>
     </div>
 </x-app-layout>

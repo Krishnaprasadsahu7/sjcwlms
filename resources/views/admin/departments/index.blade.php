@@ -1,26 +1,49 @@
 <x-app-layout>
-    <x-slot name="header"><h2 class="font-semibold text-xl text-gray-800 leading-tight">Departments</h2></x-slot>
-    <div class="py-6 max-w-5xl mx-auto sm:px-6 lg:px-8">
-        @if (session('status'))<p class="mb-4 text-green-700">{{ session('status') }}</p>@endif
-        <a href="{{ route('admin.departments.create') }}" class="underline">New department</a>
-        <table class="w-full mt-4 text-left bg-white">
-            <thead><tr><th class="p-2">Name</th><th>Code</th><th>Status</th><th></th></tr></thead>
-            <tbody>
-            @foreach ($departments as $d)
-                <tr class="border-t">
-                    <td class="p-2">{{ $d->name }}</td>
-                    <td>{{ $d->code }}</td>
-                    <td>{{ $d->active ? 'Active' : 'Inactive' }}</td>
-                    <td class="flex gap-3">
-                        <a href="{{ route('admin.departments.edit', $d) }}" class="underline">Edit</a>
-                        <form method="POST" action="{{ route('admin.departments.'.($d->active ? 'deactivate' : 'activate'), $d) }}">
-                            @csrf
-                            <button class="underline">{{ $d->active ? 'Deactivate' : 'Activate' }}</button>
-                        </form>
-                    </td>
-                </tr>
-            @endforeach
-            </tbody>
-        </table>
+    <x-slot name="header"><x-breadcrumb :items="['Manage', 'Departments']" /></x-slot>
+    <div class="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
+        <x-page-header title="Departments" subtitle="Each department runs its own courses, staff and certificates.">
+            <x-slot name="actions">
+                <a href="{{ route('admin.departments.create') }}" class="btn-primary"><x-icon name="plus" class="h-4 w-4" /> New department</a>
+            </x-slot>
+        </x-page-header>
+
+        <div class="mt-6"><x-flash /></div>
+
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead><tr><th>Department</th><th>Code</th><th>Watch %</th><th>Pass %</th><th>Status</th><th class="text-right">Actions</th></tr></thead>
+                <tbody>
+                @forelse ($departments as $d)
+                    <tr>
+                        <td>
+                            <div class="flex items-center gap-3">
+                                @if ($d->logo_path)
+                                    <img src="{{ asset('storage/'.$d->logo_path) }}" alt="" class="h-9 w-9 rounded-lg object-contain ring-1 ring-slate-200">
+                                @else
+                                    <span class="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary"><x-icon name="building" class="h-5 w-5" /></span>
+                                @endif
+                                <span class="font-medium text-slate-900">{{ $d->name }}</span>
+                            </div>
+                        </td>
+                        <td><span class="badge-primary font-mono">{{ $d->code }}</span></td>
+                        <td>{{ $d->default_watch_percent }}%</td>
+                        <td>{{ $d->default_pass_percent }}%</td>
+                        <td><x-status-badge :status="$d->active ? 'active' : 'inactive'" /></td>
+                        <td>
+                            <div class="flex items-center justify-end gap-4">
+                                <a href="{{ route('admin.departments.edit', $d) }}" class="link-action">Edit</a>
+                                <form method="POST" action="{{ route('admin.departments.'.($d->active ? 'deactivate' : 'activate'), $d) }}">
+                                    @csrf
+                                    <button class="{{ $d->active ? 'link-danger' : 'link-action' }}">{{ $d->active ? 'Deactivate' : 'Activate' }}</button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                @empty
+                    <tr><td colspan="6"><x-empty-state icon="building" title="No departments yet" text="Create your first department to start adding staff and courses." /></td></tr>
+                @endforelse
+                </tbody>
+            </table>
+        </div>
     </div>
 </x-app-layout>

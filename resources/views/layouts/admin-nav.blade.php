@@ -3,27 +3,23 @@
     $links = [];
     if ($u && $u->isSuperAdmin()) {
         $links = [
-            ['Departments', route('admin.departments.index'), 'admin.departments.*'],
-            ['Staff', route('admin.staff.index'), 'admin.staff.*'],
-            ['Students', route('admin.students.index'), 'admin.students.*'],
-            ['Approvals', route('admin.approvals.index'), 'admin.approvals.*'],
-            ['Settings', route('admin.settings.edit'), 'admin.settings.*'],
-            ['Audit log', route('admin.audit.index'), 'admin.audit.*'],
+            ['Departments', route('admin.departments.index'), 'admin.departments.*', 'building'],
+            ['Staff', route('admin.staff.index'), 'admin.staff.*', 'users'],
+            ['Students', route('admin.students.index'), 'admin.students.*', 'cap'],
+            ['Approvals', route('admin.approvals.index'), 'admin.approvals.*', 'check-circle'],
+            ['Settings', route('admin.settings.edit'), 'admin.settings.*', 'sliders'],
+            ['Audit log', route('admin.audit.index'), 'admin.audit.*', 'clipboard'],
         ];
     } elseif ($u && $u->role === \App\Enums\Role::DeptAdmin) {
         if ($u->department_id) {
-            $links[] = ['My department', route('admin.departments.edit', $u->department_id), 'admin.departments.*'];
+            $links[] = ['My department', route('admin.departments.edit', $u->department_id), 'admin.departments.*', 'building'];
         }
-        $links[] = ['Staff', route('admin.staff.index'), 'admin.staff.*'];
-        $links[] = ['Students', route('admin.students.index'), 'admin.students.*'];
+        $links[] = ['Staff', route('admin.staff.index'), 'admin.staff.*', 'users'];
+        $links[] = ['Students', route('admin.students.index'), 'admin.students.*', 'cap'];
     } elseif ($u && $u->role === \App\Enums\Role::Faculty) {
-        $links[] = ['Students', route('admin.students.index'), 'admin.students.*'];
+        $links[] = ['Students', route('admin.students.index'), 'admin.students.*', 'cap'];
     }
 @endphp
-@foreach ($links as [$label, $href, $pattern])
-    @if ($responsive ?? false)
-        <x-responsive-nav-link :href="$href" :active="request()->routeIs($pattern)">{{ $label }}</x-responsive-nav-link>
-    @else
-        <x-nav-link :href="$href" :active="request()->routeIs($pattern)">{{ $label }}</x-nav-link>
-    @endif
+@foreach ($links as [$label, $href, $pattern, $icon])
+    <x-nav-link :href="$href" :icon="$icon" :active="request()->routeIs($pattern)">{{ $label }}</x-nav-link>
 @endforeach
