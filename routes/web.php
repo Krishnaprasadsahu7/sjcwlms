@@ -3,6 +3,8 @@
 use App\Enums\Role;
 use App\Http\Controllers\Admin\DepartmentController;
 use App\Http\Controllers\Admin\StaffController;
+use App\Http\Controllers\Admin\StudentController;
+use App\Http\Controllers\Admin\StudentImportController;
 use App\Http\Controllers\ProfileController;
 use Illuminate\Support\Facades\Route;
 
@@ -23,6 +25,12 @@ Route::middleware(['auth', 'role:super_admin,dept_admin,faculty'])
         Route::resource('staff', StaffController::class)->parameters(['staff' => 'user'])->except(['show', 'destroy']);
         Route::post('staff/{user}/disable', [StaffController::class, 'disable'])->name('staff.disable');
         Route::post('staff/{user}/enable', [StaffController::class, 'enable'])->name('staff.enable');
+        Route::get('students', [StudentController::class, 'index'])->name('students.index');
+        Route::get('students/import', [StudentImportController::class, 'form'])->name('students.import.form');
+        Route::post('students/import', [StudentImportController::class, 'import'])->name('students.import');
+        Route::get('students/import/template', [StudentImportController::class, 'template'])->name('students.import.template');
+        Route::get('students/{user}/edit', [StudentController::class, 'edit'])->name('students.edit');
+        Route::put('students/{user}', [StudentController::class, 'update'])->name('students.update');
     });
 
 Route::middleware(['auth', 'role:student'])

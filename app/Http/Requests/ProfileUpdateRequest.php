@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Enums\Role;
 use App\Models\User;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -16,8 +17,10 @@ class ProfileUpdateRequest extends FormRequest
      */
     public function rules(): array
     {
-        return [
-            'name' => ['required', 'string', 'max:255'],
+        // Students cannot change their own name (or roll number); those fields are ignored.
+        $name = $this->user()->role === Role::Student ? [] : ['name' => ['required', 'string', 'max:255']];
+
+        return $name + [
             'email' => [
                 'required',
                 'string',

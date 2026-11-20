@@ -1,0 +1,8 @@
+﻿ Name ,ROLL_NUMBER,Email,department_code
+Asha Rao,R001,asha@college.edu,PHAR
+,,,
+Dup Roll,R001,dup@college.edu,
+Bad Email,R003,bad-email,
+Unknown Dept,R004,zzz@college.edu,ZZZ
+Taken Email,R005,taken@college.edu,
+No Dept,R006,nodept@college.edu,
