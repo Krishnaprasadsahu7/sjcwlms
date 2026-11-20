@@ -2,9 +2,13 @@
 
 namespace App\Models;
 
+use App\Enums\Role;
+use App\Enums\UserStatus;
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Database\Factories\UserFactory;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
@@ -22,6 +26,11 @@ class User extends Authenticatable
         'name',
         'email',
         'password',
+        'role',
+        'department_id',
+        'roll_number',
+        'phone',
+        'status',
     ];
 
     /**
@@ -44,6 +53,34 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'role' => Role::class,
+            'status' => UserStatus::class,
         ];
+    }
+
+    protected function email(): Attribute
+    {
+        return Attribute::set(fn (string $value) => strtolower(trim($value)));
+    }
+
+    public function department(): BelongsTo
+    {
+        return $this->belongsTo(Department::class);
+    }
+
+    public function isSuperAdmin(): bool
+    {
+        return $this->role === Role::SuperAdmin;
+    }
+
+    public function isStaffOf(Department $department): bool
+    {
+        return in_array($this->role, [Role::DeptAdmin, Role::Faculty], true)
+            && $this->department_id === $department->id;
+    }
+
+    public function isActive(): bool
+    {
+        return $this->status === UserStatus::Active;
     }
 }
