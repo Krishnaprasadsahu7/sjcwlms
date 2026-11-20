@@ -15,6 +15,7 @@
                     <x-nav-link :href="route('dashboard')" :active="request()->routeIs('dashboard')">
                         {{ __('Dashboard') }}
                     </x-nav-link>
+                    @include('layouts.admin-nav')
                 </div>
             </div>
 
@@ -70,6 +71,7 @@
             <x-responsive-nav-link :href="route('dashboard')" :active="request()->routeIs('dashboard')">
                 {{ __('Dashboard') }}
             </x-responsive-nav-link>
+            @include('layouts.admin-nav', ['responsive' => true])
         </div>
 
         <!-- Responsive Settings Options -->

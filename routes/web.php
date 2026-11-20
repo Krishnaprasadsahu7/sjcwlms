@@ -2,7 +2,9 @@
 
 use App\Enums\Role;
 use App\Http\Controllers\Admin\ApprovalController;
+use App\Http\Controllers\Admin\AuditLogController;
 use App\Http\Controllers\Admin\DepartmentController;
+use App\Http\Controllers\Admin\SettingsController;
 use App\Http\Controllers\Admin\StaffController;
 use App\Http\Controllers\Admin\StudentController;
 use App\Http\Controllers\Admin\StudentImportController;
@@ -35,6 +37,9 @@ Route::middleware(['auth', 'role:super_admin,dept_admin,faculty'])
         Route::get('approvals', [ApprovalController::class, 'index'])->name('approvals.index');
         Route::post('approvals/{user}/approve', [ApprovalController::class, 'approve'])->name('approvals.approve');
         Route::post('approvals/{user}/reject', [ApprovalController::class, 'reject'])->name('approvals.reject');
+        Route::get('settings', [SettingsController::class, 'edit'])->name('settings.edit');
+        Route::put('settings', [SettingsController::class, 'update'])->name('settings.update');
+        Route::get('audit', [AuditLogController::class, 'index'])->name('audit.index');
     });
 
 Route::middleware(['auth', 'role:student'])
