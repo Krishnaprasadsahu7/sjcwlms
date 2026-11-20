@@ -2,6 +2,7 @@
 
 use App\Enums\Role;
 use App\Http\Controllers\Admin\DepartmentController;
+use App\Http\Controllers\Admin\StaffController;
 use App\Http\Controllers\ProfileController;
 use Illuminate\Support\Facades\Route;
 
@@ -19,6 +20,9 @@ Route::middleware(['auth', 'role:super_admin,dept_admin,faculty'])
         Route::resource('departments', DepartmentController::class)->except(['show', 'destroy']);
         Route::post('departments/{department}/deactivate', [DepartmentController::class, 'deactivate'])->name('departments.deactivate');
         Route::post('departments/{department}/activate', [DepartmentController::class, 'activate'])->name('departments.activate');
+        Route::resource('staff', StaffController::class)->parameters(['staff' => 'user'])->except(['show', 'destroy']);
+        Route::post('staff/{user}/disable', [StaffController::class, 'disable'])->name('staff.disable');
+        Route::post('staff/{user}/enable', [StaffController::class, 'enable'])->name('staff.enable');
     });
 
 Route::middleware(['auth', 'role:student'])
