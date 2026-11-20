@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\Role;
+use App\Http\Controllers\Admin\ApprovalController;
 use App\Http\Controllers\Admin\DepartmentController;
 use App\Http\Controllers\Admin\StaffController;
 use App\Http\Controllers\Admin\StudentController;
@@ -31,6 +32,9 @@ Route::middleware(['auth', 'role:super_admin,dept_admin,faculty'])
         Route::get('students/import/template', [StudentImportController::class, 'template'])->name('students.import.template');
         Route::get('students/{user}/edit', [StudentController::class, 'edit'])->name('students.edit');
         Route::put('students/{user}', [StudentController::class, 'update'])->name('students.update');
+        Route::get('approvals', [ApprovalController::class, 'index'])->name('approvals.index');
+        Route::post('approvals/{user}/approve', [ApprovalController::class, 'approve'])->name('approvals.approve');
+        Route::post('approvals/{user}/reject', [ApprovalController::class, 'reject'])->name('approvals.reject');
     });
 
 Route::middleware(['auth', 'role:student'])

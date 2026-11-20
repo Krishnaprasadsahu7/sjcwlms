@@ -1,19 +1,25 @@
 <?php
 
-test('registration screen can be rendered', function () {
-    $response = $this->get('/register');
+use App\Enums\UserStatus;
+use App\Models\User;
+use App\Support\Settings;
 
-    $response->assertStatus(200);
+beforeEach(fn () => Settings::set('signup_enabled', true));
+
+test('registration screen can be rendered', function () {
+    $this->get('/register')->assertStatus(200);
 });
 
-test('new users can register', function () {
+test('new users can register and await approval', function () {
     $response = $this->post('/register', [
         'name' => 'Test User',
+        'roll_number' => 'R1',
         'email' => 'test@example.com',
         'password' => 'password',
         'password_confirmation' => 'password',
     ]);
 
-    $this->assertAuthenticated();
-    $response->assertRedirect(route('dashboard', absolute: false));
+    $this->assertGuest();
+    $response->assertRedirect('/login');
+    expect(User::where('email', 'test@example.com')->first()->status)->toBe(UserStatus::Pending);
 });
