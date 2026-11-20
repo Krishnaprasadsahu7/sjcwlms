@@ -37,7 +37,12 @@ class DepartmentRequest extends FormRequest
         if (is_string($this->input('code'))) {
             $this->merge(['code' => strtoupper(trim($this->input('code')))]);
         }
-        $this->merge(['active' => $this->boolean('active', true)]);
+        // Default to active only on create; on update an absent field leaves it untouched.
+        if ($this->has('active')) {
+            $this->merge(['active' => $this->boolean('active')]);
+        } elseif (! $this->department()) {
+            $this->merge(['active' => true]);
+        }
     }
 
     public function rules(): array

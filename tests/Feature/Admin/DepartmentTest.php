@@ -59,3 +59,13 @@ it('renders create and edit forms for permitted users', function () {
     $this->actingAs(User::factory()->superAdmin()->create())->get(route('admin.departments.create'))->assertOk();
     $this->actingAs(User::factory()->deptAdmin($d)->create())->get(route('admin.departments.edit', $d))->assertOk();
 });
+
+it('does not reactivate an inactive department when active is omitted on update', function () {
+    $d = Department::factory()->create(['code' => 'BBB', 'active' => false]);
+    $this->actingAs(User::factory()->superAdmin()->create())
+        ->put(route('admin.departments.update', $d), ['name' => 'Only Name', 'code' => 'BBB'])
+        ->assertRedirect(route('admin.departments.index'));
+    expect($d->fresh()->active)->toBeFalse()->and($d->fresh()->name)->toBe('Only Name');
+    $log = AuditLog::where('action', 'department.updated')->latest('id')->first();
+    expect(json_encode($log->details))->not->toContain('active');
+});
