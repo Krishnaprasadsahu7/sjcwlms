@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\Role;
+use App\Http\Controllers\Admin\DepartmentController;
 use App\Http\Controllers\ProfileController;
 use Illuminate\Support\Facades\Route;
 
@@ -15,6 +16,9 @@ Route::get('/dashboard', function () {
 Route::middleware(['auth', 'role:super_admin,dept_admin,faculty'])
     ->prefix('admin')->name('admin.')->group(function () {
         Route::view('/', 'admin.dashboard')->name('dashboard');
+        Route::resource('departments', DepartmentController::class)->except(['show', 'destroy']);
+        Route::post('departments/{department}/deactivate', [DepartmentController::class, 'deactivate'])->name('departments.deactivate');
+        Route::post('departments/{department}/activate', [DepartmentController::class, 'activate'])->name('departments.activate');
     });
 
 Route::middleware(['auth', 'role:student'])
