@@ -51,6 +51,8 @@ it('renders rotated elements and Letter portrait pages', function () {
 
     expect($pdf)->toStartWith('%PDF')
         ->and(pdfText($pdf))->toContain('SIDE')
+        // The content is turned 90 degrees clockwise (PDF matrix 0 -1 1 0 e f).
+        ->and($pdf)->toMatch('/\b0\.0+ -1\.0+ 1\.0+ 0\.0+ -?[\d.]+ -?[\d.]+ cm/')
         // Letter portrait is 215.9 x 279.4 mm = 612 x 792 pt.
         ->and($pdf)->toMatch('/MediaBox \[0 0 612\.0+ 792\.0+\]/');
 });
@@ -97,4 +99,19 @@ it('skips an image whose file is missing and logs a warning', function () {
 
 it('makes a PNG QR code', function () {
     expect(QrImage::png('https://lms.test/verify/ABCDEFGHIJKL'))->toStartWith("\x89PNG");
+});
+
+it('prints mPDF page and date aliases in text and field values literally', function () {
+    $style = ['font' => 'sans', 'size' => 12, 'color' => '#000000', 'bold' => false, 'italic' => false, 'align' => 'left'];
+    $v = CertificateTemplateVersion::factory()->create(['elements' => [
+        ['id' => 't', 'type' => 'text', 'text' => 'Static {nb} {nbpg} {PAGENO} {DATE j-m-Y}', 'x' => 20, 'y' => 20, 'w' => 250, 'h' => 15, 'rotation' => 0, 'style' => $style],
+        ['id' => 's', 'type' => 'sentence', 'text' => 'Course: {course_title}', 'x' => 20, 'y' => 60, 'w' => 250, 'h' => 15, 'rotation' => 0, 'style' => $style],
+        ['id' => 'f', 'type' => 'field', 'field' => 'student_name', 'x' => 20, 'y' => 100, 'w' => 250, 'h' => 15, 'rotation' => 0, 'style' => $style],
+    ]]);
+    $values = ['course_title' => 'Pharma {nb} {PAGENO}', 'student_name' => 'Asha {nbpg}'] + FieldValues::sample();
+    $text = pdfText(app(CertificateRenderer::class)->render($v, $values, null));
+
+    expect($text)->toContain('Static {nb} {nbpg} {PAGENO} {DATE j-m-Y}')
+        ->toContain('Course: Pharma {nb} {PAGENO}')
+        ->toContain('Asha {nbpg}');
 });

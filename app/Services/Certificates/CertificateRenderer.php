@@ -62,7 +62,7 @@ final class CertificateRenderer
         $defaultFontDirs = (new ConfigVariables)->getDefaults()['fontDir'];
         $defaultFontData = (new FontVariables)->getDefaults()['fontdata'];
 
-        $mpdf = new Mpdf([
+        $mpdf = new CertificateMpdf([
             'mode' => 'utf-8',
             'format' => [$pageW, $pageH],
             'orientation' => 'P', // the format is already in the page's orientation

@@ -32,8 +32,8 @@ final class FieldValues
             'score_marks' => $passing->marks_obtained.'/'.$passing->marks_total,
             'score_percent' => $passing->percent.'%',
             'grade' => $course->department->gradeFor((int) $passing->percent) ?? '',
-            'issue_date' => $issuedAt->format(self::DATE_FORMAT),
-            'completion_date' => $passing->submitted_at?->format(self::DATE_FORMAT) ?? '',
+            'issue_date' => self::date($issuedAt),
+            'completion_date' => $passing->submitted_at !== null ? self::date($passing->submitted_at) : '',
             'certificate_number' => $number,
             'course_duration' => self::duration($seconds),
         ];
@@ -44,7 +44,7 @@ final class FieldValues
      */
     public static function sample(): array
     {
-        $today = now()->format(self::DATE_FORMAT);
+        $today = self::date(now());
 
         return array_map('strval', config('certificates.sample')) + [
             'issue_date' => $today,
@@ -64,6 +64,12 @@ final class FieldValues
                 ? (string) $values[$m[1]]
                 : $m[0];
         }, $sentence);
+    }
+
+    /** A date as printed on certificates, in the certificate timezone (stored times are UTC). */
+    public static function date(CarbonInterface $at): string
+    {
+        return $at->copy()->setTimezone(config('certificates.timezone'))->format(self::DATE_FORMAT);
     }
 
     /** Whole minutes as "N h M min", or "M min" under an hour. */

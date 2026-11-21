@@ -8,6 +8,12 @@ return [
     'compress' => (bool) env('CERTIFICATES_COMPRESS', true),
 
     /*
+    | The timezone certificate dates (issue and completion) are printed in.
+    | Times are stored in UTC.
+    */
+    'timezone' => env('CERTIFICATE_TIMEZONE', 'Asia/Kolkata'),
+
+    /*
     | The mPDF font used for each element style font. dejavusans, dejavuserif and
     | freesans ship with mPDF (freesans with OpenType layout for Devanagari shaping);
     | greatvibes is registered from resources/fonts (see 'font_files'). The newer Noto

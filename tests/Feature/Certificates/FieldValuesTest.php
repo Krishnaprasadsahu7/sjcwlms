@@ -47,3 +47,18 @@ it('formats durations under an hour as minutes and gives every field a sample va
             'score_percent' => '90%', 'grade' => 'A', 'certificate_number' => 'DEPT-2026-000000', 'course_duration' => '1 h 30 min',
             'issue_date' => now()->format('j F Y')]);
 });
+
+it('formats certificate dates in the certificate timezone', function () {
+    config(['certificates.timezone' => 'Asia/Kolkata']);
+    $e = Enrollment::factory()->create();
+    $a = QuizAttempt::factory()->for($e)->create(['marks_obtained' => 5, 'marks_total' => 10, 'percent' => 50, 'passed' => true, 'submitted_at' => '2026-11-20 20:00:00']);
+
+    $v = FieldValues::forEnrollment($e, $a, Carbon::parse('2026-11-21 19:00:00', 'UTC'), 'X-2026-000003');
+
+    expect($v['completion_date'])->toBe('21 November 2026')
+        ->and($v['issue_date'])->toBe('22 November 2026');
+
+    Carbon::setTestNow(Carbon::parse('2026-11-21 20:00:00', 'UTC'));
+    expect(FieldValues::sample()['issue_date'])->toBe('22 November 2026');
+    Carbon::setTestNow();
+});
