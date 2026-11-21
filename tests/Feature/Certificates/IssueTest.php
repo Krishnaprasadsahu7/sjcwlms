@@ -150,3 +150,40 @@ it('leaves the old certificate active when a reissue fails to render', function 
     expect(fn () => app(CertificateIssuer::class)->reissue($old, User::factory()->create()))->toThrow(RuntimeException::class);
     expect($old->fresh()->revoked_at)->toBeNull()->and(Certificate::count())->toBe(1);
 });
+
+it('does not issue again after a revoke until the enrolment is reset', function () {
+    ($this->pass)();
+    $old = Certificate::sole();
+    $old->update(['revoked_at' => now(), 'revoke_reason' => 'Issued in error']);
+
+    expect(app(CertificateIssuer::class)->issueIfEligible($this->enrollment->fresh()))->toBeNull();
+    $this->actingAs($this->student)->get(route('student.courses.show', $this->course))->assertOk();
+    $this->actingAs(User::factory()->deptAdmin($this->dept)->create())->get(route('admin.courses.learners', $this->course))->assertOk();
+    expect(Certificate::count())->toBe(1);
+
+    // A reset starts a new pass cycle; the new passing attempt earns a new certificate.
+    $this->travelTo(Carbon::parse('2026-11-25 10:00'));
+    $this->enrollment->update(['attempts_reset_at' => now()]);
+    $this->travel(1)->minutes();
+    QuizAttempt::factory()->for($this->enrollment)->create(['started_at' => now(), 'submitted_at' => now(), 'passed' => true, 'marks_obtained' => 1, 'marks_total' => 1, 'percent' => 100]);
+    $new = app(CertificateIssuer::class)->issueIfEligible($this->enrollment->fresh());
+    expect($new)->not->toBeNull()->and($new->id)->not->toBe($old->id)->and($new->number)->toBe('PHAR-2026-000002');
+});
+
+it('heals at most five certificates per learners page and stops at the first failure', function () {
+    $this->dept->update(['default_template_id' => null]);
+    foreach (range(1, 7) as $i) {
+        $e = Enrollment::factory()->for(User::factory()->create())->for($this->course)->create(['completed_lessons_at' => now(), 'passed_at' => now()]);
+        QuizAttempt::factory()->for($e)->create(['submitted_at' => now(), 'passed' => true, 'marks_obtained' => 1, 'marks_total' => 1, 'percent' => 100]);
+    }
+    $this->dept->update(['default_template_id' => CertificateTemplate::factory()->for($this->dept)->withVersion()->create()->id]);
+    $admin = User::factory()->deptAdmin($this->dept)->create();
+
+    $this->mock(CertificateRenderer::class)->shouldReceive('render')->once()->andThrow(new RuntimeException('boom'));
+    $this->actingAs($admin)->get(route('admin.courses.learners', $this->course))->assertOk();
+    expect(Certificate::count())->toBe(0);
+
+    $this->app->forgetInstance(CertificateRenderer::class);
+    $this->actingAs($admin)->get(route('admin.courses.learners', $this->course))->assertOk();
+    expect(Certificate::count())->toBe(5);
+});

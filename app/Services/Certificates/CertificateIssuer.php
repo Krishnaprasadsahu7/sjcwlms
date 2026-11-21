@@ -12,7 +12,6 @@ use App\Models\User;
 use App\Support\Audit;
 use App\Support\Certificates\FieldValues;
 use Carbon\CarbonInterface;
-use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -21,9 +20,10 @@ use RuntimeException;
 use Throwable;
 
 /**
- * Issues and reissues certificates. At most one non-revoked certificate exists per
- * user and course; this is enforced under a lock on the enrollment row. Lock order:
- * enrollment, then certificate, then the department's sequence row.
+ * Issues and reissues certificates. At most one certificate is issued per pass cycle
+ * (since attempts_reset_at): a revoked one is not issued again until the enrolment is
+ * reset. This is enforced under a lock on the enrollment row. Lock order: enrollment,
+ * then certificate, then the department's sequence row.
  *
  * The PDF is rendered inside the locked transaction, after the number is taken, so
  * a render failure rolls the sequence back and never wastes a number.
@@ -43,20 +43,23 @@ class CertificateIssuer
 
     /**
      * Issue the enrolment's certificate when it is eligible. Returns the active certificate
-     * when one already exists, and null when not eligible, without a template, or when
-     * issuing failed (logged with ids only). Call outside any transaction.
+     * when one already exists, and null when not eligible (including when a certificate of
+     * this pass cycle was revoked: a revoke is final until a reset), without a template, or
+     * when issuing failed (logged with ids only). Call outside any transaction.
      */
     public function issueIfEligible(Enrollment $e, ?CarbonInterface $now = null): ?Certificate
     {
         $now ??= now();
 
         $active = $this->activeFor($e);
-        if ($active !== null || ! $this->looksEligible($e)) {
+        if ($active !== null || $this->hasCertificateThisCycle($e) || ! $this->looksEligible($e)) {
             return $active;
         }
 
         $path = null;
         try {
+            $this->ensureSequence((int) $e->course->department_id, $now);
+
             return DB::transaction(function () use ($e, $now, &$path) {
                 $locked = Enrollment::whereKey($e->getKey())->lockForUpdate()->first();
                 if ($locked === null) {
@@ -64,7 +67,7 @@ class CertificateIssuer
                 }
                 // Re-checked under the lock: a concurrent request may have issued meanwhile.
                 $active = $this->activeFor($locked);
-                if ($active !== null || ! $this->looksEligible($locked)) {
+                if ($active !== null || $this->hasCertificateThisCycle($locked) || ! $this->looksEligible($locked)) {
                     return $active;
                 }
                 $attempt = $locked->firstPassingAttempt();
@@ -109,6 +112,8 @@ class CertificateIssuer
         $path = null;
 
         try {
+            $this->ensureSequence((int) $old->course()->value('department_id'), $now);
+
             return DB::transaction(function () use ($old, $actor, $now, &$path) {
                 $enrollmentId = QuizAttempt::whereKey($old->quiz_attempt_id)->value('enrollment_id');
                 $enrollment = Enrollment::whereKey($enrollmentId)->lockForUpdate()->firstOrFail();
@@ -151,7 +156,7 @@ class CertificateIssuer
     {
         $course = $e->course;
         $department = $course->department;
-        $year = (int) $now->copy()->setTimezone(config('certificates.timezone'))->format('Y');
+        $year = $this->yearOf($now);
 
         $number = $this->nextNumber($department, $year);
         $code = $this->newVerifyCode();
@@ -179,20 +184,27 @@ class CertificateIssuer
         ]);
     }
 
+    /**
+     * Create the department's sequence row for the year if missing, in autocommit before the
+     * issuing transaction, so that transaction only ever locks an existing row (two inserts
+     * racing after gap locks on a missing row would deadlock on MySQL).
+     */
+    private function ensureSequence(int $departmentId, CarbonInterface $now): void
+    {
+        CertificateSequence::insertOrIgnore([
+            'department_id' => $departmentId,
+            'year' => $this->yearOf($now),
+            'last_value' => 0,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    }
+
     /** The next number for the department and year, taken under a lock on its sequence row. */
     private function nextNumber(Department $department, int $year): string
     {
-        $sequence = $this->lockSequence($department->id, $year);
-        if ($sequence === null) {
-            try {
-                // A savepoint, so a concurrent insert's unique violation leaves the outer transaction usable.
-                DB::transaction(fn () => CertificateSequence::create(['department_id' => $department->id, 'year' => $year, 'last_value' => 0]));
-            } catch (UniqueConstraintViolationException) {
-                // Another request created the row first; it is locked below.
-            }
-            $sequence = $this->lockSequence($department->id, $year)
-                ?? throw new RuntimeException('The certificate sequence row is missing.');
-        }
+        $sequence = CertificateSequence::where('department_id', $department->id)->where('year', $year)->lockForUpdate()->first()
+            ?? throw new RuntimeException('The certificate sequence row is missing.');
 
         $next = $sequence->last_value + 1;
         $sequence->update(['last_value' => $next]);
@@ -200,9 +212,10 @@ class CertificateIssuer
         return sprintf('%s-%04d-%06d', $department->code, $year, $next);
     }
 
-    private function lockSequence(int $departmentId, int $year): ?CertificateSequence
+    /** The numbering year: the year of $now in the certificate timezone. */
+    private function yearOf(CarbonInterface $now): int
     {
-        return CertificateSequence::where('department_id', $departmentId)->where('year', $year)->lockForUpdate()->first();
+        return (int) $now->copy()->setTimezone(config('certificates.timezone'))->format('Y');
     }
 
     /** Twelve characters from [A-Za-z0-9] (Str::random uses random_bytes), unused so far. */
@@ -221,6 +234,17 @@ class CertificateIssuer
     private function activeFor(Enrollment $e): ?Certificate
     {
         return Certificate::active()->where('user_id', $e->user_id)->where('course_id', $e->course_id)->latest('id')->first();
+    }
+
+    /**
+     * Whether a certificate of any status was issued in the current pass cycle: since
+     * attempts_reset_at, or ever when the enrolment was never reset.
+     */
+    private function hasCertificateThisCycle(Enrollment $e): bool
+    {
+        return Certificate::where('user_id', $e->user_id)->where('course_id', $e->course_id)
+            ->when($e->attempts_reset_at !== null, fn ($q) => $q->where('issued_at', '>=', $e->attempts_reset_at))
+            ->exists();
     }
 
     /** Lessons complete, pass recorded, a passing current attempt and a template version to draw. */

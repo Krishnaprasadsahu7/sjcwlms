@@ -21,7 +21,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 class LearnerController extends Controller
 {
     /** Passed enrolments without a certificate healed per course learners page load. */
-    private const HEAL_LIMIT = 25;
+    private const HEAL_LIMIT = 5;
 
     /** All courses the user manages, with learners grouped by home department. */
     public function index(Request $request): View
@@ -79,7 +79,9 @@ class LearnerController extends Controller
 
     /**
      * Issue certificates that could not be issued at pass time (no template then, or a
-     * render failure), for at most HEAL_LIMIT passed enrolments per request.
+     * render failure), for at most HEAL_LIMIT passed enrolments per request. Enrolments with a
+     * certificate of any status in the current pass cycle are skipped: a revoke is final until
+     * a reset. The loop stops at the first failure, since the rest would likely fail the same way.
      */
     private function healCertificates(Course $course): void
     {
@@ -87,18 +89,24 @@ class LearnerController extends Controller
             return;
         }
         $issuer = app(CertificateIssuer::class);
-        Enrollment::query()
+        $candidates = Enrollment::query()
             ->where('course_id', $course->id)
             ->whereNotNull('completed_lessons_at')
             ->whereNotNull('passed_at')
             ->whereNotExists(fn ($q) => $q->select(DB::raw(1))->from('certificates')
                 ->whereColumn('certificates.user_id', 'enrollments.user_id')
                 ->whereColumn('certificates.course_id', 'enrollments.course_id')
-                ->whereNull('certificates.revoked_at'))
+                ->where(fn ($c) => $c->whereNull('enrollments.attempts_reset_at')
+                    ->orWhereColumn('certificates.issued_at', '>=', 'enrollments.attempts_reset_at')))
             ->orderBy('id')
             ->limit(self::HEAL_LIMIT)
-            ->get()
-            ->each(fn (Enrollment $e) => $issuer->issueIfEligible($e));
+            ->get();
+
+        foreach ($candidates as $enrollment) {
+            if ($issuer->issueIfEligible($enrollment) === null) {
+                break;
+            }
+        }
     }
 
     /** @return array{0: LearnerReport, 1: Department|null} */
