@@ -66,3 +66,34 @@ deliberately deferred. Review these before or during Phase 2.
 - The YouTube IFrame player must be reachable from the editor's browser to save video lessons, unless `YOUTUBE_API_KEY` is set (the server then reads the length). Students need it reachable to watch.
 - The watch heartbeat interval is configurable through `WATCH_HEARTBEAT_SECONDS`.
 - Sample courses are seeded by `DatabaseSeeder` (idempotent, no network calls). Re-save a seeded video lesson in the editor to refresh its title, thumbnail and length.
+- Course completion repairs itself: opening the course page or a lesson re-checks it, so deleting a lesson or lowering the watch % can't strand a student.
+- Faculty only reach courses in their own department; moving a faculty member to another department or role removes their course assignments.
+
+## Phase 2 deferred minor findings (fine to defer, per final review)
+
+**Player and tracking**
+- If a send is already running when the page is hidden, the final batch of watched seconds is skipped (an undercount of a few seconds).
+- The player retries responses that can never succeed (404, 409, 419) every heartbeat.
+- The player ignores `course_completed`; students aren't told the course is complete until they reload.
+- Lessons added after a student finished aren't labelled "new"; they show as "Not started".
+- Stored watched intervals aren't re-clamped when a video's duration shrinks (`percent_watched` is still capped at 100).
+- Spec note: the `2 × elapsed + 5` rule lets a forger who waits out half a video claim the rest in one heartbeat. The quiz is the real gate.
+- Missing tests: the rate limiter (HTTP 429), the 409 branch and true concurrency.
+
+**Courses and lessons**
+- Cover images have no pixel-size cap before decoding (a huge image could exhaust memory for that one request).
+- Cover file and database writes aren't ordered or wrapped in one transaction with the audit entry.
+- Disabled or pending faculty can be assigned to a course (they can't log in, so this grants nothing).
+- `course.updated` is logged even when nothing changed.
+- Concurrent "add lesson" requests can get the same position (reordering repairs it).
+- Clearing a lesson's video leaves `video_status` as it was.
+- A YouTube player that never loads can keep the editor's Save button disabled.
+- The lesson edit page shows a blank preview for an existing video (it could show the stored thumbnail).
+- The oEmbed lookup runs even when other form fields already failed validation.
+- The YouTube lookup swallows Data API errors silently and accepts an empty oEmbed title.
+- `StaffController::update` saves the user and removes course assignments outside one transaction (access is still blocked by the department check).
+
+**Student pages**
+- The course card's Continue button opens the course page rather than the next lesson.
+- Dashboard queries live in Blade `@php` blocks, matching the existing admin dashboard style.
+- Missing tests: catalogue search with `%` or `_`, invalid filters, `isOpenForEnrolment`, `notesHtml` with `javascript:` links, a corrupt cover on update, and PDF cleanup when creating a lesson fails.
