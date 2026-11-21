@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Carbon\CarbonInterface;
 use Database\Factories\QuizAttemptFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -50,6 +51,18 @@ class QuizAttempt extends Model
     public function answers(): HasMany
     {
         return $this->hasMany(QuizAnswer::class);
+    }
+
+    /**
+     * Attempts started at or after their enrolment's attempts_reset_at (all, when never reset).
+     * A correlated subquery, so it works in eager loads, withCount and whereHas.
+     */
+    public function scopeAfterReset(Builder $query): Builder
+    {
+        return $query->whereNotExists(fn ($sub) => $sub->selectRaw('1')
+            ->from('enrollments as reset_enrollment')
+            ->whereColumn('reset_enrollment.id', $query->qualifyColumn('enrollment_id'))
+            ->whereColumn('reset_enrollment.attempts_reset_at', '>', $query->qualifyColumn('started_at')));
     }
 
     public function isOpen(): bool

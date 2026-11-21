@@ -8,7 +8,9 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Relations\HasOneThrough;
 
 class Enrollment extends Model
 {
@@ -21,6 +23,7 @@ class Enrollment extends Model
         'enrolled_at',
         'completed_lessons_at',
         'passed_at',
+        'attempts_reset_at',
     ];
 
     protected function casts(): array
@@ -29,6 +32,7 @@ class Enrollment extends Model
             'enrolled_at' => 'datetime',
             'completed_lessons_at' => 'datetime',
             'passed_at' => 'datetime',
+            'attempts_reset_at' => 'datetime',
         ];
     }
 
@@ -47,24 +51,52 @@ class Enrollment extends Model
         return $this->hasMany(LessonProgress::class);
     }
 
+    /** Every attempt, including those before a reset (history). */
     public function attempts(): HasMany
     {
         return $this->hasMany(QuizAttempt::class)->orderBy('started_at');
     }
 
+    /**
+     * Attempts that count: those started at or after attempts_reset_at, or all when the
+     * enrolment was never reset. Eager-loadable and usable in withCount/whereHas.
+     */
+    public function currentAttempts(): HasMany
+    {
+        return $this->attempts()->afterReset();
+    }
+
+    /** The earliest passing attempt since the last reset (the score of record). */
     public function firstPassingAttempt(): ?QuizAttempt
     {
-        return $this->attempts()->where('passed', true)->whereNotNull('submitted_at')
+        return $this->currentAttempts()->where('passed', true)->whereNotNull('submitted_at')
             ->reorder('submitted_at')->orderBy('id')->first();
     }
 
-    /** Eager-loadable first passing attempt (same ordering as firstPassingAttempt()). */
+    /** Eager-loadable first passing attempt (same ordering and reset cutoff as firstPassingAttempt()). */
     public function passingAttempt(): HasOne
     {
         return $this->hasOne(QuizAttempt::class)->ofMany(
             ['submitted_at' => 'min', 'id' => 'min'],
-            fn ($q) => $q->where('passed', true)->whereNotNull('submitted_at'),
+            fn ($q) => $q->where('passed', true)->whereNotNull('submitted_at')->afterReset(),
         );
+    }
+
+    /**
+     * The user's certificates for this course. Every certificate points at one of the
+     * enrolment's quiz attempts, so they are reached through the attempts.
+     */
+    public function certificates(): HasManyThrough
+    {
+        return $this->hasManyThrough(Certificate::class, QuizAttempt::class, 'enrollment_id', 'quiz_attempt_id');
+    }
+
+    /** The non-revoked certificate, if any (at most one exists per user and course). */
+    public function activeCertificate(): HasOneThrough
+    {
+        return $this->hasOneThrough(Certificate::class, QuizAttempt::class, 'enrollment_id', 'quiz_attempt_id')
+            ->whereNull('certificates.revoked_at')
+            ->latest('certificates.id');
     }
 
     public function progressFor(Lesson $lesson): ?LessonProgress

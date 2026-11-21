@@ -40,8 +40,8 @@ class LearnerReport
             ->with(['user.department', 'passingAttempt', 'course' => fn ($q) => $q->withCount('lessons')])
             ->withCount(['progress as completed_count' => fn ($q) => $q->whereNotNull('completed_at')])
             ->withMax('progress as last_activity_at', 'updated_at')
-            ->withCount(['attempts as submitted_attempts_count' => fn ($q) => $q->whereNotNull('submitted_at')])
-            ->withMax(['attempts as best_percent' => fn ($q) => $q->whereNotNull('submitted_at')], 'percent')
+            ->withCount(['currentAttempts as submitted_attempts_count' => fn ($q) => $q->whereNotNull('submitted_at')])
+            ->withMax(['currentAttempts as best_percent' => fn ($q) => $q->whereNotNull('submitted_at')], 'percent')
             ->orderByDesc('enrollments.enrolled_at')
             ->orderByDesc('enrollments.id');
 
@@ -60,10 +60,10 @@ class LearnerReport
 
         $submitted = fn ($a) => $a->whereNotNull('submitted_at');
         match ($filters['quiz'] ?? null) {
-            'passed' => $query->whereHas('attempts', fn ($a) => $a->where('passed', true)->whereNotNull('submitted_at')),
-            'failed' => $query->whereHas('attempts', $submitted)
-                ->whereDoesntHave('attempts', fn ($a) => $a->where('passed', true)->whereNotNull('submitted_at')),
-            'not_attempted' => $query->whereDoesntHave('attempts', $submitted),
+            'passed' => $query->whereHas('currentAttempts', fn ($a) => $a->where('passed', true)->whereNotNull('submitted_at')),
+            'failed' => $query->whereHas('currentAttempts', $submitted)
+                ->whereDoesntHave('currentAttempts', fn ($a) => $a->where('passed', true)->whereNotNull('submitted_at')),
+            'not_attempted' => $query->whereDoesntHave('currentAttempts', $submitted),
             default => null,
         };
 

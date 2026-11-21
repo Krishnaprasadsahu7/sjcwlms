@@ -27,14 +27,15 @@ class QuizAttempts
     public function availability(Enrollment $e, CarbonInterface $now): QuizAvailability
     {
         $course = $e->course;
-        $submitted = $e->attempts()->whereNotNull('submitted_at')->get();
+        // Attempts before a reset are kept as history but no longer count.
+        $submitted = $e->currentAttempts()->whereNotNull('submitted_at')->get();
         $used = $submitted->count();
 
         if ($course->status === CourseStatus::Draft) {
             return new QuizAvailability(false, 'draft', attemptsUsed: $used);
         }
 
-        $open = $e->attempts()->whereNull('submitted_at')->first();
+        $open = $e->currentAttempts()->whereNull('submitted_at')->first();
         if ($open !== null) {
             return new QuizAvailability(true, null, $open, $used);
         }
@@ -186,7 +187,7 @@ class QuizAttempts
     /** Submit any open attempt whose grace period has passed, grading only what was saved in time. */
     public function finalizeExpired(Enrollment $e, CarbonInterface $now): void
     {
-        $e->attempts()->whereNull('submitted_at')->whereNotNull('expires_at')->get()
+        $e->currentAttempts()->whereNull('submitted_at')->whereNotNull('expires_at')->get()
             ->filter(fn (QuizAttempt $a) => $this->pastGrace($a, $now))
             ->each(fn (QuizAttempt $a) => $this->submit($a, null, $now));
     }
@@ -210,6 +211,7 @@ class QuizAttempts
     public function finalizeExpiredForCourses(Builder $courses, CarbonInterface $now): int
     {
         $expired = QuizAttempt::query()
+            ->afterReset()
             ->whereNull('submitted_at')
             ->whereNotNull('expires_at')
             ->where('expires_at', '<', $now->copy()->subSeconds(self::GRACE_SECONDS))

@@ -27,6 +27,7 @@ class Course extends Model
         'cover_path',
         'status',
         'watch_percent',
+        'template_id',
         'pass_percent',
         'questions_per_attempt',
         'shuffle',
@@ -79,6 +80,23 @@ class Course extends Model
     public function questions(): HasMany
     {
         return $this->hasMany(Question::class)->orderBy('position');
+    }
+
+    public function template(): BelongsTo
+    {
+        return $this->belongsTo(CertificateTemplate::class, 'template_id');
+    }
+
+    /** The course's own template, else the department default; archived templates are skipped. */
+    public function effectiveTemplate(): ?CertificateTemplate
+    {
+        $own = $this->template;
+        if ($own !== null && ! $own->is_archived) {
+            return $own;
+        }
+        $default = $this->department->defaultTemplate;
+
+        return $default !== null && ! $default->is_archived ? $default : null;
     }
 
     public function passPercent(): int

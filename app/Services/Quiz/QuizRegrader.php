@@ -73,7 +73,7 @@ class QuizRegrader
         // Every enrolment with a passing attempt but no pass recorded, including any a stopped run left behind.
         $studentsPassed = 0;
         $unrecorded = Enrollment::query()->where('course_id', $q->course_id)->whereNull('passed_at')
-            ->whereHas('attempts', fn ($a) => $a->whereNotNull('submitted_at')->where('passed', true))->get();
+            ->whereHas('currentAttempts', fn ($a) => $a->whereNotNull('submitted_at')->where('passed', true))->get();
         foreach ($unrecorded as $enrollment) {
             $this->attempts->recordPass($enrollment);
             if ($enrollment->fresh()->passed_at !== null) {

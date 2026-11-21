@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Department extends Model
@@ -46,6 +47,29 @@ class Department extends Model
     public function courses(): HasMany
     {
         return $this->hasMany(Course::class);
+    }
+
+    public function defaultTemplate(): BelongsTo
+    {
+        return $this->belongsTo(CertificateTemplate::class, 'default_template_id');
+    }
+
+    public function certificateTemplates(): HasMany
+    {
+        return $this->hasMany(CertificateTemplate::class);
+    }
+
+    public function gradeBands(): HasMany
+    {
+        return $this->hasMany(GradeBand::class)->orderByDesc('min_percent');
+    }
+
+    /** The label of the highest band whose min_percent is at most $percent, or null when none matches. */
+    public function gradeFor(int $percent): ?string
+    {
+        $bands = $this->relationLoaded('gradeBands') ? $this->gradeBands : $this->gradeBands()->get();
+
+        return $bands->sortByDesc('min_percent')->first(fn (GradeBand $b) => $b->min_percent <= $percent)?->label;
     }
 
     public function scopeActive(Builder $query): Builder
