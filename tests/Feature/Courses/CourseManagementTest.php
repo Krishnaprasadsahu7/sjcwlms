@@ -84,3 +84,14 @@ it('rejects invalid status moves with 422', function () {
     $this->actingAs($admin)->post(route('admin.courses.archive', $course))->assertStatus(422);
     $this->actingAs($admin)->post(route('admin.courses.unarchive', $course))->assertStatus(422);
 });
+
+it('rejects a corrupt cover with a validation error and stores nothing', function () {
+    Storage::fake('public');
+    $admin = User::factory()->deptAdmin(Department::factory()->create())->create();
+    $this->actingAs($admin)->post(route('admin.courses.store'), [
+        'title' => 'Corrupt',
+        'cover' => UploadedFile::fake()->createWithContent('c.png', "\x89PNG\r\n\x1a\n".'junk'),
+    ])->assertSessionHasErrors('cover');
+    expect(Course::where('title', 'Corrupt')->exists())->toBeFalse()
+        ->and(Storage::disk('public')->allFiles())->toBe([]);
+});
