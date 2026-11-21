@@ -43,22 +43,53 @@
             </div>
         @endcan
 
-        {{-- Lessons card: read-only for now; lesson editing is added with the lesson routes. --}}
         <div class="card" id="lessons">
-            <div class="card-head"><h2 class="font-display text-base font-semibold text-ink">Lessons</h2></div>
+            <div class="card-head flex items-center justify-between gap-3">
+                <h2 class="font-display text-base font-semibold text-ink">Lessons</h2>
+                <a href="{{ route('admin.courses.lessons.create', $course) }}" class="btn-soft btn-sm"><x-icon name="plus" class="h-4 w-4" /> Add lesson</a>
+            </div>
+            @php
+                $lessonIds = $course->lessons->pluck('id')->all();
+            @endphp
             @forelse ($course->lessons as $lesson)
-                <div class="flex items-center justify-between gap-4 border-t border-slate-100 px-6 py-3 first:border-t-0">
-                    <span class="text-sm font-medium text-slate-900">{{ $loop->iteration }}. {{ $lesson->title }}</span>
-                    <span class="text-sm text-slate-500">
-                        @if ($lesson->hasVideo())
-                            Video{{ $lesson->video_duration_seconds ? ' · '.gmdate($lesson->video_duration_seconds >= 3600 ? 'G:i:s' : 'i:s', $lesson->video_duration_seconds) : '' }}
-                        @else
-                            Text
-                        @endif
-                    </span>
+                @php $i = $loop->index; @endphp
+                <div class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-6 py-3 first:border-t-0">
+                    <div class="min-w-0">
+                        <span class="text-sm font-medium text-slate-900">{{ $loop->iteration }}. {{ $lesson->title }}</span>
+                        <span class="ms-2 text-sm text-slate-500">
+                            @if ($lesson->hasVideo())
+                                Video{{ $lesson->video_duration_seconds ? ' · '.gmdate($lesson->video_duration_seconds >= 3600 ? 'G:i:s' : 'i:s', $lesson->video_duration_seconds) : '' }}
+                            @else
+                                Text
+                            @endif
+                            @if ($lesson->notes_pdf_path) · PDF @endif
+                        </span>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        @foreach ([-1 => 'Move up', 1 => 'Move down'] as $dir => $label)
+                            @php $j = $i + $dir; @endphp
+                            @if (isset($lessonIds[$j]))
+                                @php
+                                    $order = $lessonIds;
+                                    [$order[$i], $order[$j]] = [$order[$j], $order[$i]];
+                                @endphp
+                                <form method="POST" action="{{ route('admin.courses.lessons.reorder', $course) }}">
+                                    @csrf
+                                    @foreach ($order as $id)<input type="hidden" name="lesson_ids[]" value="{{ $id }}">@endforeach
+                                    <button class="link-action" title="{{ $label }}" aria-label="{{ $label }}: {{ $lesson->title }}">{{ $dir < 0 ? 'Up' : 'Down' }}</button>
+                                </form>
+                            @endif
+                        @endforeach
+                        <a href="{{ route('admin.lessons.edit', $lesson) }}" class="link-action">Edit</a>
+                        <form method="POST" action="{{ route('admin.lessons.destroy', $lesson) }}" onsubmit="return confirm('Delete this lesson and every student&#39;s progress on it?')">
+                            @csrf
+                            @method('DELETE')
+                            <button class="link-danger">Delete</button>
+                        </form>
+                    </div>
                 </div>
             @empty
-                <x-empty-state icon="book" title="No lessons yet" text="Lessons will be added here." />
+                <x-empty-state icon="book" title="No lessons yet" text="Add a video, notes or a PDF as the first lesson." />
             @endforelse
         </div>
     </div>
