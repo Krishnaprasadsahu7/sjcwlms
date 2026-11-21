@@ -26,8 +26,12 @@
                          data-completed="{{ $completed ? '1' : '0' }}">
                         <div x-ref="frame" class="flex flex-col bg-slate-900 [&:fullscreen]:h-screen">
                             <div class="relative aspect-video w-full [:fullscreen_&]:aspect-auto [:fullscreen_&]:flex-1">
-                                <div class="absolute inset-0" :class="playing ? '' : 'invisible'">
-                                    <div x-ref="player" class="h-full w-full"></div>
+                                {{-- The player gets no mouse events, so YouTube's hover overlay (title, share,
+                                     "More videos", logo) never appears; a click on the video pauses via our controls. --}}
+                                <div class="absolute inset-0 cursor-pointer" :class="playing ? '' : 'invisible'" @click="togglePlay()">
+                                    <div class="pointer-events-none h-full w-full">
+                                        <div x-ref="player" class="h-full w-full"></div>
+                                    </div>
                                 </div>
 
                                 {{-- Our cover while not playing: YouTube's paused/end screens (related videos) never show --}}
