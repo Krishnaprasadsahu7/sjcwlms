@@ -1,5 +1,5 @@
 Great Vibes (GreatVibes-Regular.ttf), from https://github.com/google/fonts/tree/main/ofl/greatvibes
-Noto Sans Devanagari (NotoSansDevanagari-Regular.ttf, NotoSansDevanagari-Bold.ttf), from https://github.com/notofonts/devanagari/releases/tag/NotoSansDevanagari-v2.007 (hinted static TTFs)
+Noto Sans Devanagari (NotoSansDevanagari-Regular.ttf, NotoSansDevanagari-Bold.ttf), from https://github.com/notofonts/devanagari/releases/tag/NotoSansDevanagari-v2.007 (hinted static TTFs). Only the Regular copy in public/fonts is kept, for the browser canvas preview; PDFs use mPDF's bundled FreeSans for Devanagari.
 Both are licensed under the SIL Open Font License, Version 1.1. Each project's licence text follows.
 
 ================================================================================

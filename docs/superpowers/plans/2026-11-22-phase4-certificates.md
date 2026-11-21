@@ -55,7 +55,7 @@
   - **sans:** DejaVu Sans, bundled with mPDF.
   - **serif:** DejaVu Serif, bundled.
   - **script:** Great Vibes (OFL TTF), committed in `resources/fonts`.
-  - **devanagari:** Noto Sans Devanagari (OFL TTF), committed in `resources/fonts`, with `useOTL` shaping.
+  - **devanagari:** FreeSans (GNU FreeFont), bundled with mPDF, with `useOTL` shaping. (Task 2 decision: mPDF 8.3 cannot parse the GSUB lookups of Noto Sans Devanagari v2.x. The Noto Regular copy stays in `public/fonts` for the browser canvas preview.)
   - mPDF `autoScriptToLang` and `autoLangToFont` are on, so Hindi text in any element still renders. Font uploads are out of scope.
 - **Long text:** shrinks to fit its box (mPDF fixed-position `overflow: auto`), then wraps.
 - **Assets:**
