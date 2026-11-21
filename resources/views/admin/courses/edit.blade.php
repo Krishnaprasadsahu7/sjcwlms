@@ -5,6 +5,7 @@
             <x-slot name="actions">
                 <x-status-badge :status="$course->status" />
                 <a href="{{ route('admin.courses.learners', $course) }}" class="btn-secondary btn-sm"><x-icon name="chart" class="h-4 w-4" /> Learners</a>
+                <a href="{{ route('admin.courses.quiz.edit', $course) }}" class="btn-secondary btn-sm"><x-icon name="clipboard" class="h-4 w-4" /> Quiz <span class="badge-neutral !px-1.5 !py-0">{{ $course->questions_count }}</span><span class="sr-only">{{ \Illuminate\Support\Str::plural('question', $course->questions_count) }}</span></a>
                 @if ($course->status === \App\Enums\CourseStatus::Draft)
                     <form method="POST" action="{{ route('admin.courses.publish', $course) }}">@csrf<button class="btn-primary btn-sm">Publish</button></form>
                 @elseif ($course->status === \App\Enums\CourseStatus::Published)
@@ -14,6 +15,16 @@
                 @endif
             </x-slot>
         </x-page-header>
+
+        @if ($course->status === \App\Enums\CourseStatus::Published && $course->questions_count === 0)
+            <div class="alert-warning" role="alert">
+                <x-icon name="clock" class="h-5 w-5 shrink-0" />
+                <div class="flex flex-1 flex-wrap items-center justify-between gap-3">
+                    <span><strong>No quiz yet:</strong> students can't finish this course until the quiz has questions.</span>
+                    <a href="{{ route('admin.courses.quiz.edit', $course) }}" class="btn-soft btn-sm">Add questions</a>
+                </div>
+            </div>
+        @endif
 
         {{-- x-form-card renders flash messages and validation errors for the whole page. --}}
         <x-form-card :action="route('admin.courses.update', $course)" method="PUT" files submit="Save changes" :cancel="route('admin.courses.index')">
