@@ -27,8 +27,13 @@ class LessonController extends Controller
     {
         $lesson = new Lesson(['course_id' => $course->id]);
         $lesson->position = ((int) $course->lessons()->max('position')) + 1;
-        $this->fillLesson($lesson, $request);
-        $lesson->save();
+        $files = $this->fillLesson($lesson, $request);
+        try {
+            $lesson->save();
+        } catch (\Throwable $e) {
+            $this->discard($files['new']);
+            throw $e;
+        }
         Audit::log('lesson.created', $lesson, ['course_id' => $course->id, 'title' => $lesson->title]);
 
         return redirect()->route('admin.courses.edit', $course)->with('status', 'Lesson added.');
@@ -44,17 +49,24 @@ class LessonController extends Controller
     public function update(LessonRequest $request, Lesson $lesson): RedirectResponse
     {
         $oldVideo = $lesson->youtube_video_id;
-        $this->fillLesson($lesson, $request);
+        $files = $this->fillLesson($lesson, $request);
         $videoChanged = $lesson->youtube_video_id !== $oldVideo;
-        DB::transaction(function () use ($lesson, $videoChanged) {
-            $lesson->save();
-            if ($videoChanged) {
-                // Unfinished progress was measured against the old video; completed rows stay completed.
-                $lesson->progress()->whereNull('completed_at')->update([
-                    'watched_intervals' => null, 'watched_seconds' => 0, 'percent_watched' => 0,
-                ]);
-            }
-        });
+        try {
+            DB::transaction(function () use ($lesson, $videoChanged) {
+                $lesson->save();
+                if ($videoChanged) {
+                    // Unfinished progress was measured against the old video; completed rows stay completed.
+                    $lesson->progress()->whereNull('completed_at')->update([
+                        'watched_intervals' => null, 'watched_seconds' => 0, 'percent_watched' => 0,
+                    ]);
+                }
+            });
+        } catch (\Throwable $e) {
+            $this->discard($files['new']);
+            throw $e;
+        }
+        // Only after the commit is the old file safe to remove.
+        $this->discard($files['old']);
         Audit::log('lesson.updated', $lesson, ['course_id' => $lesson->course_id, 'video_changed' => $videoChanged]);
 
         return redirect()->route('admin.courses.edit', $lesson->course_id)->with('status', 'Lesson updated.');
@@ -98,7 +110,15 @@ class LessonController extends Controller
         return redirect()->route('admin.courses.edit', $course)->with('status', 'Lesson order saved.');
     }
 
-    private function fillLesson(Lesson $lesson, LessonRequest $request): void
+    private function discard(?string $path): void
+    {
+        if ($path) {
+            Storage::disk('local')->delete($path);
+        }
+    }
+
+    /** @return array{new: ?string, old: ?string} the PDF just stored, and the replaced one to delete after saving */
+    private function fillLesson(Lesson $lesson, LessonRequest $request): array
     {
         $lesson->title = $request->validated('title');
         $lesson->notes_text = $request->validated('notes_text');
@@ -119,13 +139,14 @@ class LessonController extends Controller
         }
 
         $old = $lesson->notes_pdf_path;
+        $new = null;
         if ($request->hasFile('notes_pdf')) {
-            $lesson->notes_pdf_path = $request->file('notes_pdf')->store('lessons/pdfs', 'local');
+            $new = $request->file('notes_pdf')->store('lessons/pdfs', 'local');
+            $lesson->notes_pdf_path = $new;
         } elseif ($request->boolean('remove_pdf')) {
             $lesson->notes_pdf_path = null;
         }
-        if ($old && $old !== $lesson->notes_pdf_path) {
-            Storage::disk('local')->delete($old);
-        }
+
+        return ['new' => $new, 'old' => $old && $old !== $lesson->notes_pdf_path ? $old : null];
     }
 }

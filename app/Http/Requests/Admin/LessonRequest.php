@@ -88,7 +88,9 @@ class LessonRequest extends FormRequest
 
                     return;
                 }
-                $apiDuration = $this->videoInfo->durationSeconds ?: null;
+                $api = $this->videoInfo->durationSeconds;
+                // Anything outside 1..86400 counts as absent, so the form value is used and validated.
+                $apiDuration = $api !== null && $api >= 1 && $api <= 86400 ? $api : null;
             }
 
             $formDuration = $this->filled('video_duration_seconds') ? $this->integer('video_duration_seconds') : null;
