@@ -6,6 +6,7 @@ use App\Enums\CourseStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Course;
 use App\Models\Enrollment;
+use App\Services\WatchTracker;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -25,7 +26,7 @@ class EnrollmentController extends Controller
         return view('student.courses.index', ['enrollments' => $enrollments]);
     }
 
-    public function show(Request $request, Course $course): View
+    public function show(Request $request, Course $course, WatchTracker $tracker): View
     {
         $user = $request->user();
         $enrollment = Enrollment::where('user_id', $user->id)->where('course_id', $course->id)->first();
@@ -34,6 +35,11 @@ class EnrollmentController extends Controller
             abort_if($course->status === CourseStatus::Draft, 404);
         } else {
             abort_unless($course->isOpenForEnrolment(), 404);
+        }
+
+        if ($enrollment && $enrollment->completed_lessons_at === null) {
+            // Heals completion after a lesson is deleted or two lessons completed at once.
+            $tracker->refreshCourseCompletion($enrollment);
         }
 
         $course->load('department');
@@ -47,7 +53,8 @@ class EnrollmentController extends Controller
     {
         abort_unless($course->isOpenForEnrolment(), 404);
 
-        Enrollment::firstOrCreate(
+        // createOrFirst: a double-click must not trip the unique key.
+        Enrollment::createOrFirst(
             ['user_id' => $request->user()->id, 'course_id' => $course->id],
             ['enrolled_at' => now()],
         );

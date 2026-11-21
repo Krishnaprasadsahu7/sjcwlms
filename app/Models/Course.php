@@ -91,6 +91,12 @@ class Course extends Model
             return $query->where('department_id', $user->department_id);
         }
 
-        return $query->whereHas('faculty', fn (Builder $q) => $q->where('users.id', $user->id));
+        if ($user->department_id === null) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        // Same department too, so a stale assignment does not follow a transferred faculty member.
+        return $query->where('department_id', $user->department_id)
+            ->whereHas('faculty', fn (Builder $q) => $q->where('users.id', $user->id));
     }
 }

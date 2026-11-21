@@ -26,7 +26,10 @@ class CoursePolicy
             return true;
         }
 
+        // The department check stops a stale assignment from following a transferred faculty member.
         return $user->role === Role::Faculty
+            && $user->department_id !== null
+            && $user->department_id === $course->department_id
             && $course->faculty()->where('users.id', $user->id)->exists();
     }
 

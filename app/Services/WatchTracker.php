@@ -64,6 +64,10 @@ class WatchTracker
     public function record(LessonProgress $p, array $intervals, CarbonInterface $now): RecordResult
     {
         return DB::transaction(function () use ($p, $intervals, $now) {
+            // Lock the enrolment first, before any plain read fixes this transaction's snapshot, so
+            // lessons of one enrolment complete one after the other and the course check sees both.
+            Enrollment::query()->whereKey($p->enrollment_id)->lockForUpdate()->first();
+
             // Re-read under a row lock so concurrent heartbeats are applied one after the other.
             $locked = LessonProgress::query()->whereKey($p->getKey())->lockForUpdate()->firstOrFail();
             $p->setRawAttributes($locked->getAttributes(), true);
@@ -131,21 +135,37 @@ class WatchTracker
         }
     }
 
-    /** Stamps the enrolment once every lesson in the course is complete. Never un-stamps it. */
+    /**
+     * Stamps the enrolment once every lesson that exists now is complete. Never un-stamps it.
+     * Safe to call at any time: pages call it so deleted lessons or missed races heal themselves.
+     */
     public function refreshCourseCompletion(Enrollment $e): void
     {
         if ($e->completed_lessons_at !== null) {
             return;
         }
 
-        $lessonIds = $e->course->lessons()->pluck('id');
-        if ($lessonIds->isEmpty()) {
-            return;
-        }
+        DB::transaction(function () use ($e) {
+            // Concurrent completions queue on the enrolment row, so the last one sees the others.
+            $locked = Enrollment::query()->whereKey($e->getKey())->lockForUpdate()->first();
+            if ($locked === null) {
+                return;
+            }
+            if ($locked->completed_lessons_at !== null) {
+                $e->setRawAttributes($locked->getAttributes(), true);
 
-        $done = $e->progress()->whereIn('lesson_id', $lessonIds)->whereNotNull('completed_at')->count();
-        if ($done === $lessonIds->count()) {
-            $e->update(['completed_lessons_at' => now()]);
-        }
+                return;
+            }
+
+            $lessonIds = $e->course->lessons()->pluck('id');
+            if ($lessonIds->isEmpty()) {
+                return;
+            }
+
+            $done = $e->progress()->whereIn('lesson_id', $lessonIds)->whereNotNull('completed_at')->count();
+            if ($done === $lessonIds->count()) {
+                $e->update(['completed_lessons_at' => now()]);
+            }
+        });
     }
 }

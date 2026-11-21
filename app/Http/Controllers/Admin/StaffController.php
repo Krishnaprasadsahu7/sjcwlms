@@ -96,6 +96,7 @@ class StaffController extends Controller
         Gate::authorize('createStaff', [User::class, $role, $department]);
 
         $from = $user->role;
+        $fromDepartment = $user->department_id;
         if ($from !== $role && $this->isLastActiveSuperAdmin($user)) {
             throw ValidationException::withMessages(['role' => self::LAST_SUPER_ADMIN]);
         }
@@ -108,6 +109,15 @@ class StaffController extends Controller
         ]);
         $changed = array_keys($user->getDirty());
         $user->save();
+
+        // Course assignments belong to the old department and role, so they never follow a transfer.
+        if ($from !== $role || $fromDepartment !== $user->department_id) {
+            $courseIds = $user->assignedCourses()->pluck('courses.id')->all();
+            if ($courseIds) {
+                $user->assignedCourses()->detach();
+                Audit::log('user.course_assignments_removed', $user, ['course_ids' => $courseIds]);
+            }
+        }
 
         if ($from !== $role) {
             Audit::log('user.role_changed', $user, ['from' => $from->value, 'to' => $role->value]);

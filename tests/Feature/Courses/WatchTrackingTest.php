@@ -89,3 +89,50 @@ it('serves notes pdfs only to enrolled students and course staff', function () {
     $this->actingAs(User::factory()->deptAdmin($this->dept)->create())->get(route('lessons.notes', $this->lesson))->assertOk();
     $this->actingAs(User::factory()->deptAdmin(Department::factory()->create())->create())->get(route('lessons.notes', $this->lesson))->assertForbidden();
 });
+
+it('completes the course on the course page once the unfinished lesson is deleted', function () use ($beat) {
+    $second = Lesson::factory()->for($this->course)->video(100)->create(['position' => 2]);
+    $this->travel(120)->seconds();
+    $beat([[0, 100]])->assertJson(['completed' => true, 'course_completed' => false]);
+    $second->delete();
+    expect($this->enrollment->fresh()->completed_lessons_at)->toBeNull();
+    $this->actingAs($this->student)->get(route('student.courses.show', $this->course))->assertOk();
+    expect($this->enrollment->fresh()->completed_lessons_at)->not->toBeNull();
+});
+
+it('completes the lesson and course on the lesson page when the required percent is lowered', function () use ($beat) {
+    $this->travel(60)->seconds();
+    $beat([[0, 75]])->assertJson(['percent' => 75, 'completed' => false]);
+    $this->course->update(['watch_percent' => 70]);
+    $this->actingAs($this->student)->get(route('student.lessons.show', $this->lesson))->assertOk();
+    expect($this->enrollment->progressFor($this->lesson)->completed_at)->not->toBeNull()
+        ->and($this->enrollment->fresh()->completed_lessons_at)->not->toBeNull();
+});
+
+it('keeps the heartbeat clock on a quick reload so the closing beacon still counts', function () use ($beat) {
+    $this->travel(10)->seconds();
+    $this->actingAs($this->student)->get(route('student.lessons.show', $this->lesson))->assertOk();
+    $this->travel(5)->seconds();
+    $beat([[0, 30]])->assertOk();   // 30 <= 2*15+5, measured from the first open
+});
+
+it('resets the heartbeat clock when the student returns after a long absence', function () use ($beat) {
+    $this->travel(100)->seconds();
+    $this->actingAs($this->student)->get(route('student.lessons.show', $this->lesson))->assertOk();
+    $this->travel(5)->seconds();
+    $beat([[0, 30]])->assertStatus(422);   // 30 > 2*5+5
+});
+
+it('opens a lesson whose progress row already exists without error', function () {
+    $this->actingAs($this->student)->get(route('student.lessons.show', $this->lesson))->assertOk();
+    $text = Lesson::factory()->for($this->course)->textOnly()->create(['position' => 2]);
+    $this->enrollment->progress()->create(['lesson_id' => $text->id, 'watched_intervals' => []]);
+    $this->actingAs($this->student)->post(route('student.lessons.read', $text))->assertRedirect();
+    expect($this->enrollment->progress()->where('lesson_id', $text->id)->count())->toBe(1);
+});
+
+it('never sets the player heartbeat below 15 seconds', function () {
+    config(['services.watch.heartbeat_seconds' => 5]);
+    $this->actingAs($this->student)->get(route('student.lessons.show', $this->lesson))
+        ->assertSee('data-heartbeat-seconds="15"', false);
+});

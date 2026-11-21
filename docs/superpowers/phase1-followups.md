@@ -63,6 +63,6 @@ deliberately deferred. Review these before or during Phase 2.
 - The scheduled job that re-checks that YouTube videos are still available is deferred to Phase 5.
 - Changing a lesson's video resets unfinished watch progress for that lesson; completed progress is kept.
 - Text-only lessons are completed with a "Mark as read" button.
-- The YouTube IFrame player must be reachable from the student's browser. If it is blocked and no `YOUTUBE_API_KEY` is set, video lessons cannot be saved.
+- The YouTube IFrame player must be reachable from the editor's browser to save video lessons, unless `YOUTUBE_API_KEY` is set (the server then reads the length). Students need it reachable to watch.
 - The watch heartbeat interval is configurable through `WATCH_HEARTBEAT_SECONDS`.
 - Sample courses are seeded by `DatabaseSeeder` (idempotent, no network calls). Re-save a seeded video lesson in the editor to refresh its title, thumbnail and length.

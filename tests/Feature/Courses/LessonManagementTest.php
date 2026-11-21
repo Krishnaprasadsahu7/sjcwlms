@@ -35,6 +35,7 @@ it('rejects bad links, private videos and missing duration', function () {
     $post(['youtube_url' => 'https://vimeo.com/1', 'video_duration_seconds' => 10])->assertSessionHasErrors('youtube_url');
     $post(['youtube_url' => 'https://youtu.be/dQw4w9WgXcQ'])->assertSessionHasErrors('video_duration_seconds');
     Http::swap(new Factory); // first matching stub wins, so start fresh
+    Http::preventStrayRequests(); // the new factory starts without the global network guard
     Http::fake(['www.youtube.com/oembed*' => Http::response('', 401)]);
     $post(['youtube_url' => 'https://youtu.be/aaaaaaaaaaa', 'video_duration_seconds' => 10])->assertSessionHasErrors('youtube_url');
     expect(session('errors')->first('youtube_url'))->toContain('private');
@@ -168,6 +169,7 @@ it('clears the video fields when the link is removed', function () {
 it('does not look the video up again when the link is unchanged', function () {
     $lesson = Lesson::factory()->for($this->course)->video(300)->create();
     Http::swap(new Factory);
+    Http::preventStrayRequests();
     Http::fake();
     $this->actingAs($this->admin)->put(route('admin.lessons.update', $lesson), [
         'title' => 'Renamed', 'youtube_url' => 'https://youtu.be/'.$lesson->youtube_video_id,
@@ -179,6 +181,7 @@ it('does not look the video up again when the link is unchanged', function () {
 it('treats a Data API duration outside 1..86400 as absent', function () {
     config(['services.youtube.key' => 'k']);
     Http::swap(new Factory);
+    Http::preventStrayRequests();
     Http::fake([
         'www.youtube.com/oembed*' => Http::response(['title' => 'T', 'thumbnail_url' => 'https://i.ytimg.com/t.jpg']),
         'www.googleapis.com/youtube/v3/videos*' => Http::response(['items' => [['contentDetails' => ['duration' => 'P2D']]]]),

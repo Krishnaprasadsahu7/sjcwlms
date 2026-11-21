@@ -32,14 +32,16 @@ export function parseYouTubeId(raw) {
     } catch (e) {
         return null;
     }
-    const host = url.hostname.replace(/^(www|m|music)\./, '');
+    // Mirrors App\Support\YouTubeUrl::parseId exactly, so the editor never previews a link the server rejects.
+    if (!['http:', 'https:'].includes(url.protocol)) return null;
+    const host = url.hostname;
     let id = null;
     if (host === 'youtu.be') {
-        id = url.pathname.split('/')[1];
-    } else if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
-        const parts = url.pathname.split('/').filter(Boolean);
+        id = url.pathname.replace(/^\/+|\/+$/g, '');
+    } else if (['youtube.com', 'www.youtube.com', 'm.youtube.com'].includes(host)) {
+        const match = url.pathname.match(/^\/(?:shorts|embed|live)\/([^/?]+)/);
         if (url.pathname === '/watch') id = url.searchParams.get('v');
-        else if (['shorts', 'embed', 'live'].includes(parts[0])) id = parts[1];
+        else if (match) id = match[1];
     }
     return id && /^[A-Za-z0-9_-]{11}$/.test(id) ? id : null;
 }

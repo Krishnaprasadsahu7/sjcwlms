@@ -95,3 +95,33 @@ it('rejects a corrupt cover with a validation error and stores nothing', functio
     expect(Course::where('title', 'Corrupt')->exists())->toBeFalse()
         ->and(Storage::disk('public')->allFiles())->toBe([]);
 });
+
+it('takes course access away from faculty moved to another department', function () {
+    Storage::fake('local');
+    Storage::disk('local')->put('lesson-notes/n.pdf', '%PDF-1.4');
+    $course = Course::factory()->create(['title' => 'Dept A course']);
+    $lesson = Lesson::factory()->for($course)->create(['notes_pdf_path' => 'lesson-notes/n.pdf']);
+    $faculty = User::factory()->faculty($course->department)->create();
+    $course->faculty()->attach($faculty);
+    $this->actingAs($faculty)->get(route('admin.courses.edit', $course))->assertOk();
+
+    // A stale pivot row alone must not grant access once the department differs.
+    $faculty->update(['department_id' => Department::factory()->create()->id]);
+    $this->actingAs($faculty)->get(route('admin.courses.edit', $course))->assertForbidden();
+    $this->actingAs($faculty)->put(route('admin.lessons.update', $lesson), ['title' => 'Hijack'])->assertForbidden();
+    $this->actingAs($faculty)->get(route('lessons.notes', $lesson))->assertForbidden();
+    $this->actingAs($faculty)->get(route('admin.courses.index'))->assertOk()->assertDontSee('Dept A course');
+});
+
+it('removes course assignments when a super admin moves or re-roles a faculty member', function () {
+    $super = User::factory()->superAdmin()->create();
+    $course = Course::factory()->create();
+    [$moved, $promoted, $renamed] = User::factory()->faculty($course->department)->count(3)->create();
+    $course->faculty()->attach([$moved->id, $promoted->id, $renamed->id]);
+    $put = fn (User $u, array $d) => $this->actingAs($super)->put(route('admin.staff.update', $u), $d + ['name' => $u->name, 'email' => $u->email, 'role' => 'faculty', 'department_id' => $course->department_id]);
+
+    $put($moved, ['department_id' => Department::factory()->create()->id])->assertRedirect();
+    $put($promoted, ['role' => 'dept_admin'])->assertRedirect();
+    $put($renamed, ['name' => 'Renamed'])->assertRedirect();
+    expect($course->faculty()->pluck('users.id')->all())->toBe([$renamed->id]);
+});

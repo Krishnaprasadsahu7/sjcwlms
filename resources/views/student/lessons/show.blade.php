@@ -2,7 +2,7 @@
     $percent = (int) $progress->percent_watched;
     $completed = $progress->completed_at !== null;
     $notes = $lesson->notesHtml();
-    $heartbeat = max(5, (int) config('services.watch.heartbeat_seconds', 15));
+    $heartbeat = \App\Http\Controllers\Student\LessonPlayerController::heartbeatSeconds();
 @endphp
 <x-app-layout>
     <x-slot name="header"><x-breadcrumb :items="['Courses', $course->title, $lesson->title]" /></x-slot>
