@@ -6,6 +6,7 @@ use App\Enums\CourseStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Course;
 use App\Models\Enrollment;
+use App\Services\Quiz\QuizAttempts;
 use App\Services\WatchTracker;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -26,7 +27,7 @@ class EnrollmentController extends Controller
         return view('student.courses.index', ['enrollments' => $enrollments]);
     }
 
-    public function show(Request $request, Course $course, WatchTracker $tracker): View
+    public function show(Request $request, Course $course, WatchTracker $tracker, QuizAttempts $quiz): View
     {
         $user = $request->user();
         $enrollment = Enrollment::where('user_id', $user->id)->where('course_id', $course->id)->first();
@@ -46,7 +47,15 @@ class EnrollmentController extends Controller
         $lessons = $course->lessons;
         $progress = $enrollment ? $enrollment->progress()->get()->keyBy('lesson_id') : collect();
 
-        return view('student.courses.show', compact('course', 'enrollment', 'lessons', 'progress'));
+        $availability = null;
+        if ($enrollment) {
+            // Close an abandoned timed attempt first, so the quiz card shows its real state.
+            $quiz->finalizeExpired($enrollment, now());
+            $enrollment->refresh();
+            $availability = $quiz->availability($enrollment, now());
+        }
+
+        return view('student.courses.show', compact('course', 'enrollment', 'lessons', 'progress', 'availability'));
     }
 
     public function store(Request $request, Course $course): RedirectResponse

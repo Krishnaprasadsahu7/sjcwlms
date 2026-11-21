@@ -21,6 +21,8 @@
             </x-slot>
         </x-page-header>
 
+        <x-flash class="!mb-0" />
+
         <div class="grid gap-6 lg:grid-cols-3">
             <div class="space-y-6 lg:col-span-2">
                 @if ($course->description)
@@ -76,9 +78,7 @@
                             <p class="mt-2 text-sm text-slate-500">{{ $done }} of {{ $total }} {{ \Illuminate\Support\Str::plural('lesson', $total) }}</p>
                         </div>
                     </div>
-                    <div class="card">
-                        <x-empty-state icon="award" title="Quiz" text="Quiz unlocks when all lessons are complete" />
-                    </div>
+                    <x-quiz-card :course="$course" :enrollment="$enrollment" :availability="$availability" :done="$done" :total="$total" />
                 @else
                     <div class="card">
                         <div class="card-body text-sm text-slate-600">

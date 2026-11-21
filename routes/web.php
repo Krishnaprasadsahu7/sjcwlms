@@ -18,6 +18,7 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\Student\CatalogueController;
 use App\Http\Controllers\Student\EnrollmentController;
 use App\Http\Controllers\Student\LessonPlayerController;
+use App\Http\Controllers\Student\QuizAttemptController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -76,6 +77,11 @@ Route::middleware(['auth', 'role:student'])
         Route::get('lessons/{lesson}', [LessonPlayerController::class, 'show'])->name('lessons.show');
         Route::post('lessons/{lesson}/progress', [LessonPlayerController::class, 'progress'])->middleware('throttle:heartbeat')->name('lessons.progress');
         Route::post('lessons/{lesson}/read', [LessonPlayerController::class, 'read'])->name('lessons.read');
+        Route::post('courses/{course:slug}/quiz', [QuizAttemptController::class, 'start'])->name('quiz.start');
+        Route::get('quiz/{attempt}', [QuizAttemptController::class, 'show'])->name('quiz.attempt');
+        Route::post('quiz/{attempt}/save', [QuizAttemptController::class, 'save'])->middleware('throttle:quiz-save')->name('quiz.save');
+        Route::post('quiz/{attempt}/submit', [QuizAttemptController::class, 'submit'])->name('quiz.submit');
+        Route::get('quiz/{attempt}/result', [QuizAttemptController::class, 'result'])->name('quiz.result');
     });
 
 Route::middleware('auth')->group(function () {
