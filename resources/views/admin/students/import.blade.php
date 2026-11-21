@@ -1,6 +1,6 @@
 <x-app-layout>
     <x-slot name="header"><x-breadcrumb :items="['Manage', 'Students', 'Import']" /></x-slot>
-    <div class="mx-auto max-w-3xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
+    <div class="max-w-3xl space-y-6">
         <x-page-header title="Import students" subtitle="Upload a spreadsheet to create many student accounts at once.">
             <x-slot name="actions">
                 <a href="{{ route('admin.students.import.template') }}" class="btn-secondary"><x-icon name="download" class="h-4 w-4" /> Download template</a>

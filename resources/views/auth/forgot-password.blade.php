@@ -1,5 +1,5 @@
 <x-guest-layout>
-    <h1 class="font-display text-3xl font-semibold tracking-tight text-slate-900">Reset your password</h1>
+    <h1 class="text-3xl font-bold text-ink">Reset your password</h1>
     <p class="mt-2 text-sm text-slate-500">{{ __('Forgot your password? No problem. Just let us know your email address and we will email you a password reset link that will allow you to choose a new one.') }}</p>
 
     <x-auth-session-status class="mt-6" :status="session('status')" />

@@ -1,5 +1,5 @@
 <x-guest-layout>
-    <h1 class="font-display text-3xl font-semibold tracking-tight text-slate-900">Create your student account</h1>
+    <h1 class="text-3xl font-bold text-ink">Create your student account</h1>
     <p class="mt-2 text-sm text-slate-500">Use your college email. An admin will approve your account before you can sign in.</p>
 
     <form method="POST" action="{{ route('register') }}" class="mt-8 space-y-5">

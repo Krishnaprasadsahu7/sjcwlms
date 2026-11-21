@@ -16,22 +16,29 @@ export default {
     theme: {
         extend: {
             fontFamily: {
-                sans: ['"Plus Jakarta Sans"', ...defaultTheme.fontFamily.sans],
-                display: ['Fraunces', ...defaultTheme.fontFamily.serif],
+                sans: ['"DM Sans"', ...defaultTheme.fontFamily.sans],
+                display: ['Outfit', ...defaultTheme.fontFamily.sans],
             },
             colors: {
                 primary: { DEFAULT: token('primary'), fg: token('primary-fg') },
                 secondary: token('secondary'),
                 accent: token('accent'),
-                sidebar: { DEFAULT: token('sidebar'), 2: token('sidebar-2'), fg: token('sidebar-fg') },
+                ink: token('ink'),
                 page: token('page'),
                 success: token('success'),
                 warning: token('warning'),
                 danger: token('danger'),
             },
             boxShadow: {
-                card: '0 1px 2px 0 rgb(30 27 75 / 0.04), 0 8px 24px -12px rgb(30 27 75 / 0.12)',
-                glow: '0 10px 30px -10px rgb(var(--c-primary) / 0.55)',
+                card: '0 2px 14px 0 rgb(15 23 42 / 0.06)',
+                lift: '0 18px 40px -16px rgb(15 23 42 / 0.25)',
+            },
+            keyframes: {
+                float: { '0%, 100%': { transform: 'translateY(0)' }, '50%': { transform: 'translateY(-8px)' } },
+            },
+            animation: {
+                float: 'float 5s ease-in-out infinite',
+                'float-slow': 'float 7s ease-in-out infinite',
             },
         },
     },

@@ -1,6 +1,6 @@
 <x-app-layout>
     <x-slot name="header"><x-breadcrumb :items="['Manage', 'Approvals']" /></x-slot>
-    <div class="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
+    <div class="">
         <x-page-header title="Pending sign-ups" subtitle="Students who registered themselves and are waiting for approval." />
 
         <div class="mt-6"><x-flash /></div>

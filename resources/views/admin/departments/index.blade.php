@@ -1,6 +1,6 @@
 <x-app-layout>
     <x-slot name="header"><x-breadcrumb :items="['Manage', 'Departments']" /></x-slot>
-    <div class="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
+    <div class="">
         <x-page-header title="Departments" subtitle="Each department runs its own courses, staff and certificates.">
             <x-slot name="actions">
                 <a href="{{ route('admin.departments.create') }}" class="btn-primary"><x-icon name="plus" class="h-4 w-4" /> New department</a>

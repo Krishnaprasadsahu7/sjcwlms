@@ -1,6 +1,6 @@
 <x-app-layout>
     <x-slot name="header"><x-breadcrumb :items="['Manage', 'Students']" /></x-slot>
-    <div class="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
+    <div class="">
         <x-page-header title="Students" :subtitle="$students->count().' '.\Illuminate\Support\Str::plural('student', $students->count())">
             @if (auth()->user()->isSuperAdmin())
                 <x-slot name="actions">

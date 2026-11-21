@@ -8,48 +8,39 @@
         <title>{{ \App\Support\Settings::get('college_name') }}</title>
 
         <link rel="preconnect" href="https://fonts.bunny.net">
-        <link href="https://fonts.bunny.net/css?family=plus-jakarta-sans:400,500,600,700|fraunces:500,600,700&display=swap" rel="stylesheet" />
+        <link href="https://fonts.bunny.net/css?family=dm-sans:400,500,600,700|outfit:500,600,700,800&display=swap" rel="stylesheet" />
 
         @vite(['resources/css/app.css', 'resources/js/app.js'])
     </head>
-    <body class="h-full font-sans antialiased">
+    <body class="h-full bg-white font-sans antialiased">
         @php($college = \App\Support\Settings::get('college_name'))
         <div class="flex min-h-full">
-            {{-- Brand panel --}}
-            <div class="relative hidden w-0 flex-1 overflow-hidden bg-hero lg:flex lg:flex-col lg:justify-between lg:p-12">
-                <div class="pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full bg-fuchsia-400/40 blur-3xl"></div>
-                <div class="pointer-events-none absolute -bottom-32 -left-16 h-96 w-96 rounded-full bg-teal-300/30 blur-3xl"></div>
+            {{-- Illustration panel --}}
+            <div class="relative hidden flex-1 flex-col justify-between overflow-hidden bg-primary/[0.06] p-12 lg:flex">
+                <span class="absolute -left-24 -top-24 h-80 w-80 rounded-full bg-primary/10"></span>
+                <span class="absolute -bottom-32 right-10 h-72 w-72 rounded-full bg-secondary/10"></span>
 
                 <a href="/" class="relative flex items-center gap-3">
                     <x-application-logo class="h-11 w-11" />
-                    <span class="text-lg font-semibold text-white">{{ $college }}</span>
+                    <span class="font-display text-xl font-bold text-ink">{{ $college }}</span>
                 </a>
 
-                <div class="relative max-w-md">
-                    <h2 class="font-display text-5xl font-semibold leading-tight tracking-tight text-white">Learn at your pace.<br>Earn certificates that count.</h2>
-                    <p class="mt-4 text-base text-sidebar-fg">Watch lessons from your department, pass the quiz and download your certificate in one place.</p>
-
-                    <dl class="mt-10 grid grid-cols-3 gap-4">
-                        @foreach ([['book', 'Video lessons'], ['check-circle', 'Quick quizzes'], ['award', 'Certificates']] as [$icon, $label])
-                            <div class="rounded-2xl bg-white/5 p-4 ring-1 ring-white/10">
-                                <x-icon :name="$icon" class="h-6 w-6 text-accent" />
-                                <dt class="mt-3 text-sm font-medium text-white">{{ $label }}</dt>
-                            </div>
-                        @endforeach
-                    </dl>
+                <div class="relative mx-auto w-full max-w-lg">
+                    <h2 class="text-center text-4xl font-bold leading-tight">Learn something new <span class="highlight">every day</span></h2>
+                    <p class="mx-auto mt-4 max-w-md text-center text-slate-500">Watch lessons from your department, pass a short quiz and download your certificate.</p>
+                    <x-hero-illustration class="mt-14 max-w-sm" />
                 </div>
 
-                <p class="relative text-xs text-sidebar-fg/70">&copy; {{ date('Y') }} {{ $college }}</p>
+                <p class="relative text-center text-xs text-slate-400">&copy; {{ date('Y') }} {{ $college }}</p>
             </div>
 
             {{-- Form panel --}}
-            <div class="flex flex-1 flex-col justify-center bg-white px-6 py-12 lg:flex-none lg:w-[34rem] lg:px-16">
+            <div class="flex flex-1 flex-col justify-center px-6 py-12 lg:w-[34rem] lg:flex-none lg:px-16">
                 <div class="mx-auto w-full max-w-sm">
                     <a href="/" class="flex items-center gap-3 lg:hidden">
                         <x-application-logo class="h-10 w-10" />
-                        <span class="text-base font-semibold text-slate-900">{{ $college }}</span>
+                        <span class="font-display text-lg font-bold text-ink">{{ $college }}</span>
                     </a>
-
                     <div class="mt-8 lg:mt-0">
                         {{ $slot }}
                     </div>

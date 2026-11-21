@@ -7,98 +7,92 @@
  * Phase 5's Appearance screen will override these per college.
  */
 :root {
-    --c-primary: 124 58 237;     /* violet  #7C3AED */
+    --c-primary: 29 92 222;      /* blue    #1D5CDE */
     --c-primary-fg: 255 255 255;
-    --c-secondary: 219 39 119;   /* fuchsia #DB2777 */
-    --c-accent: 20 184 166;      /* teal    #14B8A6 */
-    --c-sidebar: 30 16 72;       /* plum    #1E1048 */
-    --c-sidebar-2: 59 24 112;    /* grape   #3B1870 */
-    --c-sidebar-fg: 221 214 254;
-    --c-page: 248 247 252;
-    --c-success: 5 150 105;
-    --c-warning: 217 119 6;
-    --c-danger: 225 29 72;
+    --c-secondary: 247 112 30;   /* orange  #F7701E */
+    --c-accent: 124 77 255;      /* purple  #7C4DFF */
+    --c-ink: 22 28 45;           /* heading #161C2D */
+    --c-page: 245 247 251;
+    --c-success: 12 166 120;
+    --c-warning: 245 158 11;
+    --c-danger: 225 45 57;
 }
 
 @layer base {
-    body {
-        @apply bg-page text-slate-700;
-        background-image:
-            radial-gradient(60rem 30rem at 100% -10%, rgb(var(--c-primary) / 0.10), transparent 60%),
-            radial-gradient(50rem 26rem at -10% 0%, rgb(var(--c-accent) / 0.09), transparent 60%),
-            radial-gradient(40rem 24rem at 60% 110%, rgb(var(--c-secondary) / 0.07), transparent 60%);
-        background-attachment: fixed;
-    }
-    h1, h2, h3 { @apply text-slate-900; }
+    body { @apply bg-page text-slate-600; }
+    h1, h2, h3, h4 { @apply font-display text-ink; }
 }
 
 @layer components {
-    /* Brand gradients */
-    .bg-brand { background-image: linear-gradient(135deg, rgb(var(--c-primary)), rgb(var(--c-secondary))); }
-    .bg-hero { background-image: linear-gradient(120deg, rgb(var(--c-sidebar)) 0%, rgb(var(--c-sidebar-2)) 40%, rgb(var(--c-primary)) 78%, rgb(var(--c-secondary)) 115%); }
-    .bg-side { background-image: linear-gradient(180deg, rgb(var(--c-sidebar)) 0%, rgb(var(--c-sidebar-2)) 100%); }
-    .text-brand { @apply bg-clip-text text-transparent; background-image: linear-gradient(90deg, rgb(var(--c-primary)), rgb(var(--c-secondary))); }
+    /* Decorative helpers */
+    .dots { background-image: radial-gradient(rgb(var(--c-primary) / 0.25) 1.5px, transparent 1.5px); background-size: 14px 14px; }
+    .dots-light { background-image: radial-gradient(rgb(255 255 255 / 0.35) 1.5px, transparent 1.5px); background-size: 14px 14px; }
+    .highlight { @apply relative inline-block isolate; }
+    .highlight::after { content: ""; @apply absolute -bottom-1 left-0 h-3 w-full rounded-full bg-secondary/25 -z-10; }
 
     /* Surfaces */
-    .card { @apply bg-white/90 backdrop-blur rounded-2xl shadow-card ring-1 ring-slate-900/[0.06]; }
+    .card { @apply bg-white rounded-2xl shadow-card border border-slate-100; }
     .card-body { @apply p-6; }
-    .page-title { @apply font-display text-3xl font-semibold tracking-tight text-slate-900; }
+    .card-head { @apply flex items-center justify-between gap-4 border-b border-slate-100 px-6 py-4; }
+    .page-title { @apply font-display text-2xl font-bold text-ink; }
     .page-subtitle { @apply mt-1 text-sm text-slate-500; }
-    .section-title { @apply font-display text-lg font-semibold text-slate-900; }
+    .section-title { @apply font-display text-lg font-semibold text-ink; }
 
     /* Buttons */
-    .btn { @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed; }
-    .btn-primary { @apply btn bg-brand text-primary-fg shadow-glow hover:brightness-110 hover:-translate-y-px focus-visible:ring-primary; }
-    .btn-secondary { @apply btn bg-white text-slate-700 ring-1 ring-inset ring-slate-200 hover:bg-slate-50 hover:ring-primary/30 focus-visible:ring-primary; }
-    .btn-danger { @apply btn bg-danger text-white shadow-sm hover:bg-danger/90 focus-visible:ring-danger; }
+    .btn { @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition duration-200 focus:outline-none focus-visible:ring-4 disabled:opacity-50 disabled:cursor-not-allowed; }
+    .btn-primary { @apply btn bg-primary text-primary-fg hover:bg-primary/90 focus-visible:ring-primary/25; }
+    .btn-orange { @apply btn bg-secondary text-white hover:bg-secondary/90 focus-visible:ring-secondary/25; }
+    .btn-soft { @apply btn bg-primary/10 text-primary hover:bg-primary hover:text-white focus-visible:ring-primary/25; }
+    .btn-soft-orange { @apply btn bg-secondary/10 text-secondary hover:bg-secondary hover:text-white focus-visible:ring-secondary/25; }
+    .btn-secondary { @apply btn bg-white text-slate-700 border border-slate-200 hover:border-primary hover:text-primary focus-visible:ring-primary/20; }
+    .btn-danger { @apply btn bg-danger text-white hover:bg-danger/90 focus-visible:ring-danger/25; }
+    .btn-soft-danger { @apply btn bg-danger/10 text-danger hover:bg-danger hover:text-white focus-visible:ring-danger/25; }
     .btn-sm { @apply px-3 py-1.5 text-xs; }
     .link-action { @apply text-sm font-semibold text-primary hover:text-secondary transition; }
     .link-danger { @apply text-sm font-semibold text-danger hover:text-danger/80 transition; }
 
     /* Forms */
-    .form-label { @apply block text-sm font-semibold text-slate-700; }
-    .form-input { @apply mt-1 block w-full rounded-xl border-slate-200 bg-white text-sm shadow-sm placeholder:text-slate-400 focus:border-primary focus:ring-4 focus:ring-primary/15; }
+    .form-label { @apply block text-sm font-semibold text-ink; }
+    .form-input { @apply mt-1.5 block w-full rounded-lg border-slate-200 bg-slate-50/60 text-sm placeholder:text-slate-400 focus:border-primary focus:bg-white focus:ring-4 focus:ring-primary/10; }
     .form-hint { @apply mt-1 text-xs text-slate-500; }
-    .form-check { @apply rounded-md border-slate-300 text-primary focus:ring-primary/30; }
+    .form-check { @apply rounded border-slate-300 text-primary focus:ring-primary/20; }
 
     /* Tables */
-    .table-wrap { @apply bg-white/90 backdrop-blur rounded-2xl shadow-card ring-1 ring-slate-900/[0.06] overflow-x-auto; }
-    .data-table { @apply min-w-full divide-y divide-slate-100 text-sm; }
-    .data-table thead { background-image: linear-gradient(90deg, rgb(var(--c-primary) / 0.07), rgb(var(--c-secondary) / 0.05)); }
-    .data-table th { @apply px-5 py-3.5 text-left text-[11px] font-bold uppercase tracking-wider text-primary whitespace-nowrap; }
-    .data-table td { @apply px-5 py-3.5 text-slate-600 align-middle; }
-    .data-table tbody { @apply divide-y divide-slate-100; }
-    .data-table tbody tr { @apply transition hover:bg-primary/[0.03]; }
+    .table-wrap { @apply bg-white rounded-2xl shadow-card border border-slate-100 overflow-x-auto; }
+    .data-table { @apply min-w-full text-sm; }
+    .data-table thead { @apply bg-primary/[0.06]; }
+    .data-table th { @apply px-5 py-3.5 text-left text-xs font-semibold uppercase tracking-wide text-ink/70 whitespace-nowrap; }
+    .data-table td { @apply px-5 py-4 text-slate-600 align-middle border-t border-slate-100; }
+    .data-table tbody tr { @apply transition hover:bg-slate-50; }
 
-    /* Badges */
-    .badge { @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset; }
-    .badge-success { @apply badge bg-emerald-50 text-emerald-700 ring-emerald-600/20; }
-    .badge-warning { @apply badge bg-amber-50 text-amber-700 ring-amber-600/20; }
-    .badge-danger { @apply badge bg-rose-50 text-rose-700 ring-rose-600/20; }
-    .badge-neutral { @apply badge bg-slate-100 text-slate-600 ring-slate-500/15; }
-    .badge-primary { @apply badge bg-violet-50 text-violet-700 ring-violet-600/20; }
-    .badge-pink { @apply badge bg-fuchsia-50 text-fuchsia-700 ring-fuchsia-600/20; }
-    .badge-sky { @apply badge bg-sky-50 text-sky-700 ring-sky-600/20; }
+    /* Badges (soft) */
+    .badge { @apply inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold; }
+    .badge-success { @apply badge bg-success/10 text-success; }
+    .badge-warning { @apply badge bg-warning/15 text-amber-700; }
+    .badge-danger { @apply badge bg-danger/10 text-danger; }
+    .badge-neutral { @apply badge bg-slate-100 text-slate-600; }
+    .badge-primary { @apply badge bg-primary/10 text-primary; }
+    .badge-orange { @apply badge bg-secondary/10 text-secondary; }
+    .badge-purple { @apply badge bg-accent/10 text-accent; }
 
     /* Alerts */
-    .alert { @apply flex items-start gap-3 rounded-xl px-4 py-3 text-sm font-medium ring-1 ring-inset; }
-    .alert-success { @apply alert bg-emerald-50 text-emerald-800 ring-emerald-600/20; }
-    .alert-danger { @apply alert bg-rose-50 text-rose-800 ring-rose-600/20; }
-    .alert-warning { @apply alert bg-amber-50 text-amber-800 ring-amber-600/20; }
+    .alert { @apply flex items-start gap-3 rounded-xl px-4 py-3 text-sm font-medium; }
+    .alert-success { @apply alert bg-success/10 text-success; }
+    .alert-danger { @apply alert bg-danger/10 text-danger; }
+    .alert-warning { @apply alert bg-warning/15 text-amber-800; }
 
-    /* Colourful icon tiles (stat cards, quick actions, avatars) */
-    .tile { @apply flex shrink-0 items-center justify-center rounded-xl text-white shadow-lg; }
-    .tile-violet { @apply tile bg-gradient-to-br from-violet-500 to-indigo-600 shadow-violet-500/30; }
-    .tile-teal { @apply tile bg-gradient-to-br from-teal-400 to-emerald-600 shadow-teal-500/30; }
-    .tile-amber { @apply tile bg-gradient-to-br from-amber-400 to-orange-500 shadow-amber-500/30; }
-    .tile-rose { @apply tile bg-gradient-to-br from-pink-500 to-rose-600 shadow-rose-500/30; }
-    .tile-sky { @apply tile bg-gradient-to-br from-sky-400 to-blue-600 shadow-sky-500/30; }
-    .tile-fuchsia { @apply tile bg-gradient-to-br from-fuchsia-500 to-purple-600 shadow-fuchsia-500/30; }
+    /* Solid icon tiles */
+    .tile { @apply flex shrink-0 items-center justify-center rounded-xl text-white; }
+    .tile-violet { @apply tile bg-accent; }
+    .tile-teal { @apply tile bg-success; }
+    .tile-amber { @apply tile bg-secondary; }
+    .tile-rose { @apply tile bg-danger; }
+    .tile-sky { @apply tile bg-primary; }
+    .tile-fuchsia { @apply tile bg-pink-500; }
 
-    /* Sidebar */
-    .side-link { @apply relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-sidebar-fg/85 transition hover:bg-white/[0.08] hover:text-white; }
-    .side-link-active { @apply bg-white/[0.12] text-white shadow-inner ring-1 ring-white/10; }
-    .side-link-active::before { content: ""; @apply absolute -left-4 top-2 bottom-2 w-1 rounded-r-full bg-gradient-to-b from-teal-300 to-fuchsia-400; }
+    /* Side menu */
+    .side-link { @apply flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-primary/5 hover:text-primary; }
+    .side-link-active { @apply bg-primary/10 text-primary font-semibold; }
 
     /*
      * Safety net: plain form controls inside the app content pick up the
@@ -107,8 +101,8 @@
     .app-content input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=hidden]):not(.form-input),
     .app-content select:not(.form-input),
     .app-content textarea:not(.form-input) {
-        @apply rounded-xl border-slate-200 text-sm shadow-sm focus:border-primary focus:ring-4 focus:ring-primary/15;
+        @apply rounded-lg border-slate-200 text-sm focus:border-primary focus:ring-4 focus:ring-primary/10;
     }
-    .app-content input[type=checkbox] { @apply rounded-md border-slate-300 text-primary focus:ring-primary/30; }
-    .app-content input[type=file] { @apply block text-sm text-slate-600 file:mr-4 file:rounded-xl file:border-0 file:bg-violet-50 file:px-4 file:py-2 file:text-sm file:font-semibold file:text-violet-700 hover:file:bg-violet-100; }
+    .app-content input[type=checkbox] { @apply rounded border-slate-300 text-primary focus:ring-primary/20; }
+    .app-content input[type=file] { @apply block text-sm text-slate-600 file:mr-4 file:rounded-lg file:border-0 file:bg-primary/10 file:px-4 file:py-2 file:text-sm file:font-semibold file:text-primary hover:file:bg-primary hover:file:text-white; }
 }

@@ -1,6 +1,6 @@
 <x-app-layout>
     <x-slot name="header"><x-breadcrumb :items="['Manage', 'Settings']" /></x-slot>
-    <div class="mx-auto max-w-3xl px-4 py-8 sm:px-6 lg:px-8">
+    <div class="max-w-3xl">
         <x-page-header title="Settings" subtitle="Portal-wide options that apply to every department." />
         <div class="mt-6">
             <x-form-card :action="route('admin.settings.update')" method="PUT" submit="Save settings">
