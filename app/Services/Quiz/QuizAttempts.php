@@ -8,10 +8,13 @@ use App\Models\Enrollment;
 use App\Models\Question;
 use App\Models\QuizAnswer;
 use App\Models\QuizAttempt;
+use App\Services\Certificates\CertificateIssuer;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /**
  * Starts, saves, submits and grades quiz attempts. All timing uses the server
@@ -225,7 +228,11 @@ class QuizAttempts
         return $expired->count();
     }
 
-    /** Stamp passed_at from the earliest passing attempt, once. */
+    /**
+     * Stamp passed_at from the earliest passing attempt, once. A newly recorded pass issues
+     * the certificate after the outermost transaction commits (submit's, start's or this
+     * one), so a failure to issue can never roll back or break the quiz result.
+     */
     public function recordPass(Enrollment $e): void
     {
         DB::transaction(function () use ($e) {
@@ -236,8 +243,23 @@ class QuizAttempts
             $first = $locked->firstPassingAttempt();
             if ($first !== null) {
                 $locked->update(['passed_at' => $first->submitted_at]);
+                $id = $locked->id;
+                DB::afterCommit(fn () => $this->issueCertificate($id));
             }
         });
+    }
+
+    /** Runs after commit; any failure is logged (ids only) and left for the self-heal hooks. */
+    private function issueCertificate(int $enrollmentId): void
+    {
+        try {
+            $enrollment = Enrollment::find($enrollmentId);
+            if ($enrollment !== null) {
+                app(CertificateIssuer::class)->issueIfEligible($enrollment);
+            }
+        } catch (Throwable $ex) {
+            Log::warning('Certificate issue after a pass failed.', ['enrollment_id' => $enrollmentId, 'exception' => $ex::class]);
+        }
     }
 
     private function pastGrace(QuizAttempt $a, CarbonInterface $now): bool

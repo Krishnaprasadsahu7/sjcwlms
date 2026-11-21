@@ -1,0 +1,251 @@
+<?php
+
+namespace App\Services\Certificates;
+
+use App\Models\Certificate;
+use App\Models\CertificateSequence;
+use App\Models\CertificateTemplateVersion;
+use App\Models\Department;
+use App\Models\Enrollment;
+use App\Models\QuizAttempt;
+use App\Models\User;
+use App\Support\Audit;
+use App\Support\Certificates\FieldValues;
+use Carbon\CarbonInterface;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use RuntimeException;
+use Throwable;
+
+/**
+ * Issues and reissues certificates. At most one non-revoked certificate exists per
+ * user and course; this is enforced under a lock on the enrollment row. Lock order:
+ * enrollment, then certificate, then the department's sequence row.
+ *
+ * The PDF is rendered inside the locked transaction, after the number is taken, so
+ * a render failure rolls the sequence back and never wastes a number.
+ */
+class CertificateIssuer
+{
+    public const DISK = 'local';
+
+    private const VERIFY_CODE_LENGTH = 12;
+
+    private const VERIFY_CODE_TRIES = 5;
+
+    /** Snapshot fields a reissue keeps from the certificate it replaces. */
+    private const KEPT_ON_REISSUE = ['score_marks', 'score_percent', 'grade', 'completion_date'];
+
+    public function __construct(private readonly CertificateRenderer $renderer) {}
+
+    /**
+     * Issue the enrolment's certificate when it is eligible. Returns the active certificate
+     * when one already exists, and null when not eligible, without a template, or when
+     * issuing failed (logged with ids only). Call outside any transaction.
+     */
+    public function issueIfEligible(Enrollment $e, ?CarbonInterface $now = null): ?Certificate
+    {
+        $now ??= now();
+
+        $active = $this->activeFor($e);
+        if ($active !== null || ! $this->looksEligible($e)) {
+            return $active;
+        }
+
+        $path = null;
+        try {
+            return DB::transaction(function () use ($e, $now, &$path) {
+                $locked = Enrollment::whereKey($e->getKey())->lockForUpdate()->first();
+                if ($locked === null) {
+                    return null;
+                }
+                // Re-checked under the lock: a concurrent request may have issued meanwhile.
+                $active = $this->activeFor($locked);
+                if ($active !== null || ! $this->looksEligible($locked)) {
+                    return $active;
+                }
+                $attempt = $locked->firstPassingAttempt();
+                $version = $this->latestVersion($locked);
+                if ($attempt === null || $version === null) {
+                    return null;
+                }
+
+                $certificate = $this->create($locked, $attempt, $version, $now, [], $path);
+                Audit::log('certificate.issued', $certificate, [
+                    'certificate_id' => $certificate->id,
+                    'number' => $certificate->number,
+                    'enrollment_id' => $locked->id,
+                ]);
+
+                return $certificate;
+            });
+        } catch (Throwable $ex) {
+            $this->discard($path);
+            Log::warning('Certificate could not be issued.', [
+                'enrollment_id' => $e->getKey(),
+                'user_id' => $e->user_id,
+                'course_id' => $e->course_id,
+                'exception' => $ex::class,
+            ]);
+
+            return null;
+        }
+    }
+
+    /**
+     * Revoke $old (reason "Reissued") and issue its replacement with a new number and code,
+     * the student's current details and the template's latest version, keeping the
+     * original score, grade, completion date and passing attempt. Throws on failure,
+     * leaving $old untouched.
+     *
+     * @throws CertificateNotReissuableException when $old is already revoked or there is no template
+     */
+    public function reissue(Certificate $old, User $actor): Certificate
+    {
+        $now = now();
+        $path = null;
+
+        try {
+            return DB::transaction(function () use ($old, $actor, $now, &$path) {
+                $enrollmentId = QuizAttempt::whereKey($old->quiz_attempt_id)->value('enrollment_id');
+                $enrollment = Enrollment::whereKey($enrollmentId)->lockForUpdate()->firstOrFail();
+                $locked = Certificate::whereKey($old->getKey())->lockForUpdate()->firstOrFail();
+                if ($locked->isRevoked()) {
+                    throw new CertificateNotReissuableException('The certificate is already revoked.');
+                }
+                $version = $this->latestVersion($enrollment);
+                if ($version === null) {
+                    throw new CertificateNotReissuableException('The course has no certificate template.');
+                }
+
+                $keep = array_intersect_key($locked->data_snapshot ?? [], array_flip(self::KEPT_ON_REISSUE));
+                $new = $this->create($enrollment, $locked->quizAttempt, $version, $now, $keep, $path);
+
+                $locked->update(['revoked_at' => $now, 'revoke_reason' => 'Reissued', 'replaced_by_id' => $new->id]);
+                Audit::log('certificate.reissued', $new, [
+                    'old_certificate_id' => $locked->id,
+                    'new_certificate_id' => $new->id,
+                    'actor_id' => $actor->id,
+                ]);
+
+                return $new;
+            });
+        } catch (Throwable $ex) {
+            $this->discard($path);
+
+            throw $ex;
+        }
+    }
+
+    /**
+     * Number, render, store and insert one certificate. Runs inside the caller's
+     * transaction with the enrollment row locked; $path is set once the PDF is stored
+     * so the caller can delete it if the transaction does not commit.
+     *
+     * @param  array<string, string>  $keep  snapshot values that override the fresh ones
+     */
+    private function create(Enrollment $e, QuizAttempt $attempt, CertificateTemplateVersion $version, CarbonInterface $now, array $keep, ?string &$path): Certificate
+    {
+        $course = $e->course;
+        $department = $course->department;
+        $year = (int) $now->copy()->setTimezone(config('certificates.timezone'))->format('Y');
+
+        $number = $this->nextNumber($department, $year);
+        $code = $this->newVerifyCode();
+        $values = array_replace(FieldValues::forEnrollment($e, $attempt, $now, $number), $keep);
+
+        // Throws on failure, rolling back the sequence increment before anything is stored.
+        $pdf = $this->renderer->render($version, $values, url('/verify/'.$code));
+
+        $path = 'certificates/'.$year.'/'.Str::uuid().'.pdf';
+        if (! Storage::disk(self::DISK)->put($path, $pdf)) {
+            throw new RuntimeException('The certificate PDF could not be stored.');
+        }
+
+        return Certificate::create([
+            'user_id' => $e->user_id,
+            'course_id' => $course->id,
+            'department_id' => $department->id,
+            'template_version_id' => $version->id,
+            'quiz_attempt_id' => $attempt->id,
+            'number' => $number,
+            'verify_code' => $code,
+            'data_snapshot' => $values + ['student_email' => (string) $e->user->email],
+            'pdf_path' => $path,
+            'issued_at' => $now,
+        ]);
+    }
+
+    /** The next number for the department and year, taken under a lock on its sequence row. */
+    private function nextNumber(Department $department, int $year): string
+    {
+        $sequence = $this->lockSequence($department->id, $year);
+        if ($sequence === null) {
+            try {
+                // A savepoint, so a concurrent insert's unique violation leaves the outer transaction usable.
+                DB::transaction(fn () => CertificateSequence::create(['department_id' => $department->id, 'year' => $year, 'last_value' => 0]));
+            } catch (UniqueConstraintViolationException) {
+                // Another request created the row first; it is locked below.
+            }
+            $sequence = $this->lockSequence($department->id, $year)
+                ?? throw new RuntimeException('The certificate sequence row is missing.');
+        }
+
+        $next = $sequence->last_value + 1;
+        $sequence->update(['last_value' => $next]);
+
+        return sprintf('%s-%04d-%06d', $department->code, $year, $next);
+    }
+
+    private function lockSequence(int $departmentId, int $year): ?CertificateSequence
+    {
+        return CertificateSequence::where('department_id', $departmentId)->where('year', $year)->lockForUpdate()->first();
+    }
+
+    /** Twelve characters from [A-Za-z0-9] (Str::random uses random_bytes), unused so far. */
+    private function newVerifyCode(): string
+    {
+        for ($i = 0; $i < self::VERIFY_CODE_TRIES; $i++) {
+            $code = Str::random(self::VERIFY_CODE_LENGTH);
+            if (! Certificate::where('verify_code', $code)->exists()) {
+                return $code;
+            }
+        }
+
+        throw new RuntimeException('No unused verify code was found.');
+    }
+
+    private function activeFor(Enrollment $e): ?Certificate
+    {
+        return Certificate::active()->where('user_id', $e->user_id)->where('course_id', $e->course_id)->latest('id')->first();
+    }
+
+    /** Lessons complete, pass recorded, a passing current attempt and a template version to draw. */
+    private function looksEligible(Enrollment $e): bool
+    {
+        return $e->completed_lessons_at !== null
+            && $e->passed_at !== null
+            && $e->firstPassingAttempt() !== null
+            && $this->latestVersion($e) !== null;
+    }
+
+    private function latestVersion(Enrollment $e): ?CertificateTemplateVersion
+    {
+        return $e->course->effectiveTemplate()?->latestVersion()->first();
+    }
+
+    private function discard(?string $path): void
+    {
+        if ($path === null) {
+            return;
+        }
+        try {
+            Storage::disk(self::DISK)->delete($path);
+        } catch (Throwable) {
+            Log::warning('An unused certificate PDF could not be deleted.', ['path' => $path]);
+        }
+    }
+}

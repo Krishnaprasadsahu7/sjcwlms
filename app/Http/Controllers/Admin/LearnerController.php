@@ -5,11 +5,14 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Course;
 use App\Models\Department;
+use App\Models\Enrollment;
+use App\Services\Certificates\CertificateIssuer;
 use App\Services\LearnerExport;
 use App\Services\LearnerReport;
 use App\Services\Quiz\QuizAttempts;
 use App\Support\Audit;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -17,6 +20,9 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 /** Lets a department see which students, from any department, are learning its courses. */
 class LearnerController extends Controller
 {
+    /** Passed enrolments without a certificate healed per course learners page load. */
+    private const HEAL_LIMIT = 25;
+
     /** All courses the user manages, with learners grouped by home department. */
     public function index(Request $request): View
     {
@@ -47,6 +53,7 @@ class LearnerController extends Controller
         $filters = $this->filters($request);
         // Abandoned timed attempts are graded before the report reads quiz status.
         app(QuizAttempts::class)->finalizeExpiredForCourse($course, now());
+        $this->healCertificates($course);
         $report = LearnerReport::forCourse($course);
         $summary = $report->summary();
 
@@ -68,6 +75,30 @@ class LearnerController extends Controller
         Audit::log('learners.exported', $course, array_filter(['scope' => 'course'] + $filters, fn ($v) => $v !== null && $v !== ''));
 
         return LearnerExport::download(LearnerReport::forCourse($course)->rows($filters), false, 'learners-'.$course->slug.'-'.now()->format('Y-m-d').'.xlsx');
+    }
+
+    /**
+     * Issue certificates that could not be issued at pass time (no template then, or a
+     * render failure), for at most HEAL_LIMIT passed enrolments per request.
+     */
+    private function healCertificates(Course $course): void
+    {
+        if ($course->effectiveTemplate()?->latestVersion()->exists() !== true) {
+            return;
+        }
+        $issuer = app(CertificateIssuer::class);
+        Enrollment::query()
+            ->where('course_id', $course->id)
+            ->whereNotNull('completed_lessons_at')
+            ->whereNotNull('passed_at')
+            ->whereNotExists(fn ($q) => $q->select(DB::raw(1))->from('certificates')
+                ->whereColumn('certificates.user_id', 'enrollments.user_id')
+                ->whereColumn('certificates.course_id', 'enrollments.course_id')
+                ->whereNull('certificates.revoked_at'))
+            ->orderBy('id')
+            ->limit(self::HEAL_LIMIT)
+            ->get()
+            ->each(fn (Enrollment $e) => $issuer->issueIfEligible($e));
     }
 
     /** @return array{0: LearnerReport, 1: Department|null} */

@@ -6,6 +6,7 @@ use App\Enums\CourseStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Course;
 use App\Models\Enrollment;
+use App\Services\Certificates\CertificateIssuer;
 use App\Services\Quiz\QuizAttempts;
 use App\Services\WatchTracker;
 use Illuminate\Http\RedirectResponse;
@@ -27,7 +28,7 @@ class EnrollmentController extends Controller
         return view('student.courses.index', ['enrollments' => $enrollments]);
     }
 
-    public function show(Request $request, Course $course, WatchTracker $tracker, QuizAttempts $quiz): View
+    public function show(Request $request, Course $course, WatchTracker $tracker, QuizAttempts $quiz, CertificateIssuer $issuer): View
     {
         $user = $request->user();
         $enrollment = Enrollment::where('user_id', $user->id)->where('course_id', $course->id)->first();
@@ -53,6 +54,11 @@ class EnrollmentController extends Controller
             $quiz->finalizeExpired($enrollment, now());
             $enrollment->refresh();
             $availability = $quiz->availability($enrollment, now());
+
+            if ($enrollment->passed_at !== null && $enrollment->completed_lessons_at !== null) {
+                // Heals a certificate that could not be issued at pass time (no template, render failure).
+                $issuer->issueIfEligible($enrollment);
+            }
         }
 
         return view('student.courses.show', compact('course', 'enrollment', 'lessons', 'progress', 'availability'));

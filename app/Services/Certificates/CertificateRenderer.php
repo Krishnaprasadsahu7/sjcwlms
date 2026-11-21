@@ -18,9 +18,9 @@ use Mpdf\Output\Destination;
 /**
  * Draws a template version as a one-page PDF. Every element's x/y/w/h box (mm from
  * the top-left) is what appears on the page; a rotated element's content is turned
- * 90° clockwise inside its box.
+ * 90° clockwise inside its box. Not final, so tests can mock it from the container.
  */
-final class CertificateRenderer
+class CertificateRenderer
 {
     /** Share of a signature box taken by the signature image; the name and title go below. */
     private const SIGNATURE_IMAGE_SHARE = 0.6;
