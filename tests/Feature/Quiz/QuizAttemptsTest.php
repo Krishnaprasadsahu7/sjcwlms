@@ -197,3 +197,36 @@ it('finalises an expired open attempt before starting a new one', function () {
     expect($b->id)->not->toBe($a->id)
         ->and($a->fresh()->submitted_at->equalTo($a->expires_at))->toBeTrue();
 });
+
+it('keeps the finalised expired attempt when start is then refused for cooldown', function () {
+    $this->course->update(['time_limit_minutes' => 5, 'cooldown_hours' => 12]);
+    $a = $this->svc->start($this->enrollment, now());
+    expect(fn () => $this->svc->start($this->enrollment->fresh(), now()->addMinutes(10)))
+        ->toThrow(fn (QuizUnavailableException $e) => expect($e->reason)->toBe('cooldown'));
+    expect($a->fresh()->submitted_at?->equalTo($a->expires_at))->toBeTrue();
+});
+
+it('records the pass of an expired draft when start is then refused as passed', function () {
+    $this->course->update(['time_limit_minutes' => 5]);
+    $a = $this->svc->start($this->enrollment, now());
+    $this->svc->saveDraft($a, [$this->q1->id => [($this->trueId)($a)], $this->q2->id => ['apple']], now()->addMinutes(2));
+    expect(fn () => $this->svc->start($this->enrollment->fresh(), now()->addMinutes(10)))
+        ->toThrow(fn (QuizUnavailableException $e) => expect($e->reason)->toBe('passed'));
+    expect($a->fresh())->submitted_at->not->toBeNull()->passed->toBeTrue()
+        ->and($this->enrollment->fresh()->passed_at?->equalTo($a->expires_at))->toBeTrue();
+});
+
+it('keeps the payload of a submit at exactly expires_at plus 30 seconds', function () {
+    $this->course->update(['time_limit_minutes' => 10]);
+    $a = $this->svc->start($this->enrollment, now());
+    $graded = $this->svc->submit($a, [$this->q2->id => ['apple']], $a->expires_at->copy()->addSeconds(30));
+    expect($graded->marks_obtained)->toBe(1)->and($graded->submitted_at->equalTo($a->expires_at))->toBeTrue();
+});
+
+it('stamps submitted_at with now for a submit at exactly expires_at', function () {
+    $this->course->update(['time_limit_minutes' => 10]);
+    $a = $this->svc->start($this->enrollment, now());
+    $at = $a->expires_at->copy();
+    $graded = $this->svc->submit($a, [$this->q2->id => ['apple']], $at);
+    expect($graded->marks_obtained)->toBe(1)->and($graded->submitted_at->equalTo($at))->toBeTrue();
+});

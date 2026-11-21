@@ -68,7 +68,9 @@ class QuizAttempts
      */
     public function start(Enrollment $e, CarbonInterface $now): QuizAttempt
     {
-        return DB::transaction(function () use ($e, $now) {
+        // A refusal is returned out of the transaction, not thrown inside it, so the
+        // finalisation of an expired attempt (and any pass it records) is committed.
+        $result = DB::transaction(function () use ($e, $now) {
             $e = Enrollment::whereKey($e->getKey())->lockForUpdate()->firstOrFail();
 
             // An abandoned attempt past its grace period is closed before deciding.
@@ -80,7 +82,7 @@ class QuizAttempts
                 return $availability->openAttempt;
             }
             if (! $availability->canStart) {
-                throw new QuizUnavailableException($availability->reason);
+                return $availability->reason;
             }
 
             $course = $e->course;
@@ -106,6 +108,12 @@ class QuizAttempts
 
             return $attempt;
         });
+
+        if (is_string($result)) {
+            throw new QuizUnavailableException($result);
+        }
+
+        return $result;
     }
 
     /**
