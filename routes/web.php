@@ -3,8 +3,10 @@
 use App\Enums\Role;
 use App\Http\Controllers\Admin\ApprovalController;
 use App\Http\Controllers\Admin\AuditLogController;
+use App\Http\Controllers\Admin\CertificateTemplateController;
 use App\Http\Controllers\Admin\CourseController;
 use App\Http\Controllers\Admin\DepartmentController;
+use App\Http\Controllers\Admin\GradeBandController;
 use App\Http\Controllers\Admin\LearnerController;
 use App\Http\Controllers\Admin\LessonController;
 use App\Http\Controllers\Admin\QuestionController;
@@ -14,6 +16,7 @@ use App\Http\Controllers\Admin\SettingsController;
 use App\Http\Controllers\Admin\StaffController;
 use App\Http\Controllers\Admin\StudentController;
 use App\Http\Controllers\Admin\StudentImportController;
+use App\Http\Controllers\Admin\TemplateAssetController;
 use App\Http\Controllers\LessonNotesController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\Student\CatalogueController;
@@ -69,6 +72,21 @@ Route::middleware(['auth', 'role:super_admin,dept_admin,faculty'])
         Route::get('settings', [SettingsController::class, 'edit'])->name('settings.edit');
         Route::put('settings', [SettingsController::class, 'update'])->name('settings.update');
         Route::get('audit', [AuditLogController::class, 'index'])->name('audit.index');
+        // Certificate design: authorised per department by CertificateTemplatePolicy.
+        Route::get('certificates/templates', [CertificateTemplateController::class, 'index'])->name('templates.index');
+        Route::post('certificates/templates', [CertificateTemplateController::class, 'store'])->name('templates.store');
+        Route::get('certificates/templates/{template}/edit', [CertificateTemplateController::class, 'edit'])->name('templates.edit');
+        Route::post('certificates/templates/{template}/versions', [CertificateTemplateController::class, 'storeVersion'])->name('templates.versions.store');
+        Route::post('certificates/templates/{template}/preview', [CertificateTemplateController::class, 'preview'])->name('templates.preview');
+        Route::post('certificates/templates/{template}/restore', [CertificateTemplateController::class, 'restore'])->name('templates.restore');
+        Route::post('certificates/templates/{template}/archive', [CertificateTemplateController::class, 'archive'])->name('templates.archive');
+        Route::post('certificates/templates/{template}/unarchive', [CertificateTemplateController::class, 'unarchive'])->name('templates.unarchive');
+        Route::post('certificates/templates/{template}/default', [CertificateTemplateController::class, 'makeDefault'])->name('templates.default');
+        Route::post('certificates/assets', [TemplateAssetController::class, 'store'])->name('template-assets.store');
+        Route::post('certificates/assets/logo', [TemplateAssetController::class, 'logo'])->name('template-assets.logo');
+        Route::get('certificates/assets/{asset}', [TemplateAssetController::class, 'show'])->name('template-assets.show');
+        Route::get('departments/{department}/grade-bands', [GradeBandController::class, 'edit'])->name('grade-bands.edit');
+        Route::put('departments/{department}/grade-bands', [GradeBandController::class, 'update'])->name('grade-bands.update');
     });
 
 Route::middleware(['auth', 'role:student'])

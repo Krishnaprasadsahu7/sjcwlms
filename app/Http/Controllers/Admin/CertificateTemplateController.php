@@ -1,0 +1,221 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Models\CertificateTemplate;
+use App\Models\CertificateTemplateVersion;
+use App\Models\Department;
+use App\Services\Certificates\CertificateRenderer;
+use App\Support\Audit;
+use App\Support\Certificates\DefaultLayout;
+use App\Support\Certificates\FieldValues;
+use App\Support\Certificates\PageSize;
+use App\Support\Certificates\TemplateElements;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
+
+class CertificateTemplateController extends Controller
+{
+    public function index(Request $request): View
+    {
+        Gate::authorize('viewAny', CertificateTemplate::class);
+        $user = $request->user();
+
+        $departments = collect();
+        if ($user->isSuperAdmin()) {
+            $departments = Department::orderBy('name')->get();
+            $department = $departments->firstWhere('id', $request->integer('department_id')) ?? $departments->first();
+        } else {
+            $department = $user->department;
+        }
+
+        $templates = collect();
+        if ($department) {
+            Gate::authorize('manage', [CertificateTemplate::class, $department]);
+            $templates = $department->certificateTemplates()
+                ->with('latestVersion')
+                ->withCount(['versions', 'courses'])
+                ->orderBy('is_archived')->orderBy('name')
+                ->get();
+        }
+
+        return view('admin.certificates.templates.index', compact('department', 'departments', 'templates'));
+    }
+
+    /** Create a template with version 1 in the default layout. */
+    public function store(Request $request): RedirectResponse
+    {
+        Gate::authorize('viewAny', CertificateTemplate::class);
+        $user = $request->user();
+
+        $rules = ['name' => ['required', 'string', 'max:120']];
+        if ($user->isSuperAdmin()) {
+            $rules['department_id'] = ['required', 'integer', Rule::exists('departments', 'id')];
+        }
+        $data = $request->validate($rules);
+
+        $department = Department::findOrFail($user->isSuperAdmin() ? $data['department_id'] : $user->department_id);
+        Gate::authorize('manage', [CertificateTemplate::class, $department]);
+
+        $template = DB::transaction(function () use ($department, $data, $user) {
+            $template = $department->certificateTemplates()->create(['name' => $data['name']]);
+            $template->versions()->create([
+                'version' => 1,
+                'page_size' => DefaultLayout::PAGE_SIZE,
+                'orientation' => DefaultLayout::ORIENTATION,
+                'background_asset_id' => null,
+                'elements' => DefaultLayout::elements(),
+                'created_by' => $user->id,
+            ]);
+
+            return $template;
+        });
+        Audit::log('template.created', $template, ['name' => $template->name, 'department_id' => $department->id]);
+
+        return redirect()->route('admin.templates.edit', $template)->with('status', 'Template created from the classic layout.');
+    }
+
+    /** The designer (Task 4 replaces the placeholder view). */
+    public function edit(CertificateTemplate $template): View
+    {
+        Gate::authorize('update', $template);
+        $template->load('department', 'latestVersion');
+
+        return view('admin.certificates.templates.designer', compact('template'));
+    }
+
+    /** Save the posted layout as a new version; returns {version}. */
+    public function storeVersion(Request $request, CertificateTemplate $template): JsonResponse
+    {
+        Gate::authorize('update', $template);
+        $layout = $this->validatedLayout($request, $template);
+
+        $version = $this->createVersion($template, $layout, $request->user()->id);
+        Audit::log('template.version_saved', $template, ['template_id' => $template->id, 'version' => $version->version]);
+
+        return response()->json(['version' => $version->version]);
+    }
+
+    /** Render the posted layout with sample values, without saving anything. */
+    public function preview(Request $request, CertificateTemplate $template, CertificateRenderer $renderer): Response
+    {
+        Gate::authorize('update', $template);
+        $layout = $this->validatedLayout($request, $template);
+
+        // An unsaved version: the renderer only reads its attributes.
+        $version = new CertificateTemplateVersion($layout + ['template_id' => $template->id, 'version' => 0]);
+        $values = FieldValues::sample();
+        $pdf = $renderer->render($version, $values, url('/verify/'.$values['certificate_number']));
+
+        return response($pdf, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="certificate-preview.pdf"',
+            'Cache-Control' => 'private, no-store',
+        ]);
+    }
+
+    /** Copy an old version's page, background and elements into a new version. */
+    public function restore(Request $request, CertificateTemplate $template): JsonResponse|RedirectResponse
+    {
+        Gate::authorize('update', $template);
+        $data = $request->validate([
+            'version' => ['required', 'integer', Rule::exists('certificate_template_versions', 'version')->where('template_id', $template->id)],
+        ]);
+
+        $old = $template->versions()->where('version', $data['version'])->firstOrFail();
+        $version = $this->createVersion($template, [
+            'page_size' => $old->page_size,
+            'orientation' => $old->orientation,
+            'background_asset_id' => $old->background_asset_id,
+            'elements' => $old->elements,
+        ], $request->user()->id);
+        Audit::log('template.version_restored', $template, ['template_id' => $template->id, 'from_version' => $old->version, 'version' => $version->version]);
+
+        if ($request->expectsJson()) {
+            return response()->json(['version' => $version->version]);
+        }
+
+        return back()->with('status', "Version {$old->version} restored as version {$version->version}.");
+    }
+
+    public function archive(CertificateTemplate $template): RedirectResponse
+    {
+        Gate::authorize('update', $template);
+        $template->update(['is_archived' => true]);
+        Audit::log('template.archived', $template);
+
+        return back()->with('status', 'Template archived. New certificates will not use it.');
+    }
+
+    public function unarchive(CertificateTemplate $template): RedirectResponse
+    {
+        Gate::authorize('update', $template);
+        $template->update(['is_archived' => false]);
+        Audit::log('template.unarchived', $template);
+
+        return back()->with('status', 'Template restored.');
+    }
+
+    /** Make the template its department's default. */
+    public function makeDefault(CertificateTemplate $template): RedirectResponse
+    {
+        Gate::authorize('update', $template);
+        if ($template->is_archived) {
+            throw ValidationException::withMessages(['template' => 'An archived template cannot be the department default. Unarchive it first.']);
+        }
+
+        $template->department->update(['default_template_id' => $template->id]);
+        Audit::log('template.set_default', $template, ['department_id' => $template->department_id]);
+
+        return back()->with('status', "\"{$template->name}\" is now the department default.");
+    }
+
+    /**
+     * @return array{page_size: string, orientation: string, background_asset_id: int|null, elements: list<array<string, mixed>>}
+     *
+     * @throws ValidationException
+     */
+    private function validatedLayout(Request $request, CertificateTemplate $template): array
+    {
+        $data = $request->validate([
+            'page_size' => ['required', 'string', Rule::in(array_keys(PageSize::SIZES))],
+            'orientation' => ['required', 'string', Rule::in(PageSize::ORIENTATIONS)],
+            'background_asset_id' => ['nullable', 'integer', Rule::exists('template_assets', 'id')
+                ->where('department_id', $template->department_id)->where('type', 'background')],
+            'elements' => ['present', 'array'],
+        ], [
+            'background_asset_id.exists' => 'The background must be a background image uploaded to this department.',
+        ]);
+
+        return [
+            'page_size' => $data['page_size'],
+            'orientation' => $data['orientation'],
+            'background_asset_id' => isset($data['background_asset_id']) ? (int) $data['background_asset_id'] : null,
+            'elements' => TemplateElements::validateForPage($data['elements'], $data['page_size'], $data['orientation'], $template->department_id),
+        ];
+    }
+
+    /** @param  array<string, mixed>  $layout */
+    private function createVersion(CertificateTemplate $template, array $layout, int $userId): CertificateTemplateVersion
+    {
+        return DB::transaction(function () use ($template, $layout, $userId) {
+            // Lock the template row so two saves can't take the same version number.
+            CertificateTemplate::whereKey($template->id)->lockForUpdate()->first();
+            $next = (int) CertificateTemplateVersion::where('template_id', $template->id)->max('version') + 1;
+
+            return CertificateTemplateVersion::create($layout + [
+                'template_id' => $template->id,
+                'version' => $next,
+                'created_by' => $userId,
+            ]);
+        });
+    }
+}

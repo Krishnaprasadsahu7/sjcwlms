@@ -25,6 +25,11 @@ class DepartmentRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
+        if (! $this->department()) {
+            // A new department has no templates yet.
+            $this->request->remove('default_template_id');
+        }
+
         if (! $this->user()->isSuperAdmin()) {
             // Name, code and active are super-admin only; silently ignored.
             $this->request->remove('name');
@@ -53,6 +58,14 @@ class DepartmentRequest extends FormRequest
             'logo' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:2048'],
         ];
 
+        if ($department = $this->department()) {
+            $current = $department->default_template_id;
+            // Non-archived templates of this department; the current default stays valid if archived later.
+            $rules['default_template_id'] = ['sometimes', 'nullable', 'integer', Rule::exists('certificate_templates', 'id')
+                ->where('department_id', $department->id)
+                ->where(fn ($q) => $q->where(fn ($q) => $q->where('is_archived', false)->when($current, fn ($q) => $q->orWhere('id', $current))))];
+        }
+
         if ($this->user()->isSuperAdmin()) {
             $rules['name'] = ['required', 'string', 'max:120'];
             $rules['code'] = [
@@ -63,5 +76,10 @@ class DepartmentRequest extends FormRequest
         }
 
         return $rules;
+    }
+
+    public function messages(): array
+    {
+        return ['default_template_id.exists' => 'Choose a template of this department that is not archived.'];
     }
 }

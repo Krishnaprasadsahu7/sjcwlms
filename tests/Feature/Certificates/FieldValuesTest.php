@@ -45,7 +45,7 @@ it('formats durations under an hour as minutes and gives every field a sample va
     expect(array_keys($s))->toEqualCanonicalizing(TemplateElements::FIELDS)
         ->and($s)->toMatchArray(['student_name' => 'Asha Verma (आशा वर्मा)', 'course_title' => 'Sample Certificate Course', 'score_marks' => '18/20',
             'score_percent' => '90%', 'grade' => 'A', 'certificate_number' => 'DEPT-2026-000000', 'course_duration' => '1 h 30 min',
-            'issue_date' => now()->format('j F Y')]);
+            'issue_date' => now()->setTimezone(config('certificates.timezone'))->format('j F Y')]);
 });
 
 it('formats certificate dates in the certificate timezone', function () {

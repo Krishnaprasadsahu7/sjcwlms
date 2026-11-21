@@ -6,11 +6,13 @@ use App\Enums\CourseStatus;
 use App\Enums\Role;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\CourseRequest;
+use App\Models\CertificateTemplate;
 use App\Models\Course;
 use App\Models\Department;
 use App\Models\User;
 use App\Support\Audit;
 use App\Support\ImageReencoder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -44,8 +46,12 @@ class CourseController extends Controller
     {
         Gate::authorize('create', Course::class);
 
+        $user = $request->user();
+
         return view('admin.courses.create', [
-            'departments' => $request->user()->isSuperAdmin() ? Department::where('active', true)->orderBy('name')->get() : collect(),
+            'departments' => $user->isSuperAdmin() ? Department::where('active', true)->orderBy('name')->get() : collect(),
+            // The super admin picks the department first, so chooses the template on the edit page.
+            'templates' => $user->isSuperAdmin() ? null : $this->templateOptions($user->department_id, null),
         ]);
     }
 
@@ -73,6 +79,7 @@ class CourseController extends Controller
             'course' => $course,
             'departmentFaculty' => User::where('role', Role::Faculty->value)
                 ->where('department_id', $course->department_id)->orderBy('name')->get(),
+            'templates' => Gate::allows('assignFaculty', $course) ? $this->templateOptions($course->department_id, $course->template_id) : null,
         ]);
     }
 
@@ -145,6 +152,14 @@ class CourseController extends Controller
         $this->requireStatus($course, CourseStatus::Archived);
 
         return $this->move($course, CourseStatus::Published, 'course.unarchived', 'Course is published again.');
+    }
+
+    /** Non-archived templates of the department, plus the course's current one even if it was archived since. */
+    private function templateOptions(?int $departmentId, ?int $currentId): Collection
+    {
+        return CertificateTemplate::where('department_id', $departmentId)
+            ->where(fn ($q) => $q->where('is_archived', false)->when($currentId, fn ($q, $id) => $q->orWhere('id', $id)))
+            ->orderBy('name')->get();
     }
 
     private function requireStatus(Course $course, CourseStatus $required): void

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\DepartmentRequest;
 use App\Models\Department;
 use App\Support\Audit;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
@@ -43,7 +44,10 @@ class DepartmentController extends Controller
     {
         Gate::authorize('update', $department);
 
-        return view('admin.departments.edit', compact('department'));
+        return view('admin.departments.edit', [
+            'department' => $department,
+            'templates' => $this->templateOptions($department),
+        ]);
     }
 
     public function update(DepartmentRequest $request, Department $department): RedirectResponse
@@ -64,6 +68,14 @@ class DepartmentController extends Controller
         return redirect()
             ->route($request->user()->isSuperAdmin() ? 'admin.departments.index' : 'admin.dashboard')
             ->with('status', 'Department updated.');
+    }
+
+    /** Non-archived templates of the department, plus the current default even if it was archived since. */
+    private function templateOptions(Department $department): Collection
+    {
+        return $department->certificateTemplates()
+            ->where(fn ($q) => $q->where('is_archived', false)->when($department->default_template_id, fn ($q, $id) => $q->orWhere('id', $id)))
+            ->orderBy('name')->get();
     }
 
     public function deactivate(Department $department): RedirectResponse

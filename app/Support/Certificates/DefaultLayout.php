@@ -4,7 +4,8 @@ namespace App\Support\Certificates;
 
 /**
  * The starting layout of a new template (A4 landscape, 297 × 210 mm): a title, the
- * student's name, a sentence, the issue date, the certificate number and a QR code.
+ * student's name, a sentence, the issue date, the certificate number, two signature
+ * placeholders without images (they print only the name and title lines) and a QR code.
  */
 final class DefaultLayout
 {
@@ -19,10 +20,12 @@ final class DefaultLayout
             self::element('title', 'text', 20, 28, 257, 20, ['font' => 'serif', 'size' => 34, 'color' => '#1D3557', 'bold' => true], ['text' => 'Certificate of Completion']),
             self::element('name', 'field', 20, 62, 257, 22, ['font' => 'script', 'size' => 40], ['field' => 'student_name']),
             self::element('sentence', 'sentence', 30, 94, 237, 30, ['font' => 'serif', 'size' => 16, 'color' => '#333333'], [
-                'text' => 'This certifies that {student_name} has successfully completed {course_title} with a score of {score_percent}.',
+                'text' => 'This is to certify that {student_name} has successfully completed {course_title} with a score of {score_percent}.',
             ]),
-            self::element('issue_date', 'field', 20, 168, 100, 10, ['size' => 12, 'align' => 'left'], ['field' => 'issue_date']),
-            self::element('number', 'field', 20, 180, 100, 10, ['size' => 10, 'color' => '#555555', 'align' => 'left'], ['field' => 'certificate_number']),
+            self::element('signature_1', 'signature', 90, 150, 60, 36, ['size' => 11], ['name' => '', 'title' => 'Head of Department']),
+            self::element('signature_2', 'signature', 165, 150, 60, 36, ['size' => 11], ['name' => '', 'title' => 'Principal']),
+            self::element('issue_date', 'field', 20, 168, 65, 10, ['size' => 10, 'align' => 'left'], ['field' => 'issue_date']),
+            self::element('number', 'field', 20, 180, 65, 10, ['size' => 10, 'color' => '#555555', 'align' => 'left'], ['field' => 'certificate_number']),
             self::element('qr', 'qr', 250, 163, 27, 27, [], []),
         ];
     }
@@ -35,6 +38,6 @@ final class DefaultLayout
     private static function element(string $id, string $type, float $x, float $y, float $w, float $h, array $style, array $extra): array
     {
         return ['id' => $id, 'type' => $type, 'x' => $x, 'y' => $y, 'w' => $w, 'h' => $h, 'rotation' => 0,
-            'style' => $style + TemplateElements::STYLE_DEFAULTS] + $extra;
+            'style' => array_merge(TemplateElements::STYLE_DEFAULTS, $style)] + $extra;
     }
 }

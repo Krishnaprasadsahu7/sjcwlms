@@ -27,6 +27,25 @@
     <p class="form-hint">Leave empty to use the department default (0-100).</p>
 </div>
 
+@if (isset($templates))
+    <div>
+        <label class="form-label" for="template_id">Certificate template</label>
+        <select id="template_id" name="template_id" class="form-input">
+            <option value="">Department default</option>
+            @foreach ($templates as $t)
+                <option value="{{ $t->id }}" @selected((string) old('template_id', $c?->template_id) === (string) $t->id)>{{ $t->name }}{{ $t->is_archived ? ' (archived — not used)' : '' }}</option>
+            @endforeach
+        </select>
+        <p class="form-hint">Certificates for this course use this design. "Department default" follows the department's choice.</p>
+    </div>
+@elseif ($c)
+    <div>
+        <span class="form-label">Certificate template</span>
+        <p class="mt-1 text-sm text-slate-700">{{ $c->template?->name ?? 'Department default' }}</p>
+        <p class="form-hint">Your department admin chooses the certificate template.</p>
+    </div>
+@endif
+
 <div>
     <label class="form-label" for="cover">Cover image</label>
     <div class="mt-2 flex items-center gap-4">

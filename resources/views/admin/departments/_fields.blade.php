@@ -41,6 +41,22 @@
     </div>
 </div>
 
+@if ($d && isset($templates))
+    <div>
+        <label class="form-label" for="default_template_id">Default certificate template</label>
+        <select id="default_template_id" name="default_template_id" class="form-input">
+            <option value="">None</option>
+            @foreach ($templates as $t)
+                <option value="{{ $t->id }}" @selected((string) old('default_template_id', $d->default_template_id) === (string) $t->id)>{{ $t->name }}{{ $t->is_archived ? ' (archived — not used)' : '' }}</option>
+            @endforeach
+        </select>
+        <p class="form-hint">
+            Used by courses that don't choose their own template.
+            <a href="{{ route('admin.templates.index', $isSuper ? ['department_id' => $d->id] : []) }}" class="link-action">Manage templates</a>
+        </p>
+    </div>
+@endif
+
 <div>
     <label class="form-label" for="logo">Logo</label>
     <div class="mt-2 flex items-center gap-4">

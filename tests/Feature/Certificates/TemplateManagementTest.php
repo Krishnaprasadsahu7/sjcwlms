@@ -1,0 +1,207 @@
+<?php
+
+use App\Models\AuditLog;
+use App\Models\CertificateTemplate;
+use App\Models\Course;
+use App\Models\Department;
+use App\Models\GradeBand;
+use App\Models\TemplateAsset;
+use App\Models\User;
+use App\Support\Certificates\DefaultLayout;
+use App\Support\Certificates\TemplateElements;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+
+beforeEach(function () {
+    Storage::fake('local');
+    $this->dept = Department::factory()->create();
+    $this->admin = User::factory()->deptAdmin($this->dept)->create();
+});
+
+it('creates a template with a default first version and saves new versions', function () {
+    $this->actingAs($this->admin)->post(route('admin.templates.store'), ['name' => 'Main'])->assertRedirect();
+    $t = CertificateTemplate::firstWhere('name', 'Main');
+    // The brief wrote latestVersion()->elements; latestVersion() is a HasOne relation, so read the loaded model.
+    expect($t->versions()->count())->toBe(1)->and($t->latestVersion->elements)->not->toBeEmpty();
+    $els = $t->latestVersion->elements;
+    $this->actingAs($this->admin)->postJson(route('admin.templates.versions.store', $t), ['page_size' => 'A4', 'orientation' => 'landscape', 'background_asset_id' => null, 'elements' => $els])
+        ->assertOk()->assertJson(['version' => 2]);
+    expect(AuditLog::where('action', 'template.version_saved')->exists())->toBeTrue();
+    $this->actingAs($this->admin)->postJson(route('admin.templates.versions.store', $t), ['page_size' => 'A4', 'orientation' => 'landscape', 'elements' => [['type' => 'field', 'field' => 'password', 'x' => 1, 'y' => 1, 'w' => 5, 'h' => 5]]])
+        ->assertStatus(422);
+});
+
+it('previews a PDF without saving', function () {
+    $t = CertificateTemplate::factory()->for($this->dept)->withVersion()->create();
+    $this->actingAs($this->admin)->postJson(route('admin.templates.preview', $t), ['page_size' => 'A4', 'orientation' => 'landscape', 'elements' => $t->latestVersion->elements])
+        ->assertOk()->assertHeader('content-type', 'application/pdf');
+    expect($t->versions()->count())->toBe(1);
+});
+
+it('uploads re-encoded private assets and copies the department logo', function () {
+    $res = $this->actingAs($this->admin)->post(route('admin.template-assets.store'), ['type' => 'signature', 'file' => UploadedFile::fake()->image('sig.jpg', 400, 120)])->assertOk();
+    $asset = TemplateAsset::find($res->json('id'));
+    expect($asset->path)->toEndWith('.png')->and($asset->department_id)->toBe($this->dept->id);
+    Storage::disk('local')->assertExists($asset->path);
+    $this->actingAs($this->admin)->post(route('admin.template-assets.store'), ['type' => 'image', 'file' => UploadedFile::fake()->create('x.svg', 3, 'image/svg+xml')])->assertSessionHasErrors('file');
+});
+
+it('saves grade bands and lets courses pick a template', function () {
+    $this->actingAs($this->admin)->put(route('admin.grade-bands.update', $this->dept), ['bands' => [['min_percent' => 90, 'label' => 'A'], ['min_percent' => 75, 'label' => 'B']]])->assertRedirect();
+    expect($this->dept->gradeFor(80))->toBe('B');
+    $this->actingAs($this->admin)->put(route('admin.grade-bands.update', $this->dept), ['bands' => [['min_percent' => 90, 'label' => 'A'], ['min_percent' => 90, 'label' => 'B']]])->assertSessionHasErrors();
+});
+
+it('keeps templates, assets and bands inside the department', function () {
+    $other = Department::factory()->create();
+    $t = CertificateTemplate::factory()->for($other)->withVersion()->create();
+    $asset = TemplateAsset::factory()->png()->create(['department_id' => $other->id]);
+    $this->actingAs($this->admin)->get(route('admin.templates.edit', $t))->assertForbidden();
+    $this->actingAs($this->admin)->get(route('admin.template-assets.show', $asset))->assertForbidden();
+    $this->actingAs($this->admin)->put(route('admin.grade-bands.update', $other), ['bands' => []])->assertForbidden();
+    $this->actingAs(User::factory()->faculty($this->dept)->create())->post(route('admin.templates.store'), ['name' => 'X'])->assertForbidden();
+    $mine = CertificateTemplate::factory()->for($this->dept)->withVersion()->create();
+    $this->actingAs($this->admin)->postJson(route('admin.templates.versions.store', $mine), ['page_size' => 'A4', 'orientation' => 'landscape', 'elements' => [['id' => 'a', 'type' => 'image', 'asset_id' => $asset->id, 'x' => 1, 'y' => 1, 'w' => 5, 'h' => 5]]])->assertStatus(422);
+});
+
+// Beyond the brief: controller rulings for Task 3.
+
+it('renders the templates page, the designer placeholder and the grade bands page', function () {
+    $t = CertificateTemplate::factory()->for($this->dept)->withVersion()->create(['name' => 'Classic']);
+    $this->dept->update(['default_template_id' => $t->id]);
+    Course::factory()->for($this->dept)->create(['template_id' => $t->id]);
+
+    $this->actingAs($this->admin)->get(route('admin.templates.index'))->assertOk()
+        ->assertSee('Certificate templates')->assertSee('Classic')->assertSee('Default')->assertSee('Used by 1 course');
+    $this->actingAs($this->admin)->get(route('admin.templates.edit', $t))->assertOk()->assertSee('Classic');
+    GradeBand::create(['department_id' => $this->dept->id, 'min_percent' => 90, 'label' => 'A']);
+    $this->actingAs($this->admin)->get(route('admin.grade-bands.edit', $this->dept))->assertOk()->assertSee('Grade bands');
+});
+
+it('shows the empty state and keeps faculty off the templates page', function () {
+    $this->actingAs($this->admin)->get(route('admin.templates.index'))->assertOk()->assertSee('No templates yet');
+    $this->actingAs(User::factory()->faculty($this->dept)->create())->get(route('admin.templates.index'))->assertForbidden();
+});
+
+it('restores an old version as a new version', function () {
+    $t = CertificateTemplate::factory()->for($this->dept)->withVersion()->create();
+    $this->actingAs($this->admin)->postJson(route('admin.templates.versions.store', $t), ['page_size' => 'Letter', 'orientation' => 'portrait', 'elements' => []])->assertOk()->assertJson(['version' => 2]);
+
+    $this->actingAs($this->admin)->post(route('admin.templates.restore', $t), ['version' => 1])->assertRedirect();
+    $latest = $t->fresh()->latestVersion;
+    expect($latest->version)->toBe(3)->and($latest->page_size)->toBe('A4')->and($latest->orientation)->toBe('landscape')
+        ->and($latest->elements)->toBe($t->versions()->firstWhere('version', 1)->elements)
+        ->and($latest->created_by)->toBe($this->admin->id);
+    $this->actingAs($this->admin)->post(route('admin.templates.restore', $t), ['version' => 99])->assertSessionHasErrors('version');
+});
+
+it('checks the background asset type and department', function () {
+    $t = CertificateTemplate::factory()->for($this->dept)->withVersion()->create();
+    $logo = TemplateAsset::factory()->create(['department_id' => $this->dept->id, 'type' => 'logo']);
+    $bg = TemplateAsset::factory()->create(['department_id' => $this->dept->id, 'type' => 'background']);
+    $foreignBg = TemplateAsset::factory()->create(['type' => 'background']);
+    $payload = fn ($id) => ['page_size' => 'A4', 'orientation' => 'landscape', 'background_asset_id' => $id, 'elements' => []];
+
+    $this->actingAs($this->admin)->postJson(route('admin.templates.versions.store', $t), $payload($logo->id))->assertStatus(422)->assertJsonValidationErrors('background_asset_id');
+    $this->actingAs($this->admin)->postJson(route('admin.templates.versions.store', $t), $payload($foreignBg->id))->assertStatus(422)->assertJsonValidationErrors('background_asset_id');
+    $this->actingAs($this->admin)->postJson(route('admin.templates.versions.store', $t), ['page_size' => 'A3', 'orientation' => 'landscape', 'elements' => []])->assertStatus(422);
+    $this->actingAs($this->admin)->postJson(route('admin.templates.versions.store', $t), $payload($bg->id))->assertOk();
+    expect($t->fresh()->latestVersion->background_asset_id)->toBe($bg->id);
+});
+
+it('archives, unarchives and sets the department default', function () {
+    $t = CertificateTemplate::factory()->for($this->dept)->withVersion()->create();
+
+    $this->actingAs($this->admin)->post(route('admin.templates.default', $t))->assertRedirect();
+    expect($this->dept->fresh()->default_template_id)->toBe($t->id);
+
+    $this->actingAs($this->admin)->post(route('admin.templates.archive', $t))->assertRedirect();
+    expect($t->fresh()->is_archived)->toBeTrue();
+    $this->actingAs($this->admin)->get(route('admin.templates.index'))->assertSee('Default (archived — not used)');
+
+    // An archived template can't become the default.
+    $other = CertificateTemplate::factory()->for($this->dept)->withVersion()->archived()->create();
+    $this->actingAs($this->admin)->post(route('admin.templates.default', $other))->assertSessionHasErrors();
+    expect($this->dept->fresh()->default_template_id)->toBe($t->id);
+
+    $this->actingAs($this->admin)->post(route('admin.templates.unarchive', $t))->assertRedirect();
+    expect($t->fresh()->is_archived)->toBeFalse();
+});
+
+it('lets the super admin work in any department', function () {
+    $super = User::factory()->superAdmin()->create();
+    $this->actingAs($super)->post(route('admin.templates.store'), ['name' => 'No dept'])->assertSessionHasErrors('department_id');
+    $this->actingAs($super)->post(route('admin.templates.store'), ['name' => 'Super', 'department_id' => $this->dept->id])->assertRedirect();
+    expect(CertificateTemplate::firstWhere('name', 'Super')->department_id)->toBe($this->dept->id);
+
+    // A dept admin's department_id is ignored.
+    $other = Department::factory()->create();
+    $this->actingAs($this->admin)->post(route('admin.templates.store'), ['name' => 'Mine', 'department_id' => $other->id])->assertRedirect();
+    expect(CertificateTemplate::firstWhere('name', 'Mine')->department_id)->toBe($this->dept->id);
+
+    $res = $this->actingAs($super)->post(route('admin.template-assets.store'), ['type' => 'logo', 'department_id' => $other->id, 'file' => UploadedFile::fake()->image('l.png', 50, 50)])->assertOk();
+    expect(TemplateAsset::find($res->json('id'))->department_id)->toBe($other->id);
+    $this->actingAs($super)->get(route('admin.templates.index', ['department_id' => $other->id]))->assertOk();
+});
+
+it('streams assets privately and copies the department logo', function () {
+    $asset = TemplateAsset::factory()->png()->create(['department_id' => $this->dept->id]);
+    $res = $this->actingAs($this->admin)->get(route('admin.template-assets.show', $asset))->assertOk()->assertHeader('content-type', 'image/png');
+    expect($res->headers->get('cache-control'))->toContain('private');
+
+    $this->actingAs($this->admin)->postJson(route('admin.template-assets.logo'))->assertStatus(422);
+
+    Storage::fake('public');
+    $img = imagecreatetruecolor(30, 30);
+    ob_start();
+    imagejpeg($img);
+    Storage::disk('public')->put('departments/logo.jpg', (string) ob_get_clean());
+    $this->dept->update(['logo_path' => 'departments/logo.jpg']);
+
+    $res = $this->actingAs($this->admin)->postJson(route('admin.template-assets.logo'))->assertOk()->assertJsonStructure(['id', 'url']);
+    $logo = TemplateAsset::find($res->json('id'));
+    expect($logo->type)->toBe('logo')->and($logo->path)->toEndWith('.png')->and($logo->department_id)->toBe($this->dept->id);
+    Storage::disk('local')->assertExists($logo->path);
+    expect(substr(Storage::disk('local')->get($logo->path), 0, 8))->toBe("\x89PNG\r\n\x1a\n");
+});
+
+it('lets admins, not faculty, choose a course template', function () {
+    $t = CertificateTemplate::factory()->for($this->dept)->withVersion()->create();
+    $archived = CertificateTemplate::factory()->for($this->dept)->withVersion()->archived()->create();
+    $foreign = CertificateTemplate::factory()->withVersion()->create();
+    $course = Course::factory()->for($this->dept)->create();
+    $put = fn (User $u, $templateId) => $this->actingAs($u)->put(route('admin.courses.update', $course), ['title' => $course->title, 'template_id' => $templateId]);
+
+    $put($this->admin, $foreign->id)->assertSessionHasErrors('template_id');
+    $put($this->admin, $archived->id)->assertSessionHasErrors('template_id');
+    $put($this->admin, $t->id)->assertSessionHasNoErrors();
+    expect($course->fresh()->template_id)->toBe($t->id);
+
+    $faculty = User::factory()->faculty($this->dept)->create();
+    $course->faculty()->attach($faculty);
+    $put($faculty, null)->assertSessionHasNoErrors();
+    expect($course->fresh()->template_id)->toBe($t->id);
+
+    // A template archived after it was chosen does not block saving other fields.
+    $t->update(['is_archived' => true]);
+    $put($this->admin, $t->id)->assertSessionHasNoErrors();
+    $put($this->admin, '')->assertSessionHasNoErrors();
+    expect($course->fresh()->template_id)->toBeNull();
+});
+
+it('lets the department form choose a default template', function () {
+    $t = CertificateTemplate::factory()->for($this->dept)->withVersion()->create();
+    $foreign = CertificateTemplate::factory()->withVersion()->create();
+
+    $this->actingAs($this->admin)->put(route('admin.departments.update', $this->dept), ['default_template_id' => $foreign->id])->assertSessionHasErrors('default_template_id');
+    $this->actingAs($this->admin)->put(route('admin.departments.update', $this->dept), ['default_template_id' => $t->id])->assertSessionHasNoErrors();
+    expect($this->dept->fresh()->default_template_id)->toBe($t->id);
+    $this->actingAs($this->admin)->get(route('admin.departments.edit', $this->dept))->assertOk()->assertSee('Default certificate template');
+});
+
+it('starts new templates from a valid classic layout', function () {
+    $els = DefaultLayout::elements();
+    expect(TemplateElements::validate($els, $this->dept->id))->toBe($els)
+        ->and(collect($els)->where('type', 'signature')->count())->toBe(2)
+        ->and(collect($els)->firstWhere('type', 'sentence')['text'])->toStartWith('This is to certify that {student_name}');
+});

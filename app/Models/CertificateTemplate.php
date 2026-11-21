@@ -37,6 +37,12 @@ class CertificateTemplate extends Model
         return $this->hasMany(CertificateTemplateVersion::class, 'template_id')->orderBy('version');
     }
 
+    /** Courses that chose this template (instead of the department default). */
+    public function courses(): HasMany
+    {
+        return $this->hasMany(Course::class, 'template_id');
+    }
+
     /** The version used for new certificates. */
     public function latestVersion(): HasOne
     {
