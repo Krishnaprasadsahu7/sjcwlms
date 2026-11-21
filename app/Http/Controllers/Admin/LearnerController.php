@@ -1,0 +1,102 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Models\Course;
+use App\Models\Department;
+use App\Services\LearnerExport;
+use App\Services\LearnerReport;
+use App\Support\Audit;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+/** Lets a department see which students, from any department, are learning its courses. */
+class LearnerController extends Controller
+{
+    /** All courses the user manages, with learners grouped by home department. */
+    public function index(Request $request): View
+    {
+        [$report, $department] = $this->overview($request);
+
+        return view('admin.learners.index', [
+            'summary' => $report->summary(),
+            'courses' => $report->courses(),
+            'departments' => $request->user()->isSuperAdmin() ? Department::orderBy('name')->get() : collect(),
+            'department' => $department,
+        ]);
+    }
+
+    public function exportIndex(Request $request): StreamedResponse
+    {
+        [$report, $department] = $this->overview($request);
+        Audit::log('learners.exported', $department, ['scope' => 'overview']);
+
+        $name = 'learners-'.($department?->code ?? ($request->user()->department?->code ?? 'all')).'-'.now()->format('Y-m-d').'.xlsx';
+
+        return LearnerExport::download($report->rows(), true, strtolower($name));
+    }
+
+    /** One course's learners, filterable by home department, status and search. */
+    public function course(Request $request, Course $course): View
+    {
+        Gate::authorize('viewLearners', $course);
+        $filters = $this->filters($request);
+        $report = LearnerReport::forCourse($course);
+        $summary = $report->summary();
+
+        return view('admin.learners.course', [
+            'course' => $course->load('department')->loadCount('lessons'),
+            'summary' => $summary,
+            'rows' => $report->rows($filters)->paginate(25)->withQueryString(),
+            'filters' => $filters,
+            'homeDepartments' => $summary['by_department'],
+        ]);
+    }
+
+    public function exportCourse(Request $request, Course $course): StreamedResponse
+    {
+        Gate::authorize('viewLearners', $course);
+        $filters = $this->filters($request);
+        Audit::log('learners.exported', $course, array_filter(['scope' => 'course'] + $filters, fn ($v) => $v !== null && $v !== ''));
+
+        return LearnerExport::download(LearnerReport::forCourse($course)->rows($filters), false, 'learners-'.$course->slug.'-'.now()->format('Y-m-d').'.xlsx');
+    }
+
+    /** @return array{0: LearnerReport, 1: Department|null} */
+    private function overview(Request $request): array
+    {
+        Gate::authorize('viewAny', Course::class);
+        $user = $request->user();
+        $courses = Course::query()->visibleTo($user);
+
+        $department = null;
+        if ($user->isSuperAdmin()) {
+            $id = $request->validate(['department' => ['nullable', 'integer', 'exists:departments,id']])['department'] ?? null;
+            if ($id) {
+                $department = Department::find($id);
+                $courses->where('department_id', $department->id);
+            }
+        }
+
+        return [new LearnerReport($courses), $department];
+    }
+
+    /** @return array{home_department: string|null, status: string|null, q: string|null} */
+    private function filters(Request $request): array
+    {
+        $data = $request->validate([
+            'home_department' => ['nullable', 'regex:/^(none|\d+)$/'],
+            'status' => ['nullable', 'in:completed,in_progress'],
+            'q' => ['nullable', 'string', 'max:100'],
+        ]);
+
+        return [
+            'home_department' => $data['home_department'] ?? null,
+            'status' => $data['status'] ?? null,
+            'q' => $data['q'] ?? null,
+        ];
+    }
+}

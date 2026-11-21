@@ -33,6 +33,12 @@ class CoursePolicy
             && $course->faculty()->where('users.id', $user->id)->exists();
     }
 
+    /** Who is learning the course (students from any department) and how far they have got. */
+    public function viewLearners(User $user, Course $course): bool
+    {
+        return $this->update($user, $course);
+    }
+
     public function assignFaculty(User $user, Course $course): bool
     {
         return $user->isSuperAdmin()

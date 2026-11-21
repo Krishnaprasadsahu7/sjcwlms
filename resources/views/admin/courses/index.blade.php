@@ -44,6 +44,7 @@
                         <td><x-status-badge :status="$course->status" /></td>
                         <td>
                             <div class="flex items-center justify-end gap-4">
+                                <a href="{{ route('admin.courses.learners', $course) }}" class="link-action">Learners</a>
                                 <a href="{{ route('admin.courses.edit', $course) }}" class="link-action">Manage</a>
                             </div>
                         </td>

@@ -4,6 +4,7 @@
         <x-page-header :title="$course->title" :subtitle="$course->department->name">
             <x-slot name="actions">
                 <x-status-badge :status="$course->status" />
+                <a href="{{ route('admin.courses.learners', $course) }}" class="btn-secondary btn-sm"><x-icon name="chart" class="h-4 w-4" /> Learners</a>
                 @if ($course->status === \App\Enums\CourseStatus::Draft)
                     <form method="POST" action="{{ route('admin.courses.publish', $course) }}">@csrf<button class="btn-primary btn-sm">Publish</button></form>
                 @elseif ($course->status === \App\Enums\CourseStatus::Published)

@@ -5,6 +5,7 @@ use App\Http\Controllers\Admin\ApprovalController;
 use App\Http\Controllers\Admin\AuditLogController;
 use App\Http\Controllers\Admin\CourseController;
 use App\Http\Controllers\Admin\DepartmentController;
+use App\Http\Controllers\Admin\LearnerController;
 use App\Http\Controllers\Admin\LessonController;
 use App\Http\Controllers\Admin\SettingsController;
 use App\Http\Controllers\Admin\StaffController;
@@ -41,6 +42,10 @@ Route::middleware(['auth', 'role:super_admin,dept_admin,faculty'])
         Route::put('courses/{course}/faculty', [CourseController::class, 'faculty'])->name('courses.faculty');
         Route::post('courses/{course}/lessons/reorder', [LessonController::class, 'reorder'])->name('courses.lessons.reorder');
         Route::resource('courses.lessons', LessonController::class)->shallow()->except(['index', 'show']);
+        Route::get('learners', [LearnerController::class, 'index'])->name('learners.index');
+        Route::get('learners/export', [LearnerController::class, 'exportIndex'])->name('learners.export');
+        Route::get('courses/{course}/learners', [LearnerController::class, 'course'])->name('courses.learners');
+        Route::get('courses/{course}/learners/export', [LearnerController::class, 'exportCourse'])->name('courses.learners.export');
         Route::get('students', [StudentController::class, 'index'])->name('students.index');
         Route::get('students/import', [StudentImportController::class, 'form'])->name('students.import.form');
         Route::post('students/import', [StudentImportController::class, 'import'])->name('students.import');

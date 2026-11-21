@@ -68,6 +68,9 @@ deliberately deferred. Review these before or during Phase 2.
 - Sample courses are seeded by `DatabaseSeeder` (idempotent, no network calls). Re-save a seeded video lesson in the editor to refresh its title, thumbnail and length.
 - Course completion repairs itself: opening the course page or a lesson re-checks it, so deleting a lesson or lowering the watch % can't strand a student.
 - Faculty only reach courses in their own department; moving a faculty member to another department or role removes their course assignments.
+- Students can take any department's courses. The **Learners** pages (overview and per course) show the course department's staff every enrolled student, with their home department, progress and status, plus an Excel download. The Students page still lists only students whose home department is the department's own.
+- Learner Excel downloads write every cell as text (so a name can't run as a formula) and are recorded in the audit log as `learners.exported`.
+- The YouTube player's own controls are off. Students get a custom bar with play/pause, time, a display-only position bar, mute, speed (up to 2×) and fullscreen. The player gets no mouse events, so YouTube's hover overlay never appears. While the video isn't playing, our own cover with the lesson thumbnail replaces it, so YouTube's related-video screens never show. Blocking mouse events is a grey area under YouTube's API rules.
 
 ## Phase 2 deferred minor findings (fine to defer, per final review)
 
