@@ -107,8 +107,40 @@ deliberately deferred. Review these before or during Phase 2.
 - Explanations follow the course's show-answers rule: a student sees them only when answers are visible.
 - There is no partial credit: a question is fully right or scores 0.
 - Submissions get a 30 second grace period after the time limit to cover network delay.
-- Expired attempts are finalised lazily, when the student next opens the course or quiz, not by a scheduler.
+- Expired attempts are finalised lazily, not by a scheduler. This happens when the student opens the course or quiz, or when staff open the quiz results or the Learners pages.
 - Questions with no attempts are hard-deleted; questions already used in an attempt are soft-deleted so past attempts and results stay intact.
 - True/False options are never shuffled.
-- Adding an accepted answer in the question editor does not re-mark past attempts. To re-grade, use Results, then Accept on the typed answer.
+- An accepted answer added in the question editor doesn't re-mark past attempts by itself. It appears in Results → Typed answers as "Accepted, not yet re-marked", with a **Re-mark** button.
+- Accepting an answer again re-checks past attempts, so an interrupted re-grade can be completed.
+- Re-grading skips attempts made on an older version of the question (different text) and counts them as skipped.
+- A student who has passed always sees "Passed", even if the question bank is later emptied.
+- Student results say "Passed / Not passed"; staff results say "Passed / Failed". Pass rate counts students, not attempts.
 - Hindi "।" is not yet treated as a full stop when comparing typed answers (pending a product decision).
+- With "Show correct answers: Never", the result still marks each question ✓ / ✗ (pending a product decision).
+
+## Phase 3 deferred minor findings (fine to defer, per final review)
+
+**For Phase 4 to decide**
+- **Score of record:** if a re-grade makes an earlier attempt pass after a later one already passed, `passed_at` keeps the later date while `firstPassingAttempt()` returns the earlier attempt. Phase 4 must pick one as the score printed on the certificate.
+- **Reset enrolment:** this will need attempt generations or a cutoff, because `max_attempts` and `firstPassingAttempt()` look at every attempt over an enrolment's lifetime.
+
+**Quiz builder and grading**
+- `toSnapshot()` collapses gaps in blank indexes. This is safe while every blank must have at least one answer.
+- The "Blanks changed" notice never clears, and the editor's JavaScript has no automated tests (no JS test runner).
+- Alpine error messages aren't cleared after a field is fixed. Total marks are recomputed in the view.
+- Option ids like "1abc" are coerced to integers, and duplicate ids are accepted for single choice. Answers are already sanitised against the snapshot first.
+- A malformed fill-in draft value wipes an earlier draft (only reachable with a crafted request).
+- Re-grade locks every submitted attempt in the course (no pre-filter). Accepting an existing answer re-reads all of them.
+- For a blank with a numeric tolerance, an answer accepted only through tolerance shows as "not yet re-marked". Re-mark adds a redundant exact entry.
+- The "older attempts not changed" message can overcount.
+- Hard-deleting a question at the same moment it is drawn into an attempt is not locked (the snapshot still grades correctly).
+
+**Student screens**
+- The confirm dialog has no focus trap and doesn't return focus. Submit isn't disabled after the first click (the server is idempotent).
+- Screen-reader time warnings fire only at an exact second, and the save status is announced on every save.
+- The timer pill is unstyled before Alpine loads. "Offline, will retry" can squeeze the phone bar.
+- The quiz card runs its queries in Blade.
+
+**Reports and seed data**
+- The "Passed quiz" card uses `passed_at`, while rows use attempts (they only differ after an interrupted re-grade).
+- The seeder resets the sample course's pass mark and show-answers setting on every run.
