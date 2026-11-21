@@ -36,7 +36,7 @@ class EnrollmentController extends Controller
             abort_unless($course->isOpenForEnrolment(), 404);
         }
 
-        $course->load('department')->loadCount('lessons');
+        $course->load('department');
         $lessons = $course->lessons;
         $progress = $enrollment ? $enrollment->progress()->get()->keyBy('lesson_id') : collect();
 

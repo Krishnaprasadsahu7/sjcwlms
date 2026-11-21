@@ -27,7 +27,9 @@ class CatalogueController extends Controller
             ->withQueryString();
 
         $enrollments = $request->user()->enrollments()
-            ->whereIn('course_id', $courses->pluck('id'))->get()->keyBy('course_id');
+            ->whereIn('course_id', $courses->pluck('id'))
+            ->withCount(['progress as completed_count' => fn ($q) => $q->whereNotNull('completed_at')])
+            ->get()->keyBy('course_id');
 
         return view('student.catalogue.index', [
             'courses' => $courses,

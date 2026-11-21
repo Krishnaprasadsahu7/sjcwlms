@@ -52,6 +52,14 @@ it('shows lesson progress on the course page and in my courses', function () {
     $this->actingAs($this->student)->get(route('student.courses.index'))->assertSee('Course A')->assertSee('50%');
 });
 
+it("lists in-progress courses before completed ones in my courses", function () {
+    $done = Course::factory()->published()->create(["title" => "A Done"]);
+    $ongoing = Course::factory()->published()->create(["title" => "Z Ongoing"]);
+    Enrollment::factory()->for($this->student)->for($done)->create(["completed_lessons_at" => now()]);
+    Enrollment::factory()->for($this->student)->for($ongoing)->create();
+    $this->actingAs($this->student)->get(route("student.courses.index"))->assertSeeInOrder(["Z Ongoing", "A Done"]);
+});
+
 it('keeps staff out of student routes', function () {
     $this->actingAs(User::factory()->superAdmin()->create())->get(route('student.catalogue'))->assertForbidden();
 });

@@ -1,6 +1,6 @@
 @php
     $total = $lessons->count();
-    $done = $enrollment ? $enrollment->completedLessonCount() : 0;
+    $done = $progress->filter(fn ($p) => $p->completed_at)->count();
     $percent = $total > 0 ? (int) floor($done / $total * 100) : 0;
     $next = $enrollment ? $lessons->first(fn ($l) => ! $progress->get($l->id)?->completed_at) : null;
     $canOpen = \Illuminate\Support\Facades\Route::has('student.lessons.show');
