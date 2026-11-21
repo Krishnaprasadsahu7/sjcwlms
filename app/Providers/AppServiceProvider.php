@@ -5,6 +5,9 @@ namespace App\Providers;
 use App\Services\Video\VideoMetadata;
 use App\Services\Video\YouTubeVideoMetadata;
 use App\Support\SettingsStore;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -23,6 +26,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        // Lesson player heartbeats: one every few seconds is plenty; this stops floods.
+        RateLimiter::for('heartbeat', fn (Request $r) => Limit::perMinute(30)->by($r->user()->id));
     }
 }

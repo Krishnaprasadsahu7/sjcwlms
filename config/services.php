@@ -32,6 +32,10 @@ return [
         'key' => env('YOUTUBE_API_KEY'),
     ],
 
+    'watch' => [
+        'heartbeat_seconds' => (int) env('WATCH_HEARTBEAT_SECONDS', 15),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

@@ -1,7 +1,8 @@
 // Reads a pasted YouTube link's length through the IFrame Player API, so admins never type it.
+// loadApi() is shared with watch-tracker.js so the API script loads once per page.
 let apiPromise = null;
 
-function loadApi() {
+export function loadApi() {
     if (window.YT && window.YT.Player) return Promise.resolve(window.YT);
     if (apiPromise) return apiPromise;
     apiPromise = new Promise((resolve, reject) => {

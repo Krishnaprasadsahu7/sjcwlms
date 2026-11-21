@@ -10,9 +10,11 @@ use App\Http\Controllers\Admin\SettingsController;
 use App\Http\Controllers\Admin\StaffController;
 use App\Http\Controllers\Admin\StudentController;
 use App\Http\Controllers\Admin\StudentImportController;
+use App\Http\Controllers\LessonNotesController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\Student\CatalogueController;
 use App\Http\Controllers\Student\EnrollmentController;
+use App\Http\Controllers\Student\LessonPlayerController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -60,11 +62,16 @@ Route::middleware(['auth', 'role:student'])
         Route::get('courses', [EnrollmentController::class, 'index'])->name('courses.index');
         Route::get('courses/{course:slug}', [EnrollmentController::class, 'show'])->name('courses.show');
         Route::post('courses/{course:slug}/enroll', [EnrollmentController::class, 'store'])->name('courses.enroll');
+        Route::get('lessons/{lesson}', [LessonPlayerController::class, 'show'])->name('lessons.show');
+        Route::post('lessons/{lesson}/progress', [LessonPlayerController::class, 'progress'])->middleware('throttle:heartbeat')->name('lessons.progress');
+        Route::post('lessons/{lesson}/read', [LessonPlayerController::class, 'read'])->name('lessons.read');
     });
 
 Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
+    // Shared by course staff and enrolled students; the controller decides who may download.
+    Route::get('lessons/{lesson}/notes', LessonNotesController::class)->name('lessons.notes');
 });
 
 require __DIR__.'/auth.php';

@@ -3,7 +3,6 @@
     $done = $progress->filter(fn ($p) => $p->completed_at)->count();
     $percent = $total > 0 ? (int) floor($done / $total * 100) : 0;
     $next = $enrollment ? $lessons->first(fn ($l) => ! $progress->get($l->id)?->completed_at) : null;
-    $canOpen = \Illuminate\Support\Facades\Route::has('student.lessons.show');
 @endphp
 <x-app-layout>
     <x-slot name="header"><x-breadcrumb :items="['Courses', $course->title]" /></x-slot>
@@ -16,8 +15,8 @@
                         @csrf
                         <button type="submit" class="btn-orange">Enrol</button>
                     </form>
-                @elseif ($next && $canOpen)
-                    <a href="{{ route('student.lessons.show', [$course, $next]) }}" class="btn-primary">Continue</a>
+                @elseif ($next)
+                    <a href="{{ route('student.lessons.show', $next) }}" class="btn-primary">Continue</a>
                 @endif
             </x-slot>
         </x-page-header>
@@ -43,8 +42,8 @@
                                         <span class="text-slate-400"><x-icon name="clock" class="h-5 w-5" /></span>
                                     @endif
                                     <div class="min-w-0 flex-1">
-                                        @if ($enrollment && $canOpen)
-                                            <a href="{{ route('student.lessons.show', [$course, $lesson]) }}" class="link-action">{{ $lesson->title }}</a>
+                                        @if ($enrollment)
+                                            <a href="{{ route('student.lessons.show', $lesson) }}" class="link-action">{{ $lesson->title }}</a>
                                         @else
                                             <span class="font-medium text-slate-900">{{ $lesson->title }}</span>
                                         @endif

@@ -1,0 +1,119 @@
+@php
+    $percent = (int) $progress->percent_watched;
+    $completed = $progress->completed_at !== null;
+    $notes = $lesson->notesHtml();
+    $heartbeat = max(5, (int) config('services.watch.heartbeat_seconds', 15));
+@endphp
+<x-app-layout>
+    <x-slot name="header"><x-breadcrumb :items="['Courses', $course->title, $lesson->title]" /></x-slot>
+    <div class="space-y-6">
+        <x-page-header :title="$lesson->title" :subtitle="$course->title">
+            <x-slot name="actions">
+                <a href="{{ route('student.courses.show', $course) }}" class="btn-secondary btn-sm"><x-icon name="arrow-left" class="h-4 w-4" /> Course</a>
+            </x-slot>
+        </x-page-header>
+
+        <x-flash />
+
+        <div class="grid gap-6 lg:grid-cols-3">
+            <div class="space-y-6 lg:col-span-2">
+                @if ($lesson->hasVideo())
+                    <div class="card overflow-hidden"
+                         x-data="watchTracker"
+                         data-video-id="{{ $lesson->youtube_video_id }}"
+                         data-progress-url="{{ route('student.lessons.progress', $lesson) }}"
+                         data-heartbeat-seconds="{{ $heartbeat }}"
+                         data-percent="{{ $percent }}"
+                         data-completed="{{ $completed ? '1' : '0' }}">
+                        <div class="relative aspect-video bg-slate-900">
+                            <div x-ref="player" class="absolute inset-0 h-full w-full"></div>
+                            <p x-show="error" x-cloak x-text="error" class="absolute inset-x-0 bottom-0 bg-slate-900/80 p-3 text-sm text-white"></p>
+                        </div>
+                        <div class="card-body">
+                            <div class="flex items-center justify-between text-sm">
+                                <span class="font-medium text-slate-700"><span x-text="percent">{{ $percent }}</span>% watched</span>
+                                <span class="text-slate-500">{{ $required }}% needed to complete</span>
+                            </div>
+                            <div class="relative mt-2 h-2 rounded-full bg-slate-100">
+                                <div class="h-full rounded-full bg-gradient-to-r from-success to-primary transition-all" style="width: {{ $percent }}%" :style="{ width: percent + '%' }"></div>
+                                @if ($required > 0 && $required < 100)
+                                    <span class="absolute -top-1 h-4 w-0.5 rounded bg-slate-400" style="left: {{ $required }}%" aria-hidden="true"></span>
+                                @endif
+                            </div>
+                            <p class="mt-3 text-sm" x-show="completed" @unless ($completed) style="display: none" @endunless>
+                                <span class="badge-success"><x-icon name="check-circle" class="h-4 w-4" /> Lesson complete</span>
+                            </p>
+                        </div>
+
+                        <div x-show="toast" x-transition role="status" style="display: none"
+                             class="fixed bottom-6 right-6 z-50 flex items-center gap-2 rounded-xl bg-white px-4 py-3 text-sm font-semibold text-success shadow-lg ring-1 ring-slate-200">
+                            <x-icon name="check-circle" class="h-5 w-5" /> Lesson complete ✓
+                        </div>
+                    </div>
+                @endif
+
+                <div class="card">
+                    <div class="card-head flex items-center justify-between gap-3">
+                        <h2 class="section-title">Notes</h2>
+                        @if ($lesson->notes_pdf_path)
+                            <a href="{{ route('lessons.notes', $lesson) }}" class="btn-soft btn-sm"><x-icon name="download" class="h-4 w-4" /> Notes PDF</a>
+                        @endif
+                    </div>
+                    @if ($notes)
+                        <div class="card-body space-y-3 text-sm leading-relaxed text-slate-700 [&_a]:text-primary [&_a]:underline [&_blockquote]:border-l-4 [&_blockquote]:border-slate-200 [&_blockquote]:ps-3 [&_blockquote]:text-slate-500 [&_code]:rounded [&_code]:bg-slate-100 [&_code]:px-1 [&_h1]:text-xl [&_h1]:font-semibold [&_h1]:text-slate-900 [&_h2]:text-lg [&_h2]:font-semibold [&_h2]:text-slate-900 [&_h3]:font-semibold [&_h3]:text-slate-900 [&_ol]:list-decimal [&_ol]:ps-5 [&_ul]:list-disc [&_ul]:ps-5">
+                            {!! $notes !!}
+                        </div>
+                    @else
+                        <x-empty-state icon="book" title="No notes" text="This lesson has no written notes." />
+                    @endif
+                    @unless ($lesson->hasVideo())
+                        <div class="card-body border-t border-slate-100">
+                            @if ($completed)
+                                <span class="badge-success"><x-icon name="check-circle" class="h-4 w-4" /> Lesson complete</span>
+                            @else
+                                <form method="POST" action="{{ route('student.lessons.read', $lesson) }}">
+                                    @csrf
+                                    <button type="submit" class="btn-primary"><x-icon name="check-circle" class="h-4 w-4" /> Mark as read</button>
+                                </form>
+                            @endif
+                        </div>
+                    @endunless
+                </div>
+
+                <div class="flex items-center justify-between gap-3">
+                    @if ($previous)
+                        <a href="{{ route('student.lessons.show', $previous) }}" class="btn-secondary btn-sm"><x-icon name="arrow-left" class="h-4 w-4" /> Previous</a>
+                    @else
+                        <span></span>
+                    @endif
+                    @if ($next)
+                        <a href="{{ route('student.lessons.show', $next) }}" class="btn-primary btn-sm">Next lesson</a>
+                    @endif
+                </div>
+            </div>
+
+            <div>
+                <div class="card">
+                    <div class="card-head"><h2 class="section-title">Lessons</h2></div>
+                    <ul class="divide-y divide-slate-100">
+                        @foreach ($lessons as $item)
+                            @php($p = $progressByLesson->get($item->id))
+                            <li class="flex items-center gap-3 px-5 py-3 {{ $item->id === $lesson->id ? 'bg-slate-50' : '' }}">
+                                @if ($p?->completed_at)
+                                    <span class="text-success"><x-icon name="check-circle" class="h-5 w-5" /></span>
+                                @else
+                                    <span class="text-slate-400"><x-icon name="clock" class="h-5 w-5" /></span>
+                                @endif
+                                @if ($item->id === $lesson->id)
+                                    <span class="min-w-0 flex-1 truncate text-sm font-semibold text-slate-900" aria-current="page">{{ $item->title }}</span>
+                                @else
+                                    <a href="{{ route('student.lessons.show', $item) }}" class="link-action min-w-0 flex-1 truncate text-sm">{{ $item->title }}</a>
+                                @endif
+                            </li>
+                        @endforeach
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+</x-app-layout>
