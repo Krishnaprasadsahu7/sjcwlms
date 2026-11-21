@@ -26,3 +26,16 @@ it('applies numeric tolerance only when set and both sides are numbers', functio
         ->and(AnswerMatcher::matches('pi', ['3.14'], 0.01))->toBeFalse()
         ->and(AnswerMatcher::matches('three', ['three'], 0.5))->toBeTrue();
 });
+
+it('trims and collapses Unicode whitespace', function () {
+    expect(AnswerMatcher::matches("\u{00A0}apple\u{00A0}", ['apple']))->toBeTrue()
+        ->and(AnswerMatcher::matches("apple\u{3000}pie", ['apple pie']))->toBeTrue()
+        ->and(AnswerMatcher::matches('apple .', ['apple']))->toBeTrue()
+        ->and(AnswerMatcher::matches('apple ,', ['apple']))->toBeTrue()
+        ->and(AnswerMatcher::matches('apple..', ['apple']))->toBeFalse();
+});
+
+it('normalizes directly', function () {
+    expect(AnswerMatcher::normalize("\u{00A0} Apple \u{3000} Pie .\u{00A0}"))->toBe('apple pie')
+        ->and(AnswerMatcher::normalize('A..'))->toBe('a.');
+});

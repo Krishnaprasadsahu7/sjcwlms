@@ -6,9 +6,11 @@ class AnswerMatcher
 {
     public static function normalize(string $s): string
     {
-        $s = trim($s);
-        $s = preg_replace('/\s+/u', ' ', $s) ?? $s;
+        $edge = '/^[\s\p{Z}]+|[\s\p{Z}]+$/u';
+        $s = preg_replace($edge, '', $s) ?? $s;
+        $s = preg_replace('/[\s\p{Z}]+/u', ' ', $s) ?? $s;
         $s = preg_replace('/[.,]$/u', '', $s) ?? $s;
+        $s = preg_replace($edge, '', $s) ?? $s;
 
         return mb_strtolower($s, 'UTF-8');
     }

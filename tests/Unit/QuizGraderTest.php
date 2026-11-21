@@ -27,3 +27,16 @@ it('grades true/false', function () {
         'options' => [['id' => 7, 'text' => 'True', 'correct' => false], ['id' => 8, 'text' => 'False', 'correct' => true]]];
     expect(QuizGrader::grade($q, [8])['correct'])->toBeTrue()->and(QuizGrader::grade($q, [7])['correct'])->toBeFalse();
 });
+
+it('applies numeric tolerance to fill-in-the-blank', function () {
+    $q = ['type' => 'fill_blank', 'marks' => 2, 'allow_multiple' => false, 'numeric_tolerance' => 0.01, 'options' => [], 'blanks' => [['3.14']]];
+    expect(QuizGrader::grade($q, ['3.140']))->toBe(['correct' => true, 'marks' => 2])
+        ->and(QuizGrader::grade($q, ['3.2']))->toBe(['correct' => false, 'marks' => 0]);
+});
+
+it('treats empty blanks as wrong and ignores extra answers', function () {
+    $q = ['type' => 'fill_blank', 'marks' => 2, 'allow_multiple' => false, 'numeric_tolerance' => null, 'options' => [], 'blanks' => [['cat']]];
+    expect(QuizGrader::grade($q, ['  ']))->toBe(['correct' => false, 'marks' => 0])
+        ->and(QuizGrader::grade($q, ['']))->toBe(['correct' => false, 'marks' => 0])
+        ->and(QuizGrader::grade($q, ['cat', 'junk', 'more']))->toBe(['correct' => true, 'marks' => 2]);
+});
