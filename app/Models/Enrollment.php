@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Enrollment extends Model
 {
@@ -55,6 +56,15 @@ class Enrollment extends Model
     {
         return $this->attempts()->where('passed', true)->whereNotNull('submitted_at')
             ->reorder('submitted_at')->orderBy('id')->first();
+    }
+
+    /** Eager-loadable first passing attempt (same ordering as firstPassingAttempt()). */
+    public function passingAttempt(): HasOne
+    {
+        return $this->hasOne(QuizAttempt::class)->ofMany(
+            ['submitted_at' => 'min', 'id' => 'min'],
+            fn ($q) => $q->where('passed', true)->whereNotNull('submitted_at'),
+        );
     }
 
     public function progressFor(Lesson $lesson): ?LessonProgress

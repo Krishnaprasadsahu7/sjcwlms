@@ -32,14 +32,16 @@ class LearnerReport
     /**
      * Enrolment rows with everything a row needs loaded up front (no per-row queries).
      *
-     * @param  array{home_department?: string|int|null, status?: string|null, q?: string|null}  $filters
+     * @param  array{home_department?: string|int|null, status?: string|null, quiz?: string|null, q?: string|null}  $filters
      */
     public function rows(array $filters = []): Builder
     {
         $query = $this->enrollments()
-            ->with(['user.department', 'course' => fn ($q) => $q->withCount('lessons')])
+            ->with(['user.department', 'passingAttempt', 'course' => fn ($q) => $q->withCount('lessons')])
             ->withCount(['progress as completed_count' => fn ($q) => $q->whereNotNull('completed_at')])
             ->withMax('progress as last_activity_at', 'updated_at')
+            ->withCount(['attempts as submitted_attempts_count' => fn ($q) => $q->whereNotNull('submitted_at')])
+            ->withMax(['attempts as best_percent' => fn ($q) => $q->whereNotNull('submitted_at')], 'percent')
             ->orderByDesc('enrollments.enrolled_at')
             ->orderByDesc('enrollments.id');
 
@@ -53,6 +55,15 @@ class LearnerReport
         match ($filters['status'] ?? null) {
             'completed' => $query->whereNotNull('enrollments.completed_lessons_at'),
             'in_progress' => $query->whereNull('enrollments.completed_lessons_at'),
+            default => null,
+        };
+
+        $submitted = fn ($a) => $a->whereNotNull('submitted_at');
+        match ($filters['quiz'] ?? null) {
+            'passed' => $query->whereHas('attempts', fn ($a) => $a->where('passed', true)->whereNotNull('submitted_at')),
+            'failed' => $query->whereHas('attempts', $submitted)
+                ->whereDoesntHave('attempts', fn ($a) => $a->where('passed', true)->whereNotNull('submitted_at')),
+            'not_attempted' => $query->whereDoesntHave('attempts', $submitted),
             default => null,
         };
 
@@ -71,13 +82,14 @@ class LearnerReport
     /**
      * Totals for the whole report (filters are not applied).
      *
-     * @return array{total: int, completed: int, in_progress: int, students: int, by_department: Collection<int, array{id: int|null, name: string, code: string|null, count: int}>}
+     * @return array{total: int, completed: int, passed_quiz: int, in_progress: int, students: int, by_department: Collection<int, array{id: int|null, name: string, code: string|null, count: int}>}
      */
     public function summary(): array
     {
         $base = $this->enrollments();
         $total = (clone $base)->count();
         $completed = (clone $base)->whereNotNull('completed_lessons_at')->count();
+        $passedQuiz = (clone $base)->whereNotNull('passed_at')->count();
         $students = (clone $base)->distinct()->count('enrollments.user_id');
 
         $counts = (clone $base)
@@ -102,6 +114,7 @@ class LearnerReport
         return [
             'total' => $total,
             'completed' => $completed,
+            'passed_quiz' => $passedQuiz,
             'in_progress' => $total - $completed,
             'students' => $students,
             'by_department' => $byDepartment,
@@ -120,6 +133,24 @@ class LearnerReport
             ])
             ->orderBy('title')
             ->get();
+    }
+
+    /** "Passed 18/20 (90%)", "Failed (2 attempts)" or "Not attempted". */
+    public static function quizStatus(Enrollment $enrollment): string
+    {
+        $pass = $enrollment->passingAttempt;
+        if ($pass) {
+            return 'Passed '.$pass->marks_obtained.'/'.$pass->marks_total.' ('.(int) $pass->percent.'%)';
+        }
+        $n = (int) $enrollment->submitted_attempts_count;
+
+        return $n > 0 ? 'Failed ('.$n.' '.($n === 1 ? 'attempt' : 'attempts').')' : 'Not attempted';
+    }
+
+    /** Best percent over submitted attempts, or null when none. */
+    public static function bestPercent(Enrollment $enrollment): ?int
+    {
+        return $enrollment->best_percent === null ? null : (int) $enrollment->best_percent;
     }
 
     /** Lessons completed as a whole-number percent of the course's lessons (0–100). */

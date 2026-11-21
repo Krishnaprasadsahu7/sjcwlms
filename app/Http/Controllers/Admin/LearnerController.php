@@ -84,18 +84,20 @@ class LearnerController extends Controller
         return [new LearnerReport($courses), $department];
     }
 
-    /** @return array{home_department: string|null, status: string|null, q: string|null} */
+    /** @return array{home_department: string|null, status: string|null, quiz: string|null, q: string|null} */
     private function filters(Request $request): array
     {
         $data = $request->validate([
             'home_department' => ['nullable', 'regex:/^(none|\d+)$/'],
             'status' => ['nullable', 'in:completed,in_progress'],
+            'quiz' => ['nullable', 'in:passed,failed,not_attempted'],
             'q' => ['nullable', 'string', 'max:100'],
         ]);
 
         return [
             'home_department' => $data['home_department'] ?? null,
             'status' => $data['status'] ?? null,
+            'quiz' => $data['quiz'] ?? null,
             'q' => $data['q'] ?? null,
         ];
     }

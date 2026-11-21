@@ -13,10 +13,11 @@
             </x-slot>
         </x-page-header>
 
-        <section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
             <x-stat-card label="Learners" :value="$summary['total']" icon="users" tone="sky" />
             <x-stat-card label="Finished all lessons" :value="$summary['completed']" icon="check-circle" tone="teal" />
             <x-stat-card label="In progress" :value="$summary['in_progress']" icon="clock" tone="amber" />
+            <x-stat-card label="Passed quiz" :value="$summary['passed_quiz']" icon="award" tone="fuchsia" />
             <x-stat-card label="Departments" :value="$summary['by_department']->count()" icon="building" tone="violet" />
         </section>
 
@@ -47,6 +48,15 @@
                             <option value="completed" @selected($filters['status'] === 'completed')>Completed</option>
                         </select>
                     </div>
+                    <div>
+                        <label class="form-label" for="quiz">Quiz</label>
+                        <select id="quiz" name="quiz" class="form-input">
+                            <option value="">Any quiz result</option>
+                            <option value="passed" @selected($filters['quiz'] === 'passed')>Passed</option>
+                            <option value="failed" @selected($filters['quiz'] === 'failed')>Failed</option>
+                            <option value="not_attempted" @selected($filters['quiz'] === 'not_attempted')>Not attempted</option>
+                        </select>
+                    </div>
                     <button class="btn-soft"><x-icon name="filter" class="h-4 w-4" /> Filter</button>
                     @if ($hasFilters)<a href="{{ route('admin.courses.learners', $course) }}" class="link-action pb-2.5">Clear</a>@endif
                 </form>
@@ -54,7 +64,7 @@
                 <div class="table-wrap">
                     <table class="data-table">
                         <thead>
-                            <tr><th>Student</th><th>Home department</th><th>Enrolled</th><th>Lessons</th><th>Progress</th><th>Status</th><th>Last activity</th></tr>
+                            <tr><th>Student</th><th>Home department</th><th>Enrolled</th><th>Lessons</th><th>Progress</th><th>Status</th><th>Quiz</th><th>Best %</th><th>Last activity</th></tr>
                         </thead>
                         <tbody>
                         @forelse ($rows as $e)
@@ -92,10 +102,16 @@
                                         <span class="badge-warning">In progress</span>
                                     @endif
                                 </td>
+                                <td class="whitespace-nowrap">
+                                    @if ($e->passingAttempt)<span class="badge-success">{{ \App\Services\LearnerReport::quizStatus($e) }}</span>
+                                    @elseif ($e->submitted_attempts_count > 0)<span class="badge-warning">{{ \App\Services\LearnerReport::quizStatus($e) }}</span>
+                                    @else<span class="text-slate-400">{{ \App\Services\LearnerReport::quizStatus($e) }}</span>@endif
+                                </td>
+                                <td class="whitespace-nowrap text-slate-600">{{ ($best = \App\Services\LearnerReport::bestPercent($e)) !== null ? $best.'%' : '—' }}</td>
                                 <td class="whitespace-nowrap text-slate-500">{{ $e->last_activity_at ? \Illuminate\Support\Carbon::parse($e->last_activity_at)->diffForHumans() : '—' }}</td>
                             </tr>
                         @empty
-                            <tr><td colspan="7"><x-empty-state icon="users" :title="$hasFilters ? 'No learners match these filters' : 'No learners yet'" :text="$hasFilters ? 'Try another department or status.' : 'Students from any department will appear here once they enrol.'" /></td></tr>
+                            <tr><td colspan="9"><x-empty-state icon="users" :title="$hasFilters ? 'No learners match these filters' : 'No learners yet'" :text="$hasFilters ? 'Try another department, status or quiz result.' : 'Students from any department will appear here once they enrol.'" /></td></tr>
                         @endforelse
                         </tbody>
                     </table>

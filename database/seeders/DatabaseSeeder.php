@@ -9,6 +9,7 @@ use App\Models\Course;
 use App\Models\Department;
 use App\Models\Enrollment;
 use App\Models\Lesson;
+use App\Models\Question;
 use App\Models\User;
 use App\Support\Settings;
 use Illuminate\Database\Seeder;
@@ -99,10 +100,42 @@ Read the notes, then press **Mark as read**.",
 The body is organised into systems such as the skeletal, muscular and nervous systems.",
         ]);
 
+        $pharmacology->update(['pass_percent' => 50, 'show_answers' => 'after_attempt']);
+        $this->quiz($pharmacology);
+
         Enrollment::firstOrCreate(
             ['user_id' => User::where('email', 'student01@college.test')->value('id'), 'course_id' => $pharmacology->id],
             ['enrolled_at' => now()],
         );
+    }
+
+    /** Four sample questions for the pharmacology quiz, keyed by (course, text) so re-seeding adds nothing. */
+    private function quiz(Course $course): void
+    {
+        $ensure = function (int $position, string $type, string $text, array $attributes, array $options = [], array $blanks = []) use ($course) {
+            $question = Question::firstOrCreate(
+                ['course_id' => $course->id, 'text' => $text],
+                ['type' => $type, 'marks' => 1, 'position' => $position] + $attributes,
+            );
+            if ($question->wasRecentlyCreated) {
+                foreach ($options as $i => [$label, $correct]) {
+                    $question->options()->create(['text' => $label, 'is_correct' => $correct, 'position' => $i + 1]);
+                }
+                foreach ($blanks as $answer) {
+                    $question->blankAnswers()->create(['blank_index' => 0, 'answer_text' => $answer]);
+                }
+            }
+        };
+
+        $ensure(1, 'mcq', 'Which route of administration has 100% bioavailability?', [
+            'allow_multiple' => false,
+            'explanation' => 'Intravenous drugs go straight into the bloodstream.',
+        ], [['Oral', false], ['Intravenous', true], ['Topical', false], ['Sublingual', false]]);
+        $ensure(2, 'mcq', 'Which of these are routes of administration? Select all that apply.', [
+            'allow_multiple' => true,
+        ], [['Oral', true], ['Intravenous', true], ['Topical', true], ['Telepathic', false]]);
+        $ensure(3, 'true_false', 'Oral drugs may be subject to first-pass metabolism.', [], [['True', true], ['False', false]]);
+        $ensure(4, 'fill_blank', 'The study of how drugs act on the body is called ___.', [], [], ['pharmacodynamics', 'pharmacodynamic']);
     }
 
     private function lesson(Course $course, int $position, string $title, array $attributes): Lesson

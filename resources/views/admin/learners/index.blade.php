@@ -24,10 +24,11 @@
             </form>
         @endif
 
-        <section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
             <x-stat-card label="Enrolments" :value="$summary['total']" icon="users" tone="sky" />
             <x-stat-card label="Different students" :value="$summary['students']" icon="cap" tone="violet" />
             <x-stat-card label="Finished all lessons" :value="$summary['completed']" icon="check-circle" tone="teal" />
+            <x-stat-card label="Passed quiz" :value="$summary['passed_quiz']" icon="award" tone="fuchsia" />
             <x-stat-card label="Home departments" :value="$summary['by_department']->count()" icon="building" tone="amber" />
         </section>
 

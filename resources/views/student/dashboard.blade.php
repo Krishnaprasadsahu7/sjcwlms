@@ -6,6 +6,7 @@
         ->withCount(['progress as completed_count' => fn ($q) => $q->whereNotNull('completed_at')])
         ->latest('enrolled_at')->get();
     $inProgress = $enrollments->whereNull('completed_lessons_at')->count();
+    $quizzesPassed = $enrollments->whereNotNull('passed_at')->count();
     $completed = $enrollments->whereNotNull('completed_lessons_at')->count();
 @endphp
 <x-app-layout>
@@ -14,9 +15,10 @@
     <div class="space-y-6">
         <x-page-header :title="'Welcome back, '.$first.' 👋'" subtitle="Pick up where you left off, or start a new course." />
 
-        <section class="grid gap-4 sm:grid-cols-3">
+        <section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <x-stat-card label="Courses in progress" :value="$inProgress" icon="book" tone="amber" />
             <x-stat-card label="Courses completed" :value="$completed" icon="check-circle" tone="violet" />
+            <x-stat-card label="Quizzes passed" :value="$quizzesPassed" icon="clipboard" tone="sky" />
             <x-stat-card label="Certificates earned" value="0" icon="award" tone="teal" />
         </section>
 

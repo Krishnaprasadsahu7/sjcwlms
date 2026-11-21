@@ -100,3 +100,15 @@ deliberately deferred. Review these before or during Phase 2.
 - The course card's Continue button opens the course page rather than the next lesson.
 - Dashboard queries live in Blade `@php` blocks, matching the existing admin dashboard style.
 - Missing tests: catalogue search with `%` or `_`, invalid filters, `isOpenForEnrolment`, `notesHtml` with `javascript:` links, a corrupt cover on update, and PDF cleanup when creating a lesson fails.
+
+## Phase 3 decisions
+
+- Grade bands and certificate issuing are Phase 4; the dashboard's "Certificates earned" stays at 0 until then.
+- Explanations follow the course's show-answers rule: a student sees them only when answers are visible.
+- There is no partial credit: a question is fully right or scores 0.
+- Submissions get a 30 second grace period after the time limit to cover network delay.
+- Expired attempts are finalised lazily, when the student next opens the course or quiz, not by a scheduler.
+- Questions with no attempts are hard-deleted; questions already used in an attempt are soft-deleted so past attempts and results stay intact.
+- True/False options are never shuffled.
+- Adding an accepted answer in the question editor does not re-mark past attempts. To re-grade, use Results, then Accept on the typed answer.
+- Hindi "।" is not yet treated as a full stop when comparing typed answers (pending a product decision).
