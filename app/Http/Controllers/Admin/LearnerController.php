@@ -12,7 +12,6 @@ use App\Services\LearnerReport;
 use App\Services\Quiz\QuizAttempts;
 use App\Support\Audit;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -91,13 +90,7 @@ class LearnerController extends Controller
         $issuer = app(CertificateIssuer::class);
         $candidates = Enrollment::query()
             ->where('course_id', $course->id)
-            ->whereNotNull('completed_lessons_at')
-            ->whereNotNull('passed_at')
-            ->whereNotExists(fn ($q) => $q->select(DB::raw(1))->from('certificates')
-                ->whereColumn('certificates.user_id', 'enrollments.user_id')
-                ->whereColumn('certificates.course_id', 'enrollments.course_id')
-                ->where(fn ($c) => $c->whereNull('enrollments.attempts_reset_at')
-                    ->orWhereColumn('certificates.issued_at', '>=', 'enrollments.attempts_reset_at')))
+            ->awaitingCertificate()
             ->orderBy('id')
             ->limit(self::HEAL_LIMIT)
             ->get();

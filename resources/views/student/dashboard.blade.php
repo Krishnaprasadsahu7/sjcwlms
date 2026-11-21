@@ -8,6 +8,7 @@
     $inProgress = $enrollments->whereNull('completed_lessons_at')->count();
     $quizzesPassed = $enrollments->whereNotNull('passed_at')->count();
     $completed = $enrollments->whereNotNull('completed_lessons_at')->count();
+    $certificatesEarned = \App\Models\Certificate::active()->where('user_id', auth()->id())->count();
 @endphp
 <x-app-layout>
     <x-slot name="header"><x-breadcrumb :items="['Dashboard']" /></x-slot>
@@ -19,7 +20,7 @@
             <x-stat-card label="Courses in progress" :value="$inProgress" icon="book" tone="amber" />
             <x-stat-card label="Courses completed" :value="$completed" icon="check-circle" tone="violet" />
             <x-stat-card label="Quizzes passed" :value="$quizzesPassed" icon="clipboard" tone="sky" />
-            <x-stat-card label="Certificates earned" value="0" icon="award" tone="teal" />
+            <x-stat-card label="Certificates earned" :value="$certificatesEarned" icon="award" tone="teal" :href="route('student.certificates.index')" />
         </section>
 
         <section class="card">

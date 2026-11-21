@@ -34,6 +34,7 @@
     }
     if ($state === 'passed') {
         $record = $enrollment->firstPassingAttempt();
+        $certificate = $enrollment->activeCertificate()->first();
     }
 
     $slate = 'bg-slate-100 text-slate-400';
@@ -75,7 +76,15 @@
 
             @if ($state === 'passed' && $record)
                 <p class="mt-3 font-display text-3xl font-bold text-ink">{{ $record->marks_obtained }}/{{ $record->marks_total }} <span class="text-success">({{ $record->percent }}%)</span></p>
-                <a href="{{ route('student.quiz.result', $record) }}" class="btn-secondary btn-sm mt-4">View result</a>
+                <div class="mt-4 flex flex-wrap items-center gap-2">
+                    <a href="{{ route('student.quiz.result', $record) }}" class="btn-secondary btn-sm">View result</a>
+                    @if ($certificate)
+                        <a href="{{ route('student.certificates.download', $certificate) }}" class="btn-primary btn-sm"><x-icon name="download" class="h-4 w-4" /> Download certificate</a>
+                    @endif
+                </div>
+                @unless ($certificate)
+                    <p class="mt-3 flex items-center gap-2 text-sm text-slate-500"><x-icon name="clock" class="h-4 w-4 text-secondary" /> Certificate pending. It will appear in <a href="{{ route('student.certificates.index') }}" class="link-action">My certificates</a> automatically.</p>
+                @endunless
             @elseif ($state === 'ready')
                 <form method="POST" action="{{ route('student.quiz.start', $course) }}" class="mt-4">
                     @csrf

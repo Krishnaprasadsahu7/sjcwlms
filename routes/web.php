@@ -20,13 +20,22 @@ use App\Http\Controllers\Admin\TemplateAssetController;
 use App\Http\Controllers\LessonNotesController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\Student\CatalogueController;
+use App\Http\Controllers\Student\CertificateController as StudentCertificateController;
 use App\Http\Controllers\Student\EnrollmentController;
 use App\Http\Controllers\Student\LessonPlayerController;
 use App\Http\Controllers\Student\QuizAttemptController;
+use App\Http\Controllers\VerifyController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
     return view('welcome');
+});
+
+// Public certificate verification: no login, noindex pages, 30 checks a minute per IP.
+Route::middleware('throttle:verify')->group(function () {
+    Route::get('/verify', [VerifyController::class, 'index'])->name('verify.index');
+    // Any code reaches the controller, which shows "not found" for malformed ones.
+    Route::get('/verify/{code}', [VerifyController::class, 'show'])->where('code', '.+')->name('verify.show');
 });
 
 Route::get('/dashboard', function () {
@@ -104,6 +113,8 @@ Route::middleware(['auth', 'role:student'])
         Route::post('quiz/{attempt}/save', [QuizAttemptController::class, 'save'])->middleware('throttle:quiz-save')->name('quiz.save');
         Route::post('quiz/{attempt}/submit', [QuizAttemptController::class, 'submit'])->name('quiz.submit');
         Route::get('quiz/{attempt}/result', [QuizAttemptController::class, 'result'])->name('quiz.result');
+        Route::get('certificates', [StudentCertificateController::class, 'index'])->name('certificates.index');
+        Route::get('certificates/{certificate}/download', [StudentCertificateController::class, 'download'])->name('certificates.download');
     });
 
 Route::middleware('auth')->group(function () {

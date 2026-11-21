@@ -31,5 +31,9 @@ class AppServiceProvider extends ServiceProvider
 
         // Quiz autosave: every 20 s plus debounced saves on change. The client retries a 429 and keeps its answers.
         RateLimiter::for('quiz-save', fn (Request $r) => Limit::perMinute(30)->by($r->user()->id));
+
+        // Public certificate verification: stops number guessing; a friendly page when exceeded.
+        RateLimiter::for('verify', fn (Request $r) => Limit::perMinute(30)->by($r->ip())
+            ->response(fn (Request $request, array $headers) => response()->view('verify.throttled', [], 429, $headers)));
     }
 }

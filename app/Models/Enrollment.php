@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\CourseStatus;
 use Database\Factories\EnrollmentFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -11,6 +12,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\HasOneThrough;
+use Illuminate\Support\Facades\DB;
 
 class Enrollment extends Model
 {
@@ -118,5 +120,22 @@ class Enrollment extends Model
         abort_if($course->status === CourseStatus::Draft, 404);
 
         return static::where('user_id', $user->id)->where('course_id', $course->id)->firstOr(fn () => abort(404));
+    }
+
+    /**
+     * Passed enrolments with all lessons complete and no certificate of any status in the
+     * current pass cycle (since attempts_reset_at, or ever when never reset): the ones
+     * CertificateIssuer::issueIfEligible may still issue for (a revoke is final until a reset).
+     */
+    public function scopeAwaitingCertificate(Builder $query): Builder
+    {
+        return $query
+            ->whereNotNull('enrollments.completed_lessons_at')
+            ->whereNotNull('enrollments.passed_at')
+            ->whereNotExists(fn ($q) => $q->select(DB::raw(1))->from('certificates')
+                ->whereColumn('certificates.user_id', 'enrollments.user_id')
+                ->whereColumn('certificates.course_id', 'enrollments.course_id')
+                ->where(fn ($c) => $c->whereNull('enrollments.attempts_reset_at')
+                    ->orWhereColumn('certificates.issued_at', '>=', 'enrollments.attempts_reset_at')));
     }
 }
