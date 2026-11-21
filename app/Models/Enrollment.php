@@ -46,6 +46,17 @@ class Enrollment extends Model
         return $this->hasMany(LessonProgress::class);
     }
 
+    public function attempts(): HasMany
+    {
+        return $this->hasMany(QuizAttempt::class)->orderBy('started_at');
+    }
+
+    public function firstPassingAttempt(): ?QuizAttempt
+    {
+        return $this->attempts()->where('passed', true)->whereNotNull('submitted_at')
+            ->reorder('submitted_at')->first();
+    }
+
     public function progressFor(Lesson $lesson): ?LessonProgress
     {
         return $this->progress()->where('lesson_id', $lesson->id)->first();

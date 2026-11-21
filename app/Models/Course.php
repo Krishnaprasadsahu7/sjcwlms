@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\CourseStatus;
 use App\Enums\Role;
+use App\Enums\ShowAnswers;
 use Database\Factories\CourseFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -26,6 +27,13 @@ class Course extends Model
         'cover_path',
         'status',
         'watch_percent',
+        'pass_percent',
+        'questions_per_attempt',
+        'shuffle',
+        'time_limit_minutes',
+        'max_attempts',
+        'cooldown_hours',
+        'show_answers',
     ];
 
     protected static function booted(): void
@@ -42,6 +50,9 @@ class Course extends Model
         return [
             'status' => CourseStatus::class,
             'watch_percent' => 'integer',
+            'pass_percent' => 'integer',
+            'shuffle' => 'boolean',
+            'show_answers' => ShowAnswers::class,
         ];
     }
 
@@ -63,6 +74,16 @@ class Course extends Model
     public function enrollments(): HasMany
     {
         return $this->hasMany(Enrollment::class);
+    }
+
+    public function questions(): HasMany
+    {
+        return $this->hasMany(Question::class)->orderBy('position');
+    }
+
+    public function passPercent(): int
+    {
+        return $this->pass_percent ?? $this->department->default_pass_percent;
     }
 
     public function requiredWatchPercent(): int
