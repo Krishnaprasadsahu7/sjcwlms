@@ -89,3 +89,55 @@ it('validates accepted answers', function () {
         ->assertSessionHas('status_tone', 'warning');
     expect($this->q->blankAnswers()->count())->toBe(1)->and(AuditLog::where('action', 'quiz.regraded')->exists())->toBeFalse();
 });
+
+it('re-checks past attempts when an already accepted answer is accepted again', function () {
+    // Added through the question editor, so no re-grade ran.
+    $this->q->blankAnswers()->create(['blank_index' => 0, 'answer_text' => 'gray']);
+    $this->actingAs($this->admin)->post(route('admin.questions.accept-answer', $this->q), ['blank_index' => 0, 'answer_text' => 'Gray'])
+        ->assertSessionHas('status', '"Gray" is already accepted for blank 1. Re-checked past attempts: 1 attempt re-marked, 1 student now passes.');
+    expect($this->attempt->fresh())->passed->toBeTrue()->percent->toBe(100)
+        ->and($this->enrollment->fresh()->passed_at)->not->toBeNull()
+        ->and($this->q->blankAnswers()->count())->toBe(2)
+        ->and(AuditLog::where('action', 'quiz.regraded')->first()->details['attempts_changed'] ?? null)->toBe(1);
+});
+
+it('lists editor-added answers as accepted but not yet re-marked, and re-marks them', function () {
+    $this->q->blankAnswers()->create(['blank_index' => 0, 'answer_text' => 'Gray']);
+    $this->actingAs($this->admin)->get(route('admin.courses.quiz.results', [$this->course, 'tab' => 'review']))
+        ->assertSee('Gray')->assertSee('Accepted, not yet re-marked')->assertSee('Re-mark');
+    $this->actingAs($this->admin)->post(route('admin.questions.accept-answer', $this->q), ['blank_index' => 0, 'answer_text' => 'Gray'])->assertRedirect();
+    expect($this->attempt->fresh()->percent)->toBe(100);
+    $this->actingAs($this->admin)->get(route('admin.courses.quiz.results', [$this->course, 'tab' => 'review']))
+        ->assertDontSee('Accepted, not yet re-marked')->assertSee('Nothing to review');
+});
+
+it('completes a partially applied re-grade on retry', function () {
+    $svc = app(QuizAttempts::class);
+    $e2 = Enrollment::factory()->for($this->course)->create(['completed_lessons_at' => now()]);
+    $second = $svc->submit($svc->start($e2, now()), [$this->q->id => ['gray']], now());
+    // As if the first run added the answer and re-marked only the first attempt before failing.
+    $this->q->blankAnswers()->create(['blank_index' => 0, 'answer_text' => 'gray']);
+    $snapshot = $this->attempt->questions_snapshot;
+    $snapshot[0]['blanks'][0][] = 'gray';
+    $this->attempt->update(['questions_snapshot' => $snapshot, 'marks_obtained' => 1, 'percent' => 100, 'passed' => true]);
+    $this->attempt->answers()->update(['is_correct' => true, 'marks_awarded' => 1]);
+
+    $result = app(QuizRegrader::class)->accept($this->q, 0, 'gray');
+    expect($result['added'])->toBeFalse()->and($result['attempts'])->toBe(1)
+        ->and($second->fresh()->passed)->toBeTrue()->and($e2->fresh()->passed_at)->not->toBeNull()
+        ->and($this->enrollment->fresh()->passed_at)->not->toBeNull()
+        ->and($this->attempt->fresh()->questions_snapshot[0]['blanks'][0])->toBe(['grey', 'gray']);
+});
+
+it('leaves attempts made on an older version of the question alone', function () {
+    $this->q->update(['text' => 'Shade: ___']);
+    $this->actingAs($this->admin)->get(route('admin.courses.quiz.results', [$this->course, 'tab' => 'review']))
+        ->assertDontSee('Gray')->assertSee('Nothing to review');
+    $before = $this->attempt->fresh()->questions_snapshot;
+
+    $this->actingAs($this->admin)->post(route('admin.questions.accept-answer', $this->q), ['blank_index' => 0, 'answer_text' => 'gray'])
+        ->assertSessionHas('status', 'Accepted "gray". No past attempts needed re-marking. 1 older attempt used a different version of this question and was not changed.');
+    expect($this->attempt->fresh())->passed->toBeFalse()->marks_obtained->toBe(0)
+        ->and($this->attempt->fresh()->questions_snapshot)->toBe($before)
+        ->and(AuditLog::where('action', 'quiz.regraded')->first()->details['skipped'] ?? null)->toBe(1);
+});

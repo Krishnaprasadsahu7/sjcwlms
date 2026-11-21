@@ -150,12 +150,19 @@
                                         <li class="flex flex-wrap items-center gap-3 py-3">
                                             <span class="max-w-full break-all rounded-lg bg-slate-100 px-2.5 py-1 font-mono text-sm text-ink">{{ $answer['text'] }}</span>
                                             <span class="text-sm text-slate-500">×{{ $answer['students'] }} {{ Str::plural('student', $answer['students']) }}</span>
+                                            @if ($answer['pending'])
+                                                <span class="badge-warning">Accepted, not yet re-marked</span>
+                                            @endif
                                             <form method="POST" action="{{ route('admin.questions.accept-answer', $q) }}" class="ms-auto"
-                                                  onsubmit="return confirm({{ Js::from('Accept "'.$answer['text'].'" for blank '.($blank['index'] + 1).' and re-mark past attempts? Scores can only go up.') }})">
+                                                  onsubmit="return confirm({{ Js::from(($answer['pending'] ? 'Re-mark past attempts that typed "'.$answer['text'].'"' : 'Accept "'.$answer['text'].'"').' for blank '.($blank['index'] + 1).($answer['pending'] ? '?' : ' and re-mark past attempts?').' Scores can only go up.') }})">
                                                 @csrf
                                                 <input type="hidden" name="blank_index" value="{{ $blank['index'] }}">
                                                 <input type="hidden" name="answer_text" value="{{ $answer['text'] }}">
-                                                <button type="submit" class="btn-soft btn-sm"><x-icon name="check-circle" class="h-4 w-4" /> Accept this answer</button>
+                                                @if ($answer['pending'])
+                                                    <button type="submit" class="btn-soft btn-sm"><x-icon name="sparkles" class="h-4 w-4" /> Re-mark</button>
+                                                @else
+                                                    <button type="submit" class="btn-soft btn-sm"><x-icon name="check-circle" class="h-4 w-4" /> Accept this answer</button>
+                                                @endif
                                             </form>
                                         </li>
                                     @endforeach

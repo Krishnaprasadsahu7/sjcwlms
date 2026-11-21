@@ -25,17 +25,20 @@ class QuizRegrader
     }
 
     /**
-     * `added` is false when the answer was already accepted for that blank; nothing else happens then.
-     * `attempts` counts attempts whose score went up; `students_passed` counts enrollments that now pass for the first time.
+     * `added` is false when the answer was already accepted for that blank; past attempts are
+     * still re-checked then, so a re-grade that stopped part way, or an answer added in the
+     * question editor, can be applied by accepting it again.
+     * `attempts` counts attempts whose score went up; `students_passed` counts enrollments that now pass for the first time;
+     * `skipped` counts still-wrong attempts made on an older version of the question's text, which are never changed.
      *
-     * @return array{added: bool, attempts: int, students_passed: int}
+     * @return array{added: bool, attempts: int, students_passed: int, skipped: int}
      */
     public function accept(Question $q, int $blankIndex, string $answer): array
     {
         $answer = trim($answer);
         $normalized = AnswerMatcher::normalize($answer);
         if ($normalized === '') {
-            return ['added' => false, 'attempts' => 0, 'students_passed' => 0];
+            return ['added' => false, 'attempts' => 0, 'students_passed' => 0, 'skipped' => 0];
         }
 
         $added = DB::transaction(function () use ($q, $blankIndex, $answer, $normalized) {
@@ -51,55 +54,63 @@ class QuizRegrader
             return true;
         });
 
-        if (! $added) {
-            return ['added' => false, 'attempts' => 0, 'students_passed' => 0];
-        }
-
+        $liveText = (string) $q->fresh()->text;
         $changed = 0;
-        $enrollmentIds = [];
+        $skipped = 0;
         $candidates = QuizAttempt::query()
             ->whereNotNull('submitted_at')
             ->whereHas('enrollment', fn ($e) => $e->where('course_id', $q->course_id))
             ->select(['id', 'enrollment_id']);
 
         foreach ($candidates->lazyById(200) as $candidate) {
-            if ($this->regradeAttempt($candidate->id, $candidate->enrollment_id, (int) $q->id, $blankIndex, $answer)) {
-                $changed++;
-                $enrollmentIds[$candidate->enrollment_id] = true;
-            }
+            match ($this->regradeAttempt($candidate->id, $candidate->enrollment_id, (int) $q->id, $liveText, $blankIndex, $answer)) {
+                'changed' => $changed++,
+                'skipped' => $skipped++,
+                default => null,
+            };
         }
 
+        // Every enrolment with a passing attempt but no pass recorded, including any a stopped run left behind.
         $studentsPassed = 0;
-        foreach (Enrollment::whereKey(array_keys($enrollmentIds))->get() as $enrollment) {
-            if ($enrollment->passed_at !== null) {
-                continue;
-            }
+        $unrecorded = Enrollment::query()->where('course_id', $q->course_id)->whereNull('passed_at')
+            ->whereHas('attempts', fn ($a) => $a->whereNotNull('submitted_at')->where('passed', true))->get();
+        foreach ($unrecorded as $enrollment) {
             $this->attempts->recordPass($enrollment);
             if ($enrollment->fresh()->passed_at !== null) {
                 $studentsPassed++;
             }
         }
 
-        Audit::log('quiz.regraded', $q, [
-            'question_id' => $q->id,
-            'blank_index' => $blankIndex,
-            'answer' => $answer,
-            'attempts_changed' => $changed,
-            'students_passed' => $studentsPassed,
-        ]);
+        if ($added || $changed > 0 || $studentsPassed > 0) {
+            Audit::log('quiz.regraded', $q, [
+                'question_id' => $q->id,
+                'blank_index' => $blankIndex,
+                'answer' => $answer,
+                'answer_added' => $added,
+                'attempts_changed' => $changed,
+                'students_passed' => $studentsPassed,
+                'skipped' => $skipped,
+            ]);
+        }
 
-        return ['added' => true, 'attempts' => $changed, 'students_passed' => $studentsPassed];
+        return ['added' => $added, 'attempts' => $changed, 'students_passed' => $studentsPassed, 'skipped' => $skipped];
     }
 
-    /** Add the answer to one attempt's snapshot and raise its score if it now earns marks. */
-    private function regradeAttempt(int $attemptId, int $enrollmentId, int $questionId, int $blankIndex, string $answer): bool
+    /**
+     * Add the answer to one attempt's snapshot and raise its score if it now earns marks.
+     * Idempotent, so a retry finishes what an earlier run left. An attempt whose snapshot holds
+     * different question text is left alone: its blanks may not line up with the live ones.
+     *
+     * @return 'changed'|'skipped'|'unchanged'
+     */
+    private function regradeAttempt(int $attemptId, int $enrollmentId, int $questionId, string $liveText, int $blankIndex, string $answer): string
     {
-        return DB::transaction(function () use ($attemptId, $enrollmentId, $questionId, $blankIndex, $answer) {
+        return DB::transaction(function () use ($attemptId, $enrollmentId, $questionId, $liveText, $blankIndex, $answer) {
             // Same lock order as QuizAttempts::submit(): enrollment first, then attempt.
             Enrollment::whereKey($enrollmentId)->lockForUpdate()->first();
             $attempt = QuizAttempt::whereKey($attemptId)->lockForUpdate()->first();
             if ($attempt === null || $attempt->submitted_at === null) {
-                return false;
+                return 'unchanged';
             }
 
             $snapshot = $attempt->questions_snapshot;
@@ -110,9 +121,15 @@ class QuizRegrader
                     break;
                 }
             }
-            if ($index === null || ($snapshot[$index]['type'] ?? null) !== 'fill_blank'
-                || ! isset($snapshot[$index]['blanks'][$blankIndex])) {
-                return false;
+            if ($index === null || ($snapshot[$index]['type'] ?? null) !== 'fill_blank') {
+                return 'unchanged';
+            }
+            $row = $attempt->answers()->where('question_id', $questionId)->first();
+            if ((string) ($snapshot[$index]['text'] ?? '') !== $liveText) {
+                return $row !== null && ! $row->is_correct ? 'skipped' : 'unchanged';
+            }
+            if (! isset($snapshot[$index]['blanks'][$blankIndex])) {
+                return 'unchanged';
             }
 
             $accepted = $snapshot[$index]['blanks'][$blankIndex];
@@ -124,13 +141,12 @@ class QuizRegrader
                 $attempt->save();
             }
 
-            $row = $attempt->answers()->where('question_id', $questionId)->first();
             if ($row === null || $row->is_correct) {
-                return false;
+                return 'unchanged';
             }
             $result = QuizGrader::grade($snapshot[$index], $row->text_answers ?? []);
             if (! $result['correct']) {
-                return false;
+                return 'unchanged';
             }
             $row->update(['is_correct' => true, 'marks_awarded' => $result['marks'], 'regraded_at' => now()]);
 
@@ -147,7 +163,7 @@ class QuizRegrader
                 'passed' => $attempt->passed || ($total > 0 && $obtained * 100 >= $attempt->pass_percent * $total),
             ]);
 
-            return true;
+            return 'changed';
         });
     }
 }

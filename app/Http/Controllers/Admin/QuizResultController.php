@@ -137,33 +137,51 @@ class QuizResultController extends Controller
             ? redirect()->route('admin.quiz-attempts.show', $back)
             : redirect()->route('admin.courses.quiz.results', [$course, 'tab' => 'review']);
 
+        $skipped = $this->skippedMessage($result['skipped']);
         if (! $result['added']) {
-            return $redirect->with('status', "\"{$answer}\" is already accepted for blank ".($blank + 1).'.')->with('status_tone', 'warning');
+            $message = "\"{$answer}\" is already accepted for blank ".($blank + 1).'. Re-checked past attempts: '
+                .($result['attempts'] === 0 ? 'none needed re-marking.' : $this->remarkedMessage($result['attempts'], $result['students_passed']));
+
+            return $redirect->with('status', $message.$skipped)->with('status_tone', $result['attempts'] === 0 ? 'warning' : 'success');
         }
 
-        return $redirect->with('status', $this->acceptedMessage($answer, $result['attempts'], $result['students_passed']));
+        $message = "Accepted \"{$answer}\". ".($result['attempts'] === 0
+            ? 'No past attempts needed re-marking.'
+            : $this->remarkedMessage($result['attempts'], $result['students_passed']));
+
+        return $redirect->with('status', $message.$skipped);
     }
 
-    private function acceptedMessage(string $answer, int $attempts, int $passed): string
+    /** "3 attempts re-marked, 2 students now pass." */
+    private function remarkedMessage(int $attempts, int $passed): string
     {
-        $message = "Accepted \"{$answer}\". ";
-        if ($attempts === 0) {
-            return $message.'No past attempts needed re-marking.';
-        }
-        $message .= $attempts.' '.Str::plural('attempt', $attempts).' re-marked';
+        $message = $attempts.' '.Str::plural('attempt', $attempts).' re-marked';
 
         return $message.($passed > 0 ? ', '.$passed.' '.Str::plural('student', $passed).' now '.($passed === 1 ? 'passes' : 'pass').'.' : '.');
     }
 
+    private function skippedMessage(int $skipped): string
+    {
+        if ($skipped === 0) {
+            return '';
+        }
+
+        return ' '.$skipped.' older '.Str::plural('attempt', $skipped).' used a different version of this question and '
+            .($skipped === 1 ? 'was' : 'were').' not changed.';
+    }
+
     /**
      * Distinct wrong typed answers per blank of each live fill-in question, compared by
-     * normalised value, most frequent first. Answers the bank now accepts are left out.
+     * normalised value, most frequent first. Answers the live bank accepts are left out,
+     * unless the attempt's own snapshot did not accept them: those were added in the question
+     * editor (or by a re-grade that stopped part way) and are listed as `pending` so they can
+     * be re-marked. Only attempts made on the question's current text are counted.
      *
-     * @return Collection<int, array{question: Question, blanks: list<array{index: int, answers: list<array{text: string, students: int}>}>, count: int}>
+     * @return Collection<int, array{question: Question, blanks: list<array{index: int, answers: list<array{text: string, students: int, pending: bool}>}>, count: int}>
      */
     private function typedAnswersToReview(Course $course): Collection
     {
-        $questions = $course->questions()->where('type', QuestionType::FillBlank->value)->with('blankAnswers')->get();
+        $questions = $course->questions()->where('type', QuestionType::FillBlank->value)->with('blankAnswers')->get()->keyBy('id');
         if ($questions->isEmpty()) {
             return collect();
         }
@@ -175,29 +193,44 @@ class QuizResultController extends Controller
             }
         }
 
-        // [question id][blank][normalised] => [spellings => [text => count], students => [enrollment id => true]]
+        // [question id][blank][state:normalised] => [spellings => [text => count], students => [enrollment id => true], pending => bool]
         $groups = [];
         $rows = QuizAnswer::query()
             ->join('quiz_attempts', 'quiz_attempts.id', '=', 'quiz_answers.quiz_attempt_id')
             ->join('enrollments', 'enrollments.id', '=', 'quiz_attempts.enrollment_id')
             ->where('enrollments.course_id', $course->id)
             ->whereNotNull('quiz_attempts.submitted_at')
-            ->whereIn('quiz_answers.question_id', $questions->pluck('id'))
+            ->whereIn('quiz_answers.question_id', $questions->keys())
             ->where('quiz_answers.is_correct', false)
-            ->select(['quiz_answers.id', 'quiz_answers.question_id', 'quiz_answers.text_answers', 'quiz_attempts.enrollment_id']);
+            ->select(['quiz_answers.id', 'quiz_answers.question_id', 'quiz_answers.text_answers', 'quiz_attempts.enrollment_id', 'quiz_attempts.questions_snapshot']);
 
-        $tolerances = $questions->mapWithKeys(fn ($q) => [$q->id => $q->numeric_tolerance === null ? null : (float) $q->numeric_tolerance]);
+        $tolerances = $questions->map(fn ($q) => $q->numeric_tolerance === null ? null : (float) $q->numeric_tolerance);
+        $blankCounts = $questions->map(fn (Question $q) => $q->blankCount());
         foreach ($rows->lazyById(500, 'quiz_answers.id', 'id') as $row) {
+            $live = $questions[$row->question_id];
+            $snapshot = collect(json_decode((string) $row->getRawOriginal('questions_snapshot'), true) ?: [])
+                ->first(fn ($sq) => (int) ($sq['id'] ?? 0) === (int) $row->question_id);
+            // An older version of the question: its blanks may not line up with the live ones.
+            if ($snapshot === null || (string) ($snapshot['text'] ?? '') !== (string) $live->text) {
+                continue;
+            }
             foreach ($row->text_answers ?? [] as $blank => $text) {
-                if (! is_string($text) || ($key = AnswerMatcher::normalize($text)) === '') {
+                if ($blank >= $blankCounts[$row->question_id] || ! is_string($text) || ($key = AnswerMatcher::normalize($text)) === '') {
                     continue;
                 }
-                if (AnswerMatcher::matches($text, $accepted[$row->question_id][$blank] ?? [], $tolerances[$row->question_id])) {
-                    continue;
+                $tolerance = $tolerances[$row->question_id];
+                $pending = false;
+                if (AnswerMatcher::matches($text, $accepted[$row->question_id][$blank] ?? [], $tolerance)) {
+                    if (AnswerMatcher::matches($text, $snapshot['blanks'][$blank] ?? [], $tolerance)) {
+                        continue;
+                    }
+                    $pending = true;
                 }
+                $slot = ($pending ? 'pending:' : 'review:').$key;
                 $spelling = trim($text);
-                $groups[$row->question_id][$blank][$key]['spellings'][$spelling] = ($groups[$row->question_id][$blank][$key]['spellings'][$spelling] ?? 0) + 1;
-                $groups[$row->question_id][$blank][$key]['students'][$row->enrollment_id] = true;
+                $groups[$row->question_id][$blank][$slot]['spellings'][$spelling] = ($groups[$row->question_id][$blank][$slot]['spellings'][$spelling] ?? 0) + 1;
+                $groups[$row->question_id][$blank][$slot]['students'][$row->enrollment_id] = true;
+                $groups[$row->question_id][$blank][$slot]['pending'] = $pending;
             }
         }
 
@@ -208,7 +241,7 @@ class QuizResultController extends Controller
                 $items = [];
                 foreach ($byKey as $group) {
                     arsort($group['spellings']);
-                    $items[] = ['text' => (string) array_key_first($group['spellings']), 'students' => count($group['students'])];
+                    $items[] = ['text' => (string) array_key_first($group['spellings']), 'students' => count($group['students']), 'pending' => $group['pending']];
                 }
                 usort($items, fn ($a, $b) => [$b['students'], $a['text']] <=> [$a['students'], $b['text']]);
                 $blanks[] = ['index' => (int) $blank, 'answers' => $items];
