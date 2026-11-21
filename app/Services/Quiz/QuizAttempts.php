@@ -1,0 +1,253 @@
+<?php
+
+namespace App\Services\Quiz;
+
+use App\Enums\CourseStatus;
+use App\Models\Enrollment;
+use App\Models\Question;
+use App\Models\QuizAnswer;
+use App\Models\QuizAttempt;
+use Carbon\CarbonInterface;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Starts, saves, submits and grades quiz attempts. All timing uses the server
+ * clock passed in as $now; the client's idea of time is never trusted.
+ */
+class QuizAttempts
+{
+    /** Seconds after expires_at during which a submit's answers are still accepted. */
+    public const GRACE_SECONDS = 30;
+
+    private const MAX_TEXT_LENGTH = 255;
+
+    public function availability(Enrollment $e, CarbonInterface $now): QuizAvailability
+    {
+        $course = $e->course;
+        $submitted = $e->attempts()->whereNotNull('submitted_at')->get();
+        $used = $submitted->count();
+
+        if ($course->status === CourseStatus::Draft) {
+            return new QuizAvailability(false, 'draft', attemptsUsed: $used);
+        }
+
+        $open = $e->attempts()->whereNull('submitted_at')->first();
+        if ($open !== null) {
+            return new QuizAvailability(true, null, $open, $used);
+        }
+
+        if ($e->completed_lessons_at === null) {
+            return new QuizAvailability(false, 'lessons_incomplete', attemptsUsed: $used);
+        }
+        if (! $course->questions()->exists()) {
+            return new QuizAvailability(false, 'no_questions', attemptsUsed: $used);
+        }
+        if ($e->passed_at !== null) {
+            return new QuizAvailability(false, 'passed', attemptsUsed: $used);
+        }
+        if ($course->max_attempts !== null && $used >= $course->max_attempts) {
+            return new QuizAvailability(false, 'max_attempts', attemptsUsed: $used);
+        }
+
+        $last = $submitted->sortBy([['submitted_at', 'asc'], ['id', 'asc']])->last();
+        if ($course->cooldown_hours && $last !== null) {
+            $next = $last->submitted_at->copy()->addHours((int) $course->cooldown_hours);
+            if ($now->lessThan($next)) {
+                return new QuizAvailability(false, 'cooldown', attemptsUsed: $used, nextAllowedAt: $next);
+            }
+        }
+
+        return new QuizAvailability(true, null, null, $used);
+    }
+
+    /**
+     * Resume the open attempt, or start a new one when the quiz is available.
+     *
+     * @throws QuizUnavailableException
+     */
+    public function start(Enrollment $e, CarbonInterface $now): QuizAttempt
+    {
+        return DB::transaction(function () use ($e, $now) {
+            $e = Enrollment::whereKey($e->getKey())->lockForUpdate()->firstOrFail();
+
+            // An abandoned attempt past its grace period is closed before deciding.
+            $this->finalizeExpired($e, $now);
+            $e->refresh();
+
+            $availability = $this->availability($e, $now);
+            if ($availability->openAttempt !== null) {
+                return $availability->openAttempt;
+            }
+            if (! $availability->canStart) {
+                throw new QuizUnavailableException($availability->reason);
+            }
+
+            $course = $e->course;
+            $questions = $this->drawQuestions($course->questions()->with(['options', 'blankAnswers'])->get(), $course->questions_per_attempt, (bool) $course->shuffle);
+
+            $attempt = $e->attempts()->create([
+                'started_at' => $now,
+                'expires_at' => $course->time_limit_minutes ? $now->copy()->addMinutes((int) $course->time_limit_minutes) : null,
+                'pass_percent' => $course->passPercent(),
+                'questions_snapshot' => $questions->map(function (Question $q) use ($course) {
+                    $snapshot = $q->toSnapshot();
+                    if ($course->shuffle && $snapshot['type'] === 'mcq') {
+                        $snapshot['options'] = collect($snapshot['options'])->shuffle()->values()->all();
+                    }
+
+                    return $snapshot;
+                })->values()->all(),
+            ]);
+
+            foreach ($attempt->questions_snapshot as $q) {
+                $attempt->answers()->create(['question_id' => $q['id']]);
+            }
+
+            return $attempt;
+        });
+    }
+
+    /**
+     * Save in-progress answers. Silently ignored once the attempt is submitted or past its grace period.
+     *
+     * @param  array<int|string, mixed>  $answers  question id => option ids or blank strings
+     */
+    public function saveDraft(QuizAttempt $a, array $answers, CarbonInterface $now): void
+    {
+        DB::transaction(function () use ($a, $answers, $now) {
+            $locked = QuizAttempt::whereKey($a->getKey())->lockForUpdate()->first();
+            if ($locked === null || ! $locked->isOpen() || $this->pastGrace($locked, $now)) {
+                return;
+            }
+            $this->storeAnswers($locked, $answers);
+        });
+    }
+
+    /**
+     * Grade and close the attempt. A second submit returns the already-submitted attempt unchanged.
+     *
+     * @param  ?array<int|string, mixed>  $answers
+     */
+    public function submit(QuizAttempt $a, ?array $answers, CarbonInterface $now): QuizAttempt
+    {
+        return DB::transaction(function () use ($a, $answers, $now) {
+            // Lock order is always enrollment then attempt, matching start(), so the two cannot deadlock.
+            $enrollment = Enrollment::whereKey($a->enrollment_id)->lockForUpdate()->firstOrFail();
+            $locked = QuizAttempt::whereKey($a->getKey())->lockForUpdate()->firstOrFail();
+            if (! $locked->isOpen()) {
+                return $locked;
+            }
+
+            $late = $this->pastGrace($locked, $now);
+            if (! $late && $answers !== null) {
+                $this->storeAnswers($locked, $answers);
+            }
+
+            $stored = $locked->answers()->get()->keyBy('question_id');
+            $obtained = 0;
+            $total = 0;
+            foreach ($locked->questions_snapshot as $q) {
+                $row = $stored->get($q['id']) ?? $locked->answers()->create(['question_id' => $q['id']]);
+                $given = $q['type'] === 'fill_blank' ? ($row->text_answers ?? []) : ($row->selected_option_ids ?? []);
+                $result = QuizGrader::grade($q, $given);
+                $row->update(['is_correct' => $result['correct'], 'marks_awarded' => $result['marks']]);
+                $obtained += $result['marks'];
+                $total += (int) $q['marks'];
+            }
+
+            $expired = $locked->expires_at !== null && $now->greaterThan($locked->expires_at);
+            $locked->update([
+                'marks_obtained' => $obtained,
+                'marks_total' => $total,
+                // Floored so a score just under the pass mark never displays as the pass mark.
+                'percent' => $total > 0 ? intdiv($obtained * 100, $total) : 0,
+                'passed' => $total > 0 && $obtained * 100 >= $locked->pass_percent * $total,
+                'submitted_at' => $expired ? $locked->expires_at : $now,
+            ]);
+
+            $this->recordPass($enrollment);
+
+            return $locked->fresh();
+        });
+    }
+
+    /** Submit any open attempt whose grace period has passed, grading only what was saved in time. */
+    public function finalizeExpired(Enrollment $e, CarbonInterface $now): void
+    {
+        $e->attempts()->whereNull('submitted_at')->whereNotNull('expires_at')->get()
+            ->filter(fn (QuizAttempt $a) => $this->pastGrace($a, $now))
+            ->each(fn (QuizAttempt $a) => $this->submit($a, null, $now));
+    }
+
+    /** Stamp passed_at from the earliest passing attempt, once. */
+    public function recordPass(Enrollment $e): void
+    {
+        DB::transaction(function () use ($e) {
+            $locked = Enrollment::whereKey($e->getKey())->lockForUpdate()->first();
+            if ($locked === null || $locked->passed_at !== null) {
+                return;
+            }
+            $first = $locked->firstPassingAttempt();
+            if ($first !== null) {
+                $locked->update(['passed_at' => $first->submitted_at]);
+            }
+        });
+    }
+
+    private function pastGrace(QuizAttempt $a, CarbonInterface $now): bool
+    {
+        return $a->expires_at !== null
+            && $now->greaterThan($a->expires_at->copy()->addSeconds(self::GRACE_SECONDS));
+    }
+
+    /**
+     * @param  Collection<int, Question>  $bank  in position order
+     * @return Collection<int, Question>
+     */
+    private function drawQuestions(Collection $bank, ?int $perAttempt, bool $shuffle): Collection
+    {
+        if ($perAttempt !== null && $perAttempt > 0 && $perAttempt < $bank->count()) {
+            $keep = $bank->random($perAttempt)->pluck('id')->all();
+            $bank = $bank->filter(fn (Question $q) => in_array($q->id, $keep, true))->values();
+        }
+
+        return $shuffle ? $bank->shuffle()->values() : $bank->values();
+    }
+
+    /**
+     * Write answers for questions in the snapshot, keeping only option ids and blank
+     * indexes that the snapshot knows. Malformed values are dropped, never thrown on.
+     *
+     * @param  array<int|string, mixed>  $answers
+     */
+    private function storeAnswers(QuizAttempt $a, array $answers): void
+    {
+        foreach ($a->questions_snapshot as $q) {
+            if (! array_key_exists($q['id'], $answers) || ! is_array($answers[$q['id']])) {
+                continue;
+            }
+            $value = $answers[$q['id']];
+
+            if ($q['type'] === 'fill_blank') {
+                $texts = [];
+                for ($i = 0; $i < count($q['blanks']); $i++) {
+                    $given = $value[$i] ?? null;
+                    $texts[] = is_string($given) ? mb_substr($given, 0, self::MAX_TEXT_LENGTH) : null;
+                }
+                $fields = ['text_answers' => $texts];
+            } else {
+                $allowed = array_map(fn ($o) => (int) $o['id'], $q['options']);
+                $ids = [];
+                foreach ($value as $id) {
+                    if ((is_int($id) || (is_string($id) && ctype_digit($id))) && in_array((int) $id, $allowed, true)) {
+                        $ids[] = (int) $id;
+                    }
+                }
+                $fields = ['selected_option_ids' => array_values(array_unique($ids))];
+            }
+
+            QuizAnswer::updateOrCreate(['quiz_attempt_id' => $a->id, 'question_id' => $q['id']], $fields);
+        }
+    }
+}

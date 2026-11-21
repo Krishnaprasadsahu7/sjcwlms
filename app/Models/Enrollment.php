@@ -54,7 +54,7 @@ class Enrollment extends Model
     public function firstPassingAttempt(): ?QuizAttempt
     {
         return $this->attempts()->where('passed', true)->whereNotNull('submitted_at')
-            ->reorder('submitted_at')->first();
+            ->reorder('submitted_at')->orderBy('id')->first();
     }
 
     public function progressFor(Lesson $lesson): ?LessonProgress
