@@ -13,6 +13,16 @@ export default function watchTracker() {
         toast: false,
         error: '',
 
+        // Custom controls (YouTube's own control bar is turned off).
+        ready: false,
+        playing: false,
+        muted: false,
+        rate: 1,
+        time: 0,
+        duration: 0,
+        furthest: 0, // students may scrub back, or forward only up to here
+        ticker: null,
+
         player: null,
         buffer: [], // unsent [start, end] intervals
         current: null, // the interval being extended while playing (also in buffer)
@@ -27,7 +37,8 @@ export default function watchTracker() {
             this.url = data.progressUrl;
             this.percent = Number(data.percent) || 0;
             this.completed = data.completed === '1';
-            const seconds = Math.max(5, Number(data.heartbeatSeconds) || 15);
+            this.furthest = Number(data.furthest) || 0;
+            const seconds = Math.max(15, Number(data.heartbeatSeconds) || 15);
 
             loadApi()
                 .then((YT) => {
@@ -35,8 +46,20 @@ export default function watchTracker() {
                         videoId: data.videoId,
                         width: '100%',
                         height: '100%',
-                        playerVars: { rel: 0, modestbranding: 1, playsinline: 1 },
+                        playerVars: {
+                            controls: 0, // hide YouTube's control bar; ours is below the video
+                            disablekb: 1,
+                            fs: 0,
+                            rel: 0,
+                            iv_load_policy: 3,
+                            modestbranding: 1,
+                            playsinline: 1,
+                        },
                         events: {
+                            onReady: () => {
+                                this.ready = true;
+                                this.duration = Number(this.player.getDuration()) || 0;
+                            },
                             onStateChange: (e) => this.onState(e.data),
                             onError: () => {
                                 this.error = 'YouTube cannot play this video right now.';
@@ -56,16 +79,60 @@ export default function watchTracker() {
                 }
             };
             document.addEventListener('visibilitychange', this.onHidden);
+            this.ticker = setInterval(() => this.tick(), 250);
         },
 
         destroy() {
+            clearInterval(this.ticker);
             clearInterval(this.heartbeat);
             this.stopSampling();
             document.removeEventListener('visibilitychange', this.onHidden);
         },
 
+        tick() {
+            if (!this.ready) return;
+            this.time = Number(this.player.getCurrentTime()) || 0;
+            if (!this.duration) this.duration = Number(this.player.getDuration()) || 0;
+            if (this.playing) this.furthest = Math.max(this.furthest, this.time);
+        },
+
+        togglePlay() {
+            if (!this.ready) return;
+            this.playing ? this.player.pauseVideo() : this.player.playVideo();
+        },
+
+        seek(value) {
+            if (!this.ready) return;
+            const target = Math.min(Number(value) || 0, this.furthest);
+            this.player.seekTo(target, true);
+            this.time = target;
+        },
+
+        toggleMute() {
+            if (!this.ready) return;
+            this.muted ? this.player.unMute() : this.player.mute();
+            this.muted = !this.muted;
+        },
+
+        setRate(value) {
+            this.rate = Math.min(2, Number(value) || 1); // the server allows up to 2x real time
+            if (this.ready) this.player.setPlaybackRate(this.rate);
+        },
+
+        fullscreen() {
+            const el = this.$refs.frame;
+            if (document.fullscreenElement) document.exitFullscreen();
+            else el?.requestFullscreen?.();
+        },
+
+        clock(seconds) {
+            const s = Math.max(0, Math.floor(seconds));
+            return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+        },
+
         onState(state) {
             const S = window.YT.PlayerState;
+            this.playing = state === S.PLAYING || state === S.BUFFERING;
             if (state === S.PLAYING) {
                 this.startSampling();
                 return;
