@@ -1,0 +1,82 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\CourseStatus;
+use Database\Factories\CourseFactory;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Str;
+
+class Course extends Model
+{
+    /** @use HasFactory<CourseFactory> */
+    use HasFactory;
+
+    protected $fillable = [
+        'department_id',
+        'title',
+        'slug',
+        'description',
+        'cover_path',
+        'status',
+        'watch_percent',
+    ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (Course $course) {
+            if (blank($course->slug)) {
+                $course->slug = Str::slug($course->title).'-'.Str::lower(Str::random(6));
+            }
+        });
+    }
+
+    protected function casts(): array
+    {
+        return [
+            'status' => CourseStatus::class,
+            'watch_percent' => 'integer',
+        ];
+    }
+
+    public function department(): BelongsTo
+    {
+        return $this->belongsTo(Department::class);
+    }
+
+    public function faculty(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'course_faculty')->withTimestamps();
+    }
+
+    public function lessons(): HasMany
+    {
+        return $this->hasMany(Lesson::class)->orderBy('position');
+    }
+
+    public function enrollments(): HasMany
+    {
+        return $this->hasMany(Enrollment::class);
+    }
+
+    public function requiredWatchPercent(): int
+    {
+        return $this->watch_percent ?? $this->department->default_watch_percent;
+    }
+
+    public function isOpenForEnrolment(): bool
+    {
+        return $this->status === CourseStatus::Published && $this->department->active;
+    }
+
+    public function scopeCatalogue(Builder $query): Builder
+    {
+        return $query->where('status', CourseStatus::Published->value)
+            ->whereHas('department', fn (Builder $d) => $d->where('active', true));
+    }
+}

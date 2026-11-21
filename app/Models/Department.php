@@ -43,6 +43,11 @@ class Department extends Model
         return $this->hasMany(User::class);
     }
 
+    public function courses(): HasMany
+    {
+        return $this->hasMany(Course::class);
+    }
+
     public function scopeActive(Builder $query): Builder
     {
         return $query->where('active', true);
