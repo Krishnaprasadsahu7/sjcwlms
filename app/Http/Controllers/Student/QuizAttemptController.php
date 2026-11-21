@@ -9,6 +9,7 @@ use App\Models\Enrollment;
 use App\Models\QuizAttempt;
 use App\Services\Quiz\QuizAttempts;
 use App\Services\Quiz\QuizUnavailableException;
+use App\Support\QuizReview;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -110,7 +111,7 @@ class QuizAttemptController extends Controller
         $answers = $attempt->answers()->get()->keyBy('question_id');
         $review = [];
         foreach ($attempt->questions_snapshot as $i => $q) {
-            $review[] = $this->reviewQuestion($q, $i + 1, $answers->get($q['id']), $showAnswers);
+            $review[] = QuizReview::question($q, $i + 1, $answers->get($q['id']), $showAnswers);
         }
 
         $number = $enrollment->attempts()->orderBy('id')->pluck('id')->search($attempt->id) + 1;
@@ -170,51 +171,6 @@ class QuizAttemptController extends Controller
         } else {
             $view['options'] = array_map(fn (array $o) => ['id' => (int) $o['id'], 'text' => (string) $o['text']], $q['options']);
         }
-
-        return $view;
-    }
-
-    /**
-     * One question on the result page. The answer fields are filled only when answers may be shown.
-     *
-     * @param  array<string, mixed>  $q
-     * @return array<string, mixed>
-     */
-    private function reviewQuestion(array $q, int $number, $answer, bool $showAnswers): array
-    {
-        $view = [
-            'number' => $number,
-            'type' => $q['type'],
-            'text' => (string) $q['text'],
-            'segments' => $q['type'] === 'fill_blank' ? preg_split('/_{3,}/', (string) $q['text']) : [],
-            'marks' => (int) $q['marks'],
-            'awarded' => (int) ($answer?->marks_awarded ?? 0),
-            'correct' => (bool) ($answer?->is_correct ?? false),
-            'options' => [],
-            'blanks' => [],
-            'explanation' => null,
-        ];
-
-        if (! $showAnswers) {
-            return $view;
-        }
-
-        if ($q['type'] === 'fill_blank') {
-            $given = $answer?->text_answers ?? [];
-            foreach ($q['blanks'] as $i => $accepted) {
-                $view['blanks'][] = ['given' => trim((string) ($given[$i] ?? '')), 'accepted' => $accepted];
-            }
-        } else {
-            $chosen = array_map('intval', $answer?->selected_option_ids ?? []);
-            foreach ($q['options'] as $o) {
-                $view['options'][] = [
-                    'text' => (string) $o['text'],
-                    'isRight' => (bool) $o['correct'],
-                    'chosen' => in_array((int) $o['id'], $chosen, true),
-                ];
-            }
-        }
-        $view['explanation'] = filled($q['explanation'] ?? null) ? (string) $q['explanation'] : null;
 
         return $view;
     }

@@ -9,6 +9,7 @@ use App\Http\Controllers\Admin\LearnerController;
 use App\Http\Controllers\Admin\LessonController;
 use App\Http\Controllers\Admin\QuestionController;
 use App\Http\Controllers\Admin\QuizController;
+use App\Http\Controllers\Admin\QuizResultController;
 use App\Http\Controllers\Admin\SettingsController;
 use App\Http\Controllers\Admin\StaffController;
 use App\Http\Controllers\Admin\StudentController;
@@ -47,6 +48,9 @@ Route::middleware(['auth', 'role:super_admin,dept_admin,faculty'])
         Route::resource('courses.lessons', LessonController::class)->shallow()->except(['index', 'show']);
         Route::get('courses/{course}/quiz', [QuizController::class, 'edit'])->name('courses.quiz.edit');
         Route::put('courses/{course}/quiz', [QuizController::class, 'update'])->name('courses.quiz.update');
+        Route::get('courses/{course}/quiz/results', [QuizResultController::class, 'index'])->name('courses.quiz.results');
+        Route::get('quiz-attempts/{attempt}', [QuizResultController::class, 'show'])->name('quiz-attempts.show');
+        Route::post('questions/{question}/accept-answer', [QuizResultController::class, 'acceptAnswer'])->name('questions.accept-answer');
         Route::post('courses/{course}/questions/reorder', [QuestionController::class, 'reorder'])->name('courses.questions.reorder');
         Route::resource('courses.questions', QuestionController::class)->shallow()->except(['index', 'show']);
         Route::get('learners', [LearnerController::class, 'index'])->name('learners.index');
