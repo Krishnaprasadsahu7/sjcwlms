@@ -55,3 +55,16 @@ function something()
 {
     // ..
 }
+
+/** A PNG of the given size that stays small on disk (palette image, one colour), for pixel-limit tests. */
+function largePng(int $width, int $height): string
+{
+    $img = imagecreate($width, $height);
+    imagecolorallocate($img, 200, 200, 200);
+    ob_start();
+    imagepng($img, null, 9);
+    $bytes = (string) ob_get_clean();
+    imagedestroy($img);
+
+    return $bytes;
+}

@@ -96,6 +96,17 @@ it('rejects a corrupt cover with a validation error and stores nothing', functio
         ->and(Storage::disk('public')->allFiles())->toBe([]);
 });
 
+it('rejects a cover with too many pixels instead of running out of memory', function () {
+    Storage::fake('public');
+    $admin = User::factory()->deptAdmin(Department::factory()->create())->create();
+    $this->actingAs($admin)->post(route('admin.courses.store'), [
+        'title' => 'Huge',
+        'cover' => UploadedFile::fake()->createWithContent('c.png', largePng(7000, 100)),
+    ])->assertSessionHasErrors(['cover' => 'This image is too large — use one under 6000 × 6000 pixels.']);
+    expect(Course::where('title', 'Huge')->exists())->toBeFalse()
+        ->and(Storage::disk('public')->allFiles())->toBe([]);
+});
+
 it('takes course access away from faculty moved to another department', function () {
     Storage::fake('local');
     Storage::disk('local')->put('lesson-notes/n.pdf', '%PDF-1.4');

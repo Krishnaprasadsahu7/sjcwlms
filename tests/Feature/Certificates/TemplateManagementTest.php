@@ -93,6 +93,10 @@ it('restores an old version as a new version', function () {
         ->and($latest->elements)->toBe($t->versions()->firstWhere('version', 1)->elements)
         ->and($latest->created_by)->toBe($this->admin->id);
     $this->actingAs($this->admin)->post(route('admin.templates.restore', $t), ['version' => 99])->assertSessionHasErrors('version');
+
+    // Restoring is a save too: both the save (twice: v2 and v3) and the restore are logged.
+    expect(AuditLog::where('action', 'template.version_saved')->pluck('details')->pluck('version')->all())->toBe([2, 3])
+        ->and(AuditLog::where('action', 'template.version_restored')->sole()->details)->toEqual(['template_id' => $t->id, 'from_version' => 1, 'version' => 3]);
 });
 
 it('checks the background asset type and department', function () {
@@ -126,6 +130,11 @@ it('archives, unarchives and sets the department default', function () {
 
     $this->actingAs($this->admin)->post(route('admin.templates.unarchive', $t))->assertRedirect();
     expect($t->fresh()->is_archived)->toBeFalse();
+
+    $logs = AuditLog::where('action', 'template.default_set')->get();
+    expect($logs)->toHaveCount(1)->and($logs[0]->details)->toEqual(['department_id' => $this->dept->id, 'template_id' => $t->id])
+        ->and(AuditLog::where('action', 'template.set_default')->exists())->toBeFalse()
+        ->and(AuditLog::whereIn('action', ['template.archived', 'template.unarchived'])->count())->toBe(2);
 });
 
 it('lets the super admin work in any department', function () {
@@ -196,7 +205,44 @@ it('lets the department form choose a default template', function () {
     $this->actingAs($this->admin)->put(route('admin.departments.update', $this->dept), ['default_template_id' => $foreign->id])->assertSessionHasErrors('default_template_id');
     $this->actingAs($this->admin)->put(route('admin.departments.update', $this->dept), ['default_template_id' => $t->id])->assertSessionHasNoErrors();
     expect($this->dept->fresh()->default_template_id)->toBe($t->id);
+    $log = AuditLog::where('action', 'template.default_set')->sole();
+    expect($log->details)->toEqual(['department_id' => $this->dept->id, 'template_id' => $t->id]);
+
+    // Saving without a change logs nothing more; clearing it logs a null template.
+    $this->actingAs($this->admin)->put(route('admin.departments.update', $this->dept), ['default_template_id' => $t->id])->assertSessionHasNoErrors();
+    expect(AuditLog::where('action', 'template.default_set')->count())->toBe(1);
+    $this->actingAs($this->admin)->put(route('admin.departments.update', $this->dept), ['default_template_id' => ''])->assertSessionHasNoErrors();
+    expect(AuditLog::where('action', 'template.default_set')->latest('id')->first()->details)->toEqual(['department_id' => $this->dept->id, 'template_id' => null]);
+
     $this->actingAs($this->admin)->get(route('admin.departments.edit', $this->dept))->assertOk()->assertSee('Default certificate template');
+});
+
+it('refuses images with too many pixels before decoding them', function () {
+    $upload = fn (int $w, int $h) => $this->actingAs($this->admin)->post(route('admin.template-assets.store'), [
+        'type' => 'background', 'file' => UploadedFile::fake()->createWithContent('big.png', largePng($w, $h)),
+    ]);
+
+    $upload(7000, 100)->assertSessionHasErrors(['file' => 'This image is too large — use one under 6000 × 6000 pixels.']);
+    $upload(5100, 5100)->assertSessionHasErrors('file'); // under 6000 a side but over 25 megapixels
+    expect(Storage::disk('local')->allFiles())->toBe([]);
+    $upload(3000, 2000)->assertOk();
+
+    Storage::fake('public');
+    Storage::disk('public')->put('departments/huge.png', largePng(100, 7000));
+    $this->dept->update(['logo_path' => 'departments/huge.png']);
+    $this->actingAs($this->admin)->postJson(route('admin.template-assets.logo'))->assertStatus(422)->assertJsonValidationErrors('logo');
+});
+
+it('removes the stored file when the asset row cannot be saved', function () {
+    TemplateAsset::creating(fn () => throw new RuntimeException('insert failed'));
+
+    $this->actingAs($this->admin)->post(route('admin.template-assets.store'), ['type' => 'image', 'file' => UploadedFile::fake()->image('a.png', 40, 40)])
+        ->assertStatus(500);
+    expect(Storage::disk('local')->allFiles())->toBe([]);
+});
+
+it('throttles previews', function () {
+    expect(app('router')->getRoutes()->getByName('admin.templates.preview')->gatherMiddleware())->toContain('throttle:30,1');
 });
 
 it('starts new templates from a valid classic layout', function () {

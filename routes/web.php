@@ -77,7 +77,7 @@ Route::middleware(['auth', 'role:super_admin,dept_admin,faculty'])
         Route::post('certificates/templates', [CertificateTemplateController::class, 'store'])->name('templates.store');
         Route::get('certificates/templates/{template}/edit', [CertificateTemplateController::class, 'edit'])->name('templates.edit');
         Route::post('certificates/templates/{template}/versions', [CertificateTemplateController::class, 'storeVersion'])->name('templates.versions.store');
-        Route::post('certificates/templates/{template}/preview', [CertificateTemplateController::class, 'preview'])->name('templates.preview');
+        Route::post('certificates/templates/{template}/preview', [CertificateTemplateController::class, 'preview'])->middleware('throttle:30,1')->name('templates.preview');
         Route::post('certificates/templates/{template}/restore', [CertificateTemplateController::class, 'restore'])->name('templates.restore');
         Route::post('certificates/templates/{template}/archive', [CertificateTemplateController::class, 'archive'])->name('templates.archive');
         Route::post('certificates/templates/{template}/unarchive', [CertificateTemplateController::class, 'unarchive'])->name('templates.unarchive');

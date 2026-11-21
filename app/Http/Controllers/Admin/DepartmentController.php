@@ -64,6 +64,9 @@ class DepartmentController extends Controller
         $changed = array_keys($department->getDirty());
         $department->save();
         Audit::log('department.updated', $department, ['changed' => $changed]);
+        if (in_array('default_template_id', $changed, true)) {
+            Audit::log('template.default_set', $department, ['department_id' => $department->id, 'template_id' => $department->default_template_id]);
+        }
 
         return redirect()
             ->route($request->user()->isSuperAdmin() ? 'admin.departments.index' : 'admin.dashboard')

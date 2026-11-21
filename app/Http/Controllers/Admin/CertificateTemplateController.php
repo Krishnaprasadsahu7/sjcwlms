@@ -137,6 +137,7 @@ class CertificateTemplateController extends Controller
             'background_asset_id' => $old->background_asset_id,
             'elements' => $old->elements,
         ], $request->user()->id);
+        Audit::log('template.version_saved', $template, ['template_id' => $template->id, 'version' => $version->version]);
         Audit::log('template.version_restored', $template, ['template_id' => $template->id, 'from_version' => $old->version, 'version' => $version->version]);
 
         if ($request->expectsJson()) {
@@ -173,7 +174,7 @@ class CertificateTemplateController extends Controller
         }
 
         $template->department->update(['default_template_id' => $template->id]);
-        Audit::log('template.set_default', $template, ['department_id' => $template->department_id]);
+        Audit::log('template.default_set', $template->department, ['department_id' => $template->department_id, 'template_id' => $template->id]);
 
         return back()->with('status', "\"{$template->name}\" is now the department default.");
     }

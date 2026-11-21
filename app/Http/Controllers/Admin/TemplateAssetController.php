@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use Throwable;
 
 /** Certificate images: re-encoded to PNG on the private disk and served only to the department's managers. */
 class TemplateAssetController extends Controller
@@ -32,12 +33,7 @@ class TemplateAssetController extends Controller
         $file = $request->file('file');
         $path = ImageReencoder::storePrivatePng((string) file_get_contents($file->getRealPath()), $this->dir($department));
 
-        $asset = TemplateAsset::create([
-            'department_id' => $department->id,
-            'type' => $data['type'],
-            'path' => $path,
-            'original_name' => mb_substr($file->getClientOriginalName(), 0, 255),
-        ]);
+        $asset = $this->createAsset($department, $data['type'], $path, $file->getClientOriginalName());
         Audit::log('template_asset.uploaded', $asset, ['type' => $asset->type, 'department_id' => $department->id]);
 
         return response()->json($this->payload($asset));
@@ -55,15 +51,27 @@ class TemplateAssetController extends Controller
         }
 
         $path = ImageReencoder::storePrivatePng((string) Storage::disk('public')->get($logo), $this->dir($department), 'logo');
-        $asset = TemplateAsset::create([
-            'department_id' => $department->id,
-            'type' => 'logo',
-            'path' => $path,
-            'original_name' => mb_substr(basename($logo), 0, 255),
-        ]);
+        $asset = $this->createAsset($department, 'logo', $path, basename($logo));
         Audit::log('template_asset.logo_copied', $asset, ['department_id' => $department->id]);
 
         return response()->json($this->payload($asset));
+    }
+
+    /** Insert the asset row; if that fails, remove the file just written so no orphan is left. */
+    private function createAsset(Department $department, string $type, string $path, string $originalName): TemplateAsset
+    {
+        try {
+            return TemplateAsset::create([
+                'department_id' => $department->id,
+                'type' => $type,
+                'path' => $path,
+                'original_name' => mb_substr($originalName, 0, 255),
+            ]);
+        } catch (Throwable $e) {
+            Storage::disk('local')->delete($path);
+
+            throw $e;
+        }
     }
 
     public function show(TemplateAsset $asset): StreamedResponse

@@ -58,9 +58,24 @@ class ImageReencoder
         return $path;
     }
 
+    /** Largest side in pixels a decoded image may have. */
+    public const MAX_SIDE = 6000;
+
+    /** Largest pixel count a decoded image may have (25 megapixels). */
+    public const MAX_PIXELS = 25_000_000;
+
     private static function decode(string $bytes, string $errorKey, string $message): GdImage
     {
-        $image = $bytes === '' ? false : @imagecreatefromstring($bytes);
+        // The byte limit doesn't bound pixels: check the header before GD allocates the bitmap.
+        $size = $bytes === '' ? false : @getimagesizefromstring($bytes);
+        if ($size === false || $size[0] < 1 || $size[1] < 1) {
+            throw ValidationException::withMessages([$errorKey => $message]);
+        }
+        if ($size[0] > self::MAX_SIDE || $size[1] > self::MAX_SIDE || $size[0] * $size[1] > self::MAX_PIXELS) {
+            throw ValidationException::withMessages([$errorKey => 'This image is too large — use one under 6000 × 6000 pixels.']);
+        }
+
+        $image = @imagecreatefromstring($bytes);
         if ($image === false) {
             throw ValidationException::withMessages([$errorKey => $message]);
         }
