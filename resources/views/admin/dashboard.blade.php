@@ -1,6 +1,7 @@
 @php
     use App\Enums\Role;
     use App\Enums\UserStatus;
+    use App\Models\Course;
     use App\Models\Department;
     use App\Models\User;
 
@@ -11,6 +12,7 @@
     $students = $scope(User::where('role', Role::Student)->where('status', '!=', UserStatus::Pending))->count();
     $faculty = $scope(User::where('role', Role::Faculty))->count();
     $deptAdmins = $scope(User::where('role', Role::DeptAdmin))->count();
+    $courses = Course::visibleTo($me)->count();
     $departments = $super ? Department::where('active', true)->count() : null;
     $pending = $super ? User::where('role', Role::Student)->where('status', UserStatus::Pending)->count() : null;
     $hour = (int) now()->format('G');
@@ -56,6 +58,7 @@
                 <x-stat-card label="Active departments" :value="$departments" icon="building" tone="amber" :href="route('admin.departments.index')" />
             @endif
             <x-stat-card label="Students" :value="$students" icon="cap" tone="sky" :href="route('admin.students.index')" />
+            <x-stat-card label="Courses" :value="$courses" icon="book" tone="teal" :href="route('admin.courses.index')" />
             <x-stat-card label="Faculty" :value="$faculty" icon="users" tone="violet" :href="$me->role === Role::Faculty ? null : route('admin.staff.index')" />
             @if ($super)
                 <x-stat-card label="Pending sign-ups" :value="$pending" icon="clock" tone="teal" :href="route('admin.approvals.index')" />
@@ -84,7 +87,7 @@
             <div class="card overflow-hidden">
                 <div class="card-head"><h2 class="section-title">Coming next</h2><span class="badge-orange">Roadmap</span></div>
                 <ul class="divide-y divide-slate-100">
-                    @foreach ([['book', 'tile-sky', 'Courses & video lessons', 'Add YouTube lessons and notes'], ['check-circle', 'tile-violet', 'Quizzes', 'MCQ, fill in the blank, true/false'], ['award', 'tile-amber', 'Certificates', 'Design your own certificate']] as [$icon, $tile, $title, $text])
+                    @foreach ([['check-circle', 'tile-violet', 'Quizzes', 'MCQ, fill in the blank, true/false'], ['award', 'tile-amber', 'Certificates', 'Design your own certificate']] as [$icon, $tile, $title, $text])
                         <li class="flex items-center gap-3 px-6 py-4">
                             <span class="{{ $tile }} h-10 w-10 rounded-lg"><x-icon :name="$icon" class="h-5 w-5" /></span>
                             <span>

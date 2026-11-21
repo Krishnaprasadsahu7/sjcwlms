@@ -25,17 +25,13 @@ class CourseController extends Controller
         Gate::authorize('viewAny', Course::class);
         $user = $request->user();
 
-        $query = Course::with('department')->withCount('lessons')->orderBy('title');
+        $query = Course::visibleTo($user)->with('department')->withCount('lessons')->orderBy('title');
         $departments = collect();
         if ($user->isSuperAdmin()) {
             $departments = Department::orderBy('name')->get();
             if ($request->filled('department_id')) {
                 $query->where('department_id', $request->integer('department_id'));
             }
-        } elseif ($user->role === Role::DeptAdmin) {
-            $query->where('department_id', $user->department_id);
-        } else {
-            $query->whereHas('faculty', fn ($q) => $q->where('users.id', $user->id));
         }
 
         return view('admin.courses.index', [

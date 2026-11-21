@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\CourseStatus;
+use App\Enums\Role;
 use Database\Factories\CourseFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -78,5 +79,18 @@ class Course extends Model
     {
         return $query->where('status', CourseStatus::Published->value)
             ->whereHas('department', fn (Builder $d) => $d->where('active', true));
+    }
+
+    /** Courses a staff member manages: all for a super admin, their department's for a department admin, assigned ones for faculty. */
+    public function scopeVisibleTo(Builder $query, User $user): Builder
+    {
+        if ($user->isSuperAdmin()) {
+            return $query;
+        }
+        if ($user->role === Role::DeptAdmin) {
+            return $query->where('department_id', $user->department_id);
+        }
+
+        return $query->whereHas('faculty', fn (Builder $q) => $q->where('users.id', $user->id));
     }
 }
