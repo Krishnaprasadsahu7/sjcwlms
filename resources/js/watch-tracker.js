@@ -16,6 +16,8 @@ export default function watchTracker() {
         // Custom controls (YouTube's own control bar is turned off).
         ready: false,
         playing: false,
+        ended: false,
+        started: false, // until first play, and whenever paused/ended, our own cover is shown instead of the player
         muted: false,
         rate: 1,
         time: 0,
@@ -95,7 +97,12 @@ export default function watchTracker() {
 
         togglePlay() {
             if (!this.ready) return;
-            this.playing ? this.player.pauseVideo() : this.player.playVideo();
+            if (this.playing) {
+                this.player.pauseVideo();
+                return;
+            }
+            if (this.ended) this.player.seekTo(0, true); // replay from the start
+            this.player.playVideo();
         },
 
         toggleMute() {
@@ -123,6 +130,8 @@ export default function watchTracker() {
         onState(state) {
             const S = window.YT.PlayerState;
             this.playing = state === S.PLAYING || state === S.BUFFERING;
+            this.ended = state === S.ENDED;
+            if (this.playing) this.started = true;
             if (state === S.PLAYING) {
                 this.startSampling();
                 return;

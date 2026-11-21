@@ -26,7 +26,27 @@
                          data-completed="{{ $completed ? '1' : '0' }}">
                         <div x-ref="frame" class="flex flex-col bg-slate-900 [&:fullscreen]:h-screen">
                             <div class="relative aspect-video w-full [:fullscreen_&]:aspect-auto [:fullscreen_&]:flex-1">
-                                <div x-ref="player" class="absolute inset-0 h-full w-full"></div>
+                                <div class="absolute inset-0" :class="playing ? '' : 'invisible'">
+                                    <div x-ref="player" class="h-full w-full"></div>
+                                </div>
+
+                                {{-- Our cover while not playing: YouTube's paused/end screens (related videos) never show --}}
+                                <button type="button" x-show="!playing" @click="togglePlay()" :disabled="!ready"
+                                        class="group absolute inset-0 flex items-center justify-center overflow-hidden focus:outline-none"
+                                        :aria-label="ended ? 'Replay lesson' : 'Play lesson'">
+                                    <img src="{{ $lesson->video_thumbnail ?: 'https://i.ytimg.com/vi/'.$lesson->youtube_video_id.'/hqdefault.jpg' }}"
+                                         alt="" class="absolute inset-0 h-full w-full object-cover" loading="lazy">
+                                    <span class="absolute inset-0 bg-gradient-to-t from-ink/90 via-ink/50 to-ink/30"></span>
+                                    <span class="relative flex flex-col items-center gap-3 text-white">
+                                        <span class="flex h-16 w-16 items-center justify-center rounded-full bg-primary shadow-lg ring-8 ring-white/20 transition group-hover:scale-105 group-disabled:opacity-60">
+                                            <svg x-show="!ended" class="ms-1 h-7 w-7" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.14v13.72a1 1 0 0 0 1.52.85l11.03-6.86a1 1 0 0 0 0-1.7L9.52 4.29A1 1 0 0 0 8 5.14Z"/></svg>
+                                            <svg x-show="ended" style="display: none" class="h-7 w-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+                                        </span>
+                                        <span class="font-display text-lg font-semibold"
+                                              x-text="!ready ? 'Loading…' : (ended ? 'Lesson video finished — watch again' : (started ? 'Paused — continue watching' : 'Play lesson'))">Loading…</span>
+                                    </span>
+                                </button>
+
                                 <p x-show="error" x-cloak x-text="error" class="absolute inset-x-0 bottom-0 bg-slate-900/80 p-3 text-sm text-white"></p>
                             </div>
 
