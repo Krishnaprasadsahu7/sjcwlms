@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\CertificateTemplate;
 use App\Models\CertificateTemplateVersion;
 use App\Models\Department;
+use App\Models\TemplateAsset;
 use App\Services\Certificates\CertificateRenderer;
 use App\Support\Audit;
 use App\Support\Certificates\DefaultLayout;
@@ -83,13 +84,65 @@ class CertificateTemplateController extends Controller
         return redirect()->route('admin.templates.edit', $template)->with('status', 'Template created from the classic layout.');
     }
 
-    /** The designer (Task 4 replaces the placeholder view). */
-    public function edit(CertificateTemplate $template): View
+    /**
+     * The designer. Its initial state carries only route URLs for images, never storage paths.
+     */
+    public function edit(Request $request, CertificateTemplate $template): View
     {
         Gate::authorize('update', $template);
         $template->load('department', 'latestVersion');
+        $latest = $template->latestVersion;
 
-        return view('admin.certificates.templates.designer', compact('template'));
+        // The newest uploads for the pickers, plus any older asset the latest version still uses.
+        $used = collect($latest?->elements ?? [])->pluck('asset_id')->push($latest?->background_asset_id)->filter()->map(fn ($id) => (int) $id);
+        $recent = TemplateAsset::query()->where('department_id', $template->department_id)->latest('id')->limit(200)->get();
+        $assets = $recent
+            ->concat(TemplateAsset::query()->where('department_id', $template->department_id)
+                ->whereIn('id', $used->diff($recent->modelKeys())->values())->get())
+            ->map(fn (TemplateAsset $a) => [
+                'id' => $a->id,
+                'url' => route('admin.template-assets.show', $a),
+                'type' => $a->type,
+                'original_name' => $a->original_name,
+            ])->values();
+
+        $versions = $template->versions()->reorder('version', 'desc')->with('creator:id,name')->limit(50)->get()
+            ->map(fn (CertificateTemplateVersion $v) => [
+                'version' => $v->version,
+                'date' => $v->created_at ? FieldValues::date($v->created_at).', '.$v->created_at->copy()->setTimezone(config('certificates.timezone'))->format('g:i a') : '',
+                'author' => $v->creator?->name ?? 'Unknown',
+            ])->values();
+
+        $state = [
+            'name' => $template->name,
+            'version' => $latest?->version ?? 0,
+            'pageSize' => $latest?->page_size ?? DefaultLayout::PAGE_SIZE,
+            'orientation' => $latest?->orientation ?? DefaultLayout::ORIENTATION,
+            'backgroundAssetId' => $latest?->background_asset_id,
+            'elements' => $latest?->elements ?? [],
+            'pageSizes' => PageSize::SIZES,
+            'fields' => collect(TemplateElements::FIELD_LABELS)->map(fn ($label, $key) => ['key' => $key, 'label' => $label])->values(),
+            'values' => FieldValues::sample(),
+            'assets' => $assets,
+            'versions' => $versions,
+            'departmentId' => $template->department_id,
+            'me' => $request->user()->name,
+            'limits' => [
+                'elements' => TemplateElements::MAX_ELEMENTS,
+                'minSize' => TemplateElements::MIN_FONT_SIZE,
+                'maxSize' => TemplateElements::MAX_FONT_SIZE,
+                'text' => TemplateElements::MAX_TEXT_LENGTH,
+                'label' => TemplateElements::MAX_LABEL_LENGTH,
+            ],
+            'urls' => [
+                'save' => route('admin.templates.versions.store', $template),
+                'preview' => route('admin.templates.preview', $template),
+                'upload' => route('admin.template-assets.store'),
+                'logo' => route('admin.template-assets.logo'),
+            ],
+        ];
+
+        return view('admin.certificates.templates.designer', compact('template', 'state'));
     }
 
     /** Save the posted layout as a new version; returns {version}. */

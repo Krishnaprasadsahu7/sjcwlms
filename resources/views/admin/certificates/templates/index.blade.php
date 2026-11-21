@@ -1,13 +1,10 @@
 @php
     use App\Support\Certificates\FieldValues;
     use App\Support\Certificates\PageSize;
-    use Illuminate\Support\Facades\View;
     use Illuminate\Support\Str;
 
     $isSuper = auth()->user()->isSuperAdmin();
-    // Task 4's live canvas replaces the placeholder thumbnail as soon as the component exists.
-    $hasCanvas = View::exists('components.certificate-canvas');
-    $sample = $hasCanvas ? FieldValues::sample() : [];
+    $sample = FieldValues::sample();
     $openModal = $errors->has('name') || $errors->has('department_id');
 @endphp
 <x-app-layout>
@@ -61,8 +58,8 @@
                     <article class="card flex flex-col overflow-hidden">
                         <div class="p-4 pb-0">
                             <div class="overflow-hidden rounded-xl ring-1 ring-slate-200 {{ $t->is_archived ? 'opacity-60' : '' }}">
-                                @if ($hasCanvas && $v)
-                                    <x-dynamic-component component="certificate-canvas" :version="$v" :values="$sample" />
+                                @if ($v)
+                                    <x-certificate-canvas :version="$v" :values="$sample" />
                                 @else
                                     <div class="flex items-center justify-center bg-slate-50 p-4 text-center" style="aspect-ratio: {{ $pw }} / {{ $ph }}">
                                         <div class="flex flex-col items-center gap-2 text-slate-400">

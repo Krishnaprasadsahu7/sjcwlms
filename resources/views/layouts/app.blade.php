@@ -17,8 +17,8 @@
         <div x-data="{ menu: false }" @keydown.escape.window="menu = false" class="min-h-full">
             {{-- Top navbar --}}
             <header class="sticky top-0 z-40 border-b border-slate-100 bg-white/90 backdrop-blur">
-                <div class="mx-auto flex h-[72px] max-w-7xl items-center gap-4 px-4 sm:px-6 lg:px-8">
-                    <button type="button" @click="menu = true" class="-ms-1 rounded-lg p-2 text-slate-500 hover:bg-slate-100 lg:hidden" aria-label="Open menu">
+                <div class="mx-auto flex h-[72px] {{ $wide ? 'max-w-[1600px]' : 'max-w-7xl' }} items-center gap-4 px-4 sm:px-6 lg:px-8">
+                    <button type="button" @click="menu = true" class="-ms-1 rounded-lg p-2 text-slate-500 hover:bg-slate-100 {{ $wide ? '' : 'lg:hidden' }}" aria-label="Open menu">
                         <x-icon name="menu" class="h-6 w-6" />
                     </button>
 
@@ -58,7 +58,7 @@
             </header>
 
             {{-- Mobile menu drawer --}}
-            <div x-show="menu" class="relative z-50 lg:hidden" style="display: none;">
+            <div x-show="menu" class="relative z-50 {{ $wide ? '' : 'lg:hidden' }}" style="display: none;">
                 <div x-show="menu" x-transition.opacity class="fixed inset-0 bg-ink/50" @click="menu = false"></div>
                 <div x-show="menu"
                      x-transition:enter="transition ease-out duration-200" x-transition:enter-start="-translate-x-full" x-transition:enter-end="translate-x-0"
@@ -72,15 +72,19 @@
                 </div>
             </div>
 
-            <div class="relative mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-                <x-profile-banner />
+            <div class="relative mx-auto {{ $wide ? 'max-w-[1600px]' : 'max-w-7xl' }} px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+                @unless ($wide)
+                    <x-profile-banner />
+                @endunless
 
-                <div class="mt-6 grid gap-6 lg:grid-cols-[250px_minmax(0,1fr)]">
-                    <aside class="hidden lg:block">
-                        <div class="card sticky top-24 p-3">
-                            @include('layouts.navigation')
-                        </div>
-                    </aside>
+                <div class="{{ $wide ? '' : 'mt-6 grid gap-6 lg:grid-cols-[250px_minmax(0,1fr)]' }}">
+                    @unless ($wide)
+                        <aside class="hidden lg:block">
+                            <div class="card sticky top-24 p-3">
+                                @include('layouts.navigation')
+                            </div>
+                        </aside>
+                    @endunless
 
                     <main class="app-content min-w-0">
                         {{ $slot }}

@@ -30,6 +30,22 @@ final class TemplateElements
         'course_duration',
     ];
 
+    /** Friendly name of each field, as staff see it in the designer. */
+    public const FIELD_LABELS = [
+        'student_name' => 'Student name',
+        'roll_number' => 'Roll number',
+        'student_department' => 'Student department',
+        'course_title' => 'Course title',
+        'course_department' => 'Course department',
+        'score_marks' => 'Score (marks)',
+        'score_percent' => 'Score (%)',
+        'grade' => 'Grade',
+        'issue_date' => 'Issue date',
+        'completion_date' => 'Completion date',
+        'certificate_number' => 'Certificate number',
+        'course_duration' => 'Course duration',
+    ];
+
     public const FONTS = ['sans', 'serif', 'script', 'devanagari'];
 
     public const ALIGNS = ['left', 'center', 'right'];
