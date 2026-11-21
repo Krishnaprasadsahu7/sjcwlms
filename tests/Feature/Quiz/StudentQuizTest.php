@@ -87,3 +87,23 @@ it('shows resume, cooldown and passed states on the course page', function () {
     $this->actingAs($this->student)->get(route('student.courses.show', $this->course))
         ->assertSee('Passed!')->assertSee('1/1')->assertSee('(100%)', false)->assertSee('View result');
 });
+
+it('shows a refused start as a warning, not a success', function () {
+    $this->enrollment->update(['completed_lessons_at' => null]);
+    $this->actingAs($this->student)->followingRedirects()->post(route('student.quiz.start', $this->course))
+        ->assertSee('Finish all lessons to unlock the quiz.')->assertSee('alert-warning', false)->assertDontSee('alert-success', false);
+});
+
+it('shows answers after passing when the setting is after_pass, and hides them from other students', function () {
+    $this->course->update(['show_answers' => 'after_pass']);
+    $this->actingAs($this->student)->post(route('student.quiz.start', $this->course));
+    $attempt = QuizAttempt::first();
+    $this->actingAs($this->student)->post(route('student.quiz.submit', $attempt), ['answers' => [$this->q->id => ['zucchinisecret']]]);
+    expect($this->enrollment->fresh()->passed_at)->not->toBeNull();
+    $this->actingAs($this->student)->get(route('student.quiz.result', $attempt))
+        ->assertSee('Passed')->assertSee('zucchinisecret')->assertSee('EXPLAINSECRET');
+
+    $other = User::factory()->create();
+    $this->actingAs($other)->postJson(route('student.quiz.save', $attempt), ['answers' => []])->assertNotFound();
+    $this->actingAs($other)->get(route('student.quiz.result', $attempt))->assertNotFound();
+});

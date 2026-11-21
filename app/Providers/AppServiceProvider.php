@@ -29,7 +29,7 @@ class AppServiceProvider extends ServiceProvider
         // Lesson player heartbeats: one every few seconds is plenty; this stops floods.
         RateLimiter::for('heartbeat', fn (Request $r) => Limit::perMinute(30)->by($r->user()->id));
 
-        // Quiz autosave: every 20 s plus debounced saves on change; generous enough for fast typists.
-        RateLimiter::for('quiz-save', fn (Request $r) => Limit::perMinute(60)->by($r->user()->id));
+        // Quiz autosave: every 20 s plus debounced saves on change. The client retries a 429 and keeps its answers.
+        RateLimiter::for('quiz-save', fn (Request $r) => Limit::perMinute(30)->by($r->user()->id));
     }
 }

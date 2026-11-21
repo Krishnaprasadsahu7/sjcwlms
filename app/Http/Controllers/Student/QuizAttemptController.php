@@ -33,7 +33,8 @@ class QuizAttemptController extends Controller
             $message = $this->quiz->availability($enrollment->fresh(), now())->message()
                 ?? "This quiz isn't available right now.";
 
-            return redirect()->route('student.courses.show', $course)->with('status', $message);
+            return redirect()->route('student.courses.show', $course)->with('status', $message)
+                ->with('status_tone', 'warning');
         }
 
         return redirect()->route('student.quiz.attempt', $attempt);

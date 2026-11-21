@@ -1,6 +1,8 @@
 @if (session('status'))
-    <div {{ $attributes->merge(['class' => 'alert-success mb-6']) }} role="status">
-        <x-icon name="check-circle" />
+    {{-- A 'warning' status_tone is for refusals; anything else keeps the success look. --}}
+    @php($warning = session('status_tone') === 'warning')
+    <div {{ $attributes->merge(['class' => ($warning ? 'alert-warning' : 'alert-success').' mb-6']) }} role="status">
+        <x-icon :name="$warning ? 'clock' : 'check-circle'" />
         <span>{{ session('status') }}</span>
     </div>
 @endif

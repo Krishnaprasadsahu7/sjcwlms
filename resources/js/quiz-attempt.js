@@ -18,9 +18,10 @@ export default function quizAttempt() {
         answeredCount: 0,
         unanswered: 0,
         progress: 0,
-        status: 'idle', // idle | saving | saved | offline
+        status: 'idle', // idle | saving | saved | offline | expired
         confirmOpen: false,
         timeUp: false,
+        expired: false, // the session ended: saves and submits would fail until a reload
         submitting: false,
         remaining: Infinity, // seconds; Infinity when untimed
         clock: '',
@@ -52,7 +53,7 @@ export default function quizAttempt() {
 
             this.refresh();
             this.autosave = setInterval(() => {
-                if (this.dirty) this.save();
+                if (this.dirty && !this.expired) this.save();
             }, AUTOSAVE_MS);
             this.onHidden = () => {
                 if (document.visibilityState === 'hidden' && this.dirty) this.save(true);
@@ -104,7 +105,7 @@ export default function quizAttempt() {
         },
 
         async save(keepalive = false) {
-            if (this.submitting) return;
+            if (this.submitting || this.expired) return;
             if (this.saving) {
                 this.pending = true; // save again once the current request finishes
                 return;
@@ -129,6 +130,11 @@ export default function quizAttempt() {
                 });
                 if (res.ok) {
                     this.status = 'saved';
+                } else if (res.status === 419 || res.status === 401) {
+                    // Signed out or CSRF token expired: retrying cannot succeed, so stop and say so.
+                    this.expired = true;
+                    this.status = 'expired';
+                    this.announce = 'Your session expired. Reload the page to keep your answers.';
                 } else if (res.status === 409) {
                     // Submitted in another tab or timed out: reloading lands on the result.
                     this.submitting = true;
@@ -157,8 +163,13 @@ export default function quizAttempt() {
             if (this.remaining <= 0 && !this.timeUp) {
                 this.timeUp = true;
                 this.confirmOpen = false;
-                this.announce = "Time's up, submitting your answers";
                 clearInterval(this.ticker);
+                if (this.expired) {
+                    // Posting would only hit an expired-session error; the server grades the saved answers.
+                    this.announce = "Time's up. Your last saved answers will be graded.";
+                    return;
+                }
+                this.announce = "Time's up, submitting your answers";
                 this.submitNow();
             }
         },

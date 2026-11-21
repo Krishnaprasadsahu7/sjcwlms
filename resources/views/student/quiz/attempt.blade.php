@@ -27,62 +27,78 @@
               autocomplete="off">
             @csrf
 
-            {{-- Sticky quiz bar --}}
+            {{-- Sticky quiz bar: one compact row below xl --}}
             <div class="card sticky top-[72px] z-30 px-4 py-3">
-                <div x-show="timeUp" style="display: none" class="alert-warning mb-3" role="alert">
+                <div x-show="timeUp && !expired" style="display: none" class="alert-warning mb-3" role="alert">
                     <x-icon name="clock" class="h-5 w-5 shrink-0" />
                     <span>Time's up, submitting your answers…</span>
                 </div>
+                <div x-show="expired" style="display: none" class="alert-warning mb-3" role="alert">
+                    <x-icon name="clock" class="h-5 w-5 shrink-0" />
+                    <span>
+                        Your session expired — reload the page to keep your answers.
+                        <span x-show="timeUp">Time's up: your last saved answers will be graded.</span>
+                    </span>
+                </div>
 
-                <div class="flex flex-wrap items-center gap-x-6 gap-y-3">
-                    <div class="min-w-0 basis-full sm:flex-1 sm:basis-auto">
+                <div class="flex items-center gap-3 xl:gap-6">
+                    <div class="hidden min-w-0 flex-1 xl:block">
                         <p class="truncate font-display text-base font-semibold text-ink">{{ $course->title }}</p>
                         <p class="text-xs text-slate-500">Question set · {{ $n }} {{ Str::plural('question', $n) }}</p>
                     </div>
 
-                    <div class="min-w-[9rem] flex-1 sm:w-48 sm:flex-none">
-                        <p class="text-xs font-medium text-slate-600">Answered <span class="font-semibold text-ink" x-text="answeredCount">{{ $answeredNow }}</span>/{{ $n }}</p>
+                    <div class="min-w-0 flex-1 xl:w-48 xl:flex-none">
+                        <div class="flex items-baseline justify-between gap-2">
+                            <p class="truncate text-xs font-medium text-slate-600">Answered <span class="font-semibold text-ink" x-text="answeredCount">{{ $answeredNow }}</span>/{{ $n }}</p>
+                            <span class="shrink-0 whitespace-nowrap text-xs font-medium xl:hidden" aria-live="polite">
+                                <span x-show="status === 'saving'" style="display: none" class="text-slate-500">Saving…</span>
+                                <span x-show="status === 'saved'" style="display: none" class="text-success">Saved ✓</span>
+                                <span x-show="status === 'offline'" style="display: none" class="text-warning">Offline, will retry</span>
+                                <span x-show="status === 'expired'" style="display: none" class="font-semibold text-warning">⚠ Session expired</span>
+                            </span>
+                        </div>
                         <div class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-label="Questions answered" aria-valuemin="0" aria-valuemax="{{ $n }}" :aria-valuenow="answeredCount" aria-valuenow="{{ $answeredNow }}">
                             <div class="h-full rounded-full bg-primary transition-all duration-300" style="width: {{ $n ? round($answeredNow / $n * 100) : 0 }}%" :style="`width: ${progress}%`"></div>
                         </div>
                     </div>
 
-                    <div class="ms-auto flex flex-wrap items-center justify-end gap-3">
+                    <div class="flex shrink-0 items-center gap-2 sm:gap-3">
                         @if ($timed)
                             <span class="tabular-nums" role="timer" aria-label="Time left"
                                   :class="remaining < 60 ? 'badge-danger animate-pulse' : (remaining < 300 ? 'badge-warning' : 'badge-neutral')">
                                 <x-icon name="clock" class="h-4 w-4" /><span x-text="clock">{{ $clock }}</span>
                             </span>
                         @endif
-                        <span class="text-xs font-medium" aria-live="polite">
+                        <span class="hidden xl:inline text-xs font-medium" aria-live="polite">
                             <span x-show="status === 'saving'" style="display: none" class="text-slate-500">Saving…</span>
                             <span x-show="status === 'saved'" style="display: none" class="text-success">Saved ✓</span>
                             <span x-show="status === 'offline'" style="display: none" class="text-warning">Offline, will retry</span>
+                            <span x-show="status === 'expired'" style="display: none" class="font-semibold text-warning">⚠ Session expired</span>
                         </span>
                         <span class="sr-only" aria-live="assertive" x-text="announce"></span>
                         <button type="submit" class="btn-primary" @click.prevent="openConfirm()">Submit</button>
                     </div>
                 </div>
-
-                {{-- Navigator for smaller screens: a chip row that scrolls inside the bar --}}
-                <nav class="-mx-4 mt-3 overflow-x-auto border-t border-slate-100 px-4 pt-3 xl:hidden" aria-label="Jump to question">
-                    <ol class="flex w-max gap-2">
-                        @foreach ($questions as $q)
-                            <li>
-                                <a href="#q-{{ $q['number'] }}" class="flex h-9 min-w-[2.25rem] items-center justify-center rounded-lg px-2 text-sm font-semibold transition focus:outline-none focus-visible:ring-4 focus-visible:ring-primary/20"
-                                   :class="{{ sprintf($navClass, $q['id']) }}"
-                                   :aria-label="'Question {{ $q['number'] }}, ' + (answered[{{ $q['id'] }}] ? 'answered' : 'not answered')">{{ $q['number'] }}</a>
-                            </li>
-                        @endforeach
-                    </ol>
-                </nav>
             </div>
+
+            {{-- Navigator for smaller screens: a chip row under the bar that scrolls sideways inside itself --}}
+            <nav class="card overflow-x-auto px-4 py-3 xl:hidden" aria-label="Jump to question">
+                <ol class="flex w-max gap-2">
+                    @foreach ($questions as $q)
+                        <li>
+                            <a href="#q-{{ $q['number'] }}" class="flex h-9 min-w-[2.25rem] items-center justify-center rounded-lg px-2 text-sm font-semibold transition focus:outline-none focus-visible:ring-4 focus-visible:ring-primary/20"
+                               :class="{{ sprintf($navClass, $q['id']) }}"
+                               :aria-label="'Question {{ $q['number'] }}, ' + (answered[{{ $q['id'] }}] ? 'answered' : 'not answered')">{{ $q['number'] }}</a>
+                        </li>
+                    @endforeach
+                </ol>
+            </nav>
 
             <div class="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_16rem]">
                 {{-- Questions --}}
                 <div class="min-w-0 space-y-6">
                     @foreach ($questions as $q)
-                        <section id="q-{{ $q['number'] }}" class="card scroll-mt-80 sm:scroll-mt-64 xl:scroll-mt-40" data-question="{{ $q['id'] }}" data-type="{{ $q['type'] }}" aria-labelledby="q-{{ $q['number'] }}-title">
+                        <section id="q-{{ $q['number'] }}" class="card scroll-mt-40" data-question="{{ $q['id'] }}" data-type="{{ $q['type'] }}" aria-labelledby="q-{{ $q['number'] }}-title">
                             <div class="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-slate-100 px-5 py-4 sm:px-6">
                                 <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 font-display text-sm font-bold text-primary" aria-hidden="true">{{ $q['number'] }}</span>
                                 <h2 id="q-{{ $q['number'] }}-title" class="font-display text-base font-semibold text-ink">Question {{ $q['number'] }} of {{ $n }}</h2>
@@ -158,6 +174,10 @@
                             <h2 id="confirm-title" class="font-display text-lg font-semibold text-ink">Submit your answers?</h2>
                             <p class="mt-1 text-sm text-slate-500">You can't change them after submitting.</p>
                         </div>
+                    </div>
+                    <div x-show="expired" style="display: none" class="alert-warning mt-4">
+                        <x-icon name="clock" class="h-5 w-5 shrink-0" />
+                        <span>Your session expired — reload the page to keep your answers.</span>
                     </div>
                     <div x-show="unanswered > 0" class="alert-warning mt-4">
                         <x-icon name="clock" class="h-5 w-5 shrink-0" />
