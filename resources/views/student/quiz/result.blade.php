@@ -68,7 +68,7 @@
             @endunless
 
             @foreach ($review as $q)
-                <x-quiz-review-card :q="$q" :show-answers="$showAnswers" />
+                <x-quiz-review-card :q="$q" :show-answers="$showAnswers" answer-label="Your answer" />
             @endforeach
         </section>
     </div>

@@ -5,23 +5,40 @@ use App\Models\Enrollment;
 use App\Models\Question;
 use App\Models\User;
 use App\Services\Quiz\QuizAttempts;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 
 it('shows quiz status in the learners report and export', function () {
     $course = Course::factory()->published()->create(['pass_percent' => 50]);
     $q = Question::factory()->for($course)->trueFalse(true)->create();
     $admin = User::factory()->deptAdmin($course->department)->create();
     $passer = Enrollment::factory()->for(User::factory()->create(['name' => 'Passer']))->for($course)->create(['completed_lessons_at' => now()]);
+    $failer = Enrollment::factory()->for(User::factory()->create(['name' => 'Failer']))->for($course)->create(['completed_lessons_at' => now()]);
     Enrollment::factory()->for(User::factory()->create(['name' => 'Newbie']))->for($course)->create();
     $svc = app(QuizAttempts::class);
+    $option = fn ($a, string $text) => collect($a->questions_snapshot[0]['options'])->firstWhere('text', $text)['id'];
     $a = $svc->start($passer, now());
-    $svc->submit($a, [$q->id => [collect($a->questions_snapshot[0]['options'])->firstWhere('text', 'True')['id']]], now());
+    $svc->submit($a, [$q->id => [$option($a, 'True')]], now());
+    $f = $svc->start($failer, now());
+    $svc->submit($f, [$q->id => [$option($f, 'False')]], now());
 
-    $this->actingAs($admin)->get(route('admin.courses.learners', $course))->assertSee('Passed 1/1 (100%)')->assertSee('Not attempted');
-    $this->actingAs($admin)->get(route('admin.courses.learners', [$course, 'quiz' => 'passed']))->assertSee('Passer')->assertDontSee('Newbie');
-    $this->actingAs($admin)->get(route('admin.courses.learners', [$course, 'quiz' => 'not_attempted']))->assertSee('Newbie')->assertDontSee('Passer');
-    $this->actingAs($admin)->get(route('admin.courses.learners', [$course, 'quiz' => 'failed']))->assertDontSee('Passer')->assertDontSee('Newbie');
+    $this->actingAs($admin)->get(route('admin.courses.learners', $course))->assertSee('Passed 1/1 (100%)')->assertSee('Failed (1 attempt)')->assertSee('Not attempted');
+    $this->actingAs($admin)->get(route('admin.courses.learners', [$course, 'quiz' => 'passed']))->assertSee('Passer')->assertDontSee('Failer')->assertDontSee('Newbie');
+    $this->actingAs($admin)->get(route('admin.courses.learners', [$course, 'quiz' => 'not_attempted']))->assertSee('Newbie')->assertDontSee('Passer')->assertDontSee('Failer');
+    $this->actingAs($admin)->get(route('admin.courses.learners', [$course, 'quiz' => 'failed']))->assertSee('Failer')->assertSee('Failed (1 attempt)')->assertDontSee('Passer')->assertDontSee('Newbie');
     $this->actingAs($admin)->get(route('admin.courses.learners', [$course, 'quiz' => 'bogus']))->assertSessionHasErrors('quiz');
-    $this->actingAs($admin)->get(route('admin.courses.learners.export', $course))->assertOk();
+
+    $response = $this->actingAs($admin)->get(route('admin.courses.learners.export', $course))->assertOk();
+    $path = tempnam(sys_get_temp_dir(), 'lx').'.xlsx';
+    file_put_contents($path, $response->streamedContent());
+    $rows = IOFactory::load($path)->getActiveSheet()->toArray();
+    unlink($path);
+    $header = array_flip($rows[0]);
+    $quiz = collect(array_slice($rows, 1))->mapWithKeys(fn ($r) => [$r[$header['Student']] => [$r[$header['Quiz status']], $r[$header['Quiz marks']], $r[$header['Quiz %']]]]);
+    expect($quiz->sortKeys()->all())->toBe([
+        'Failer' => ['Failed (1 attempt)', null, '0'],
+        'Newbie' => ['Not attempted', null, null],
+        'Passer' => ['Passed 1/1 (100%)', '1/1', '100'],
+    ]);
 });
 
 it('counts quizzes passed on the student dashboard', function () {

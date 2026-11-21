@@ -1,9 +1,10 @@
 {{--
     One answer-review card, shared by the student result page and the staff attempt detail.
     $q comes from App\Support\QuizReview::question(). $acceptUrl (staff only) adds an inline
-    "Accept this answer" action to each wrong, non-empty fill-in answer.
+    "Accept this answer" action to each wrong, non-empty fill-in answer. Answers stay hidden
+    unless the caller passes :show-answers="true". $answerLabel names whose answer is shown.
 --}}
-@props(['q', 'showAnswers' => true, 'acceptUrl' => null, 'returnTo' => null])
+@props(['q', 'showAnswers' => false, 'answerLabel' => 'Your answer', 'acceptUrl' => null, 'returnTo' => null])
 @php
     $typeBadge = ['mcq' => 'badge-primary', 'fill_blank' => 'badge-orange', 'true_false' => 'badge-purple'];
     $typeLabel = ['mcq' => 'Multiple choice', 'fill_blank' => 'Fill in the blank', 'true_false' => 'True / False'];
@@ -42,7 +43,7 @@
                         <div class="rounded-xl bg-slate-50 px-4 py-3 text-sm">
                             <dt class="text-slate-600">
                                 @if (count($q['blanks']) > 1)<span class="font-semibold text-secondary">{{ $circled($i) }}</span>@endif
-                                Your answer:
+                                {{ $answerLabel }}:
                                 @if ($b['given'] !== '')<em class="font-semibold text-ink">{{ $b['given'] }}</em>@else<span class="italic text-slate-400">No answer</span>@endif
                                 @if ($acceptUrl)
                                     @if ($b['matched'] ?? false)
@@ -80,7 +81,7 @@
                             <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm font-semibold {{ $letter }}" aria-hidden="true">{{ chr(65 + $loop->index) }}</span>
                             <span class="min-w-0 flex-1 break-words text-sm font-medium text-ink">{{ $o['text'] }}</span>
                             <span class="flex shrink-0 flex-wrap items-center justify-end gap-2">
-                                @if ($o['chosen'])<span class="badge-neutral">Your answer</span>@endif
+                                @if ($o['chosen'])<span class="badge-neutral">{{ $answerLabel }}</span>@endif
                                 @if ($o['isRight'])
                                     <span class="font-semibold text-success"><span aria-hidden="true">✓</span><span class="sr-only">Correct answer</span></span>
                                 @elseif ($wrong)

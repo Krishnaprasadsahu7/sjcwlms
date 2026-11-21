@@ -141,3 +141,18 @@ it('leaves attempts made on an older version of the question alone', function ()
         ->and($this->attempt->fresh()->questions_snapshot)->toBe($before)
         ->and(AuditLog::where('action', 'quiz.regraded')->first()->details['skipped'] ?? null)->toBe(1);
 });
+
+it('labels the answer as the student\'s on the staff attempt detail', function () {
+    $this->actingAs($this->admin)->get(route('admin.quiz-attempts.show', $this->attempt))
+        ->assertSee('Student&#039;s answer', false)->assertDontSee('Your answer');
+});
+
+it('hides answers in the review card unless asked to show them', function () {
+    $q = \App\Support\QuizReview::question($this->attempt->questions_snapshot[0], 1, $this->attempt->answers()->first(), true);
+    $this->blade('<x-quiz-review-card :q="$q" />', ['q' => $q])->assertDontSee('Accepted:')->assertDontSee('Gray');
+    $this->blade('<x-quiz-review-card :q="$q" :show-answers="true" />', ['q' => $q])->assertSee('Accepted:')->assertSee('Your answer');
+});
+
+it('indexes quiz answers by question', function () {
+    expect(\Illuminate\Support\Facades\Schema::hasIndex('quiz_answers', ['question_id']))->toBeTrue();
+});

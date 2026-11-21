@@ -126,3 +126,12 @@ it('requires a correct option and keeps the multiple-answer toggle off after a f
     expect($q->fresh()->allow_multiple)->toBeFalse();
     $this->actingAs($this->admin)->get($edit)->assertSee($off, false);
 });
+
+it('forbids another department\'s admin on the shallow question routes', function () {
+    $q = Question::factory()->for($this->course)->trueFalse()->create();
+    $other = User::factory()->deptAdmin(Department::factory()->create())->create();
+    $this->actingAs($other)->get(route('admin.questions.edit', $q))->assertForbidden();
+    $this->actingAs($other)->put(route('admin.questions.update', $q), ['type' => 'true_false', 'text' => 'Hijacked', 'correct' => 'true', 'marks' => 1])->assertForbidden();
+    $this->actingAs($other)->delete(route('admin.questions.destroy', $q))->assertForbidden();
+    expect($q->fresh())->not->toBeNull()->text->not->toBe('Hijacked');
+});

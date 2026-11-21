@@ -52,7 +52,7 @@
         <section class="space-y-4" aria-labelledby="review-title">
             <h2 id="review-title" class="section-title">Answer review</h2>
             @foreach ($review as $q)
-                <x-quiz-review-card :q="$q" :show-answers="true"
+                <x-quiz-review-card :q="$q" :show-answers="true" answer-label="Student's answer"
                                     :accept-url="$acceptable->has($q['id']) ? route('admin.questions.accept-answer', $q['id']) : null"
                                     :return-to="$attempt->id" />
             @endforeach
