@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\CourseStatus;
 use Database\Factories\EnrollmentFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -53,5 +54,16 @@ class Enrollment extends Model
     public function completedLessonCount(): int
     {
         return $this->progress()->whereNotNull('completed_at')->count();
+    }
+
+    /**
+     * The student's enrolment in the course, or a 404 when they are not enrolled
+     * or the course is still a draft.
+     */
+    public static function forStudentOrFail(User $user, Course $course): self
+    {
+        abort_if($course->status === CourseStatus::Draft, 404);
+
+        return static::where('user_id', $user->id)->where('course_id', $course->id)->firstOr(fn () => abort(404));
     }
 }

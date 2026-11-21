@@ -3,6 +3,11 @@
         {{ __('Dashboard') }}
     </x-nav-link>
 
+    @if (auth()->user()->role === \App\Enums\Role::Student)
+        <x-nav-link :href="route('student.catalogue')" icon="book" :active="request()->routeIs('student.catalogue')">{{ __('Browse courses') }}</x-nav-link>
+        <x-nav-link :href="route('student.courses.index')" icon="cap" :active="request()->routeIs('student.courses.*')">{{ __('My courses') }}</x-nav-link>
+    @endif
+
     @php($adminLinks = trim(view('layouts.admin-nav')->render()))
     @if ($adminLinks !== '')
         <p class="px-3 pb-1 pt-4 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Manage</p>

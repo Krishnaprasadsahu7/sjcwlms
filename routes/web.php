@@ -11,6 +11,8 @@ use App\Http\Controllers\Admin\StaffController;
 use App\Http\Controllers\Admin\StudentController;
 use App\Http\Controllers\Admin\StudentImportController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\Student\CatalogueController;
+use App\Http\Controllers\Student\EnrollmentController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -54,6 +56,10 @@ Route::middleware(['auth', 'role:super_admin,dept_admin,faculty'])
 Route::middleware(['auth', 'role:student'])
     ->prefix('student')->name('student.')->group(function () {
         Route::view('/', 'student.dashboard')->name('dashboard');
+        Route::get('catalogue', [CatalogueController::class, 'index'])->name('catalogue');
+        Route::get('courses', [EnrollmentController::class, 'index'])->name('courses.index');
+        Route::get('courses/{course:slug}', [EnrollmentController::class, 'show'])->name('courses.show');
+        Route::post('courses/{course:slug}/enroll', [EnrollmentController::class, 'store'])->name('courses.enroll');
     });
 
 Route::middleware('auth')->group(function () {
