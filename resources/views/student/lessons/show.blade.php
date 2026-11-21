@@ -2,9 +2,7 @@
     $percent = (int) $progress->percent_watched;
     $completed = $progress->completed_at !== null;
     $notes = $lesson->notesHtml();
-    $heartbeat = \App\Http\Controllers\Student\LessonPlayerController::heartbeatSeconds();
-    $furthest = (int) collect($progress->watched_intervals ?? [])->max(fn ($i) => $i[1] ?? 0);
-@endphp
+    $heartbeat = \App\Http\Controllers\Student\LessonPlayerController::heartbeatSeconds();@endphp
 <x-app-layout>
     <x-slot name="header"><x-breadcrumb :items="['Courses', $course->title, $lesson->title]" /></x-slot>
     <div class="space-y-6">
@@ -25,8 +23,7 @@
                          data-progress-url="{{ route('student.lessons.progress', $lesson) }}"
                          data-heartbeat-seconds="{{ $heartbeat }}"
                          data-percent="{{ $percent }}"
-                         data-completed="{{ $completed ? '1' : '0' }}"
-                         data-furthest="{{ $furthest }}">
+                         data-completed="{{ $completed ? '1' : '0' }}">
                         <div x-ref="frame" class="flex flex-col bg-slate-900 [&:fullscreen]:h-screen">
                             <div class="relative aspect-video w-full [:fullscreen_&]:aspect-auto [:fullscreen_&]:flex-1">
                                 <div x-ref="player" class="absolute inset-0 h-full w-full"></div>
@@ -44,14 +41,10 @@
 
                                 <span class="w-[5.5rem] shrink-0 text-xs tabular-nums text-white/80" x-text="clock(time) + ' / ' + clock(duration)">0:00 / 0:00</span>
 
-                                <div class="relative flex-1">
-                                    {{-- Reached so far (scrubbing forward stops here) --}}
-                                    <div class="pointer-events-none absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-white/15">
-                                        <div class="h-full rounded-full bg-white/25" :style="{ width: (duration ? Math.min(100, furthest / duration * 100) : 0) + '%' }"></div>
-                                    </div>
-                                    <input type="range" min="0" step="1" :max="Math.floor(duration) || 0" :value="Math.floor(time)"
-                                           @input="seek($event.target.value)" :disabled="!ready" aria-label="Seek"
-                                           class="relative h-1.5 w-full cursor-pointer appearance-none bg-transparent accent-secondary disabled:cursor-default">
+                                {{-- Position only: students can't drag or click to seek --}}
+                                <div class="h-1.5 flex-1 overflow-hidden rounded-full bg-white/15" role="progressbar" aria-label="Video position"
+                                     :aria-valuenow="Math.floor(time)" aria-valuemin="0" :aria-valuemax="Math.floor(duration)">
+                                    <div class="h-full rounded-full bg-secondary transition-[width] duration-200" :style="{ width: (duration ? Math.min(100, time / duration * 100) : 0) + '%' }"></div>
                                 </div>
 
                                 <button type="button" @click="toggleMute()" :disabled="!ready" class="rounded-lg p-1.5 text-white/80 hover:bg-white/10 hover:text-white" :aria-label="muted ? 'Unmute' : 'Mute'">

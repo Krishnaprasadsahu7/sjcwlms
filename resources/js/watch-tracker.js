@@ -20,7 +20,6 @@ export default function watchTracker() {
         rate: 1,
         time: 0,
         duration: 0,
-        furthest: 0, // students may scrub back, or forward only up to here
         ticker: null,
 
         player: null,
@@ -37,7 +36,6 @@ export default function watchTracker() {
             this.url = data.progressUrl;
             this.percent = Number(data.percent) || 0;
             this.completed = data.completed === '1';
-            this.furthest = Number(data.furthest) || 0;
             const seconds = Math.max(15, Number(data.heartbeatSeconds) || 15);
 
             loadApi()
@@ -93,19 +91,11 @@ export default function watchTracker() {
             if (!this.ready) return;
             this.time = Number(this.player.getCurrentTime()) || 0;
             if (!this.duration) this.duration = Number(this.player.getDuration()) || 0;
-            if (this.playing) this.furthest = Math.max(this.furthest, this.time);
         },
 
         togglePlay() {
             if (!this.ready) return;
             this.playing ? this.player.pauseVideo() : this.player.playVideo();
-        },
-
-        seek(value) {
-            if (!this.ready) return;
-            const target = Math.min(Number(value) || 0, this.furthest);
-            this.player.seekTo(target, true);
-            this.time = target;
         },
 
         toggleMute() {
