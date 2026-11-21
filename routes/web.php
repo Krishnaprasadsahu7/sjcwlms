@@ -3,6 +3,7 @@
 use App\Enums\Role;
 use App\Http\Controllers\Admin\ApprovalController;
 use App\Http\Controllers\Admin\AuditLogController;
+use App\Http\Controllers\Admin\CourseController;
 use App\Http\Controllers\Admin\DepartmentController;
 use App\Http\Controllers\Admin\SettingsController;
 use App\Http\Controllers\Admin\StaffController;
@@ -28,6 +29,11 @@ Route::middleware(['auth', 'role:super_admin,dept_admin,faculty'])
         Route::resource('staff', StaffController::class)->parameters(['staff' => 'user'])->except(['show', 'destroy']);
         Route::post('staff/{user}/disable', [StaffController::class, 'disable'])->name('staff.disable');
         Route::post('staff/{user}/enable', [StaffController::class, 'enable'])->name('staff.enable');
+        Route::resource('courses', CourseController::class)->except(['show', 'destroy']);
+        Route::post('courses/{course}/publish', [CourseController::class, 'publish'])->name('courses.publish');
+        Route::post('courses/{course}/archive', [CourseController::class, 'archive'])->name('courses.archive');
+        Route::post('courses/{course}/unarchive', [CourseController::class, 'unarchive'])->name('courses.unarchive');
+        Route::put('courses/{course}/faculty', [CourseController::class, 'faculty'])->name('courses.faculty');
         Route::get('students', [StudentController::class, 'index'])->name('students.index');
         Route::get('students/import', [StudentImportController::class, 'form'])->name('students.import.form');
         Route::post('students/import', [StudentImportController::class, 'import'])->name('students.import');

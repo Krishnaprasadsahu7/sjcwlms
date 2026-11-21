@@ -2,9 +2,9 @@
 @php
 $value = $status instanceof \BackedEnum ? $status->value : (string) $status;
 $class = match ($value) {
-    'active' => 'badge-success',
-    'pending' => 'badge-warning',
-    'disabled', 'inactive' => 'badge-neutral',
+    'active', 'published' => 'badge-success',
+    'pending', 'archived' => 'badge-warning',
+    'disabled', 'inactive', 'draft' => 'badge-neutral',
     default => 'badge-neutral',
 };
 @endphp
