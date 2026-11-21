@@ -6,12 +6,12 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <title>{{ $college }}</title>
         <link rel="preconnect" href="https://fonts.bunny.net">
-        <link href="https://fonts.bunny.net/css?family=inter:400,500,600,700&display=swap" rel="stylesheet" />
+        <link href="https://fonts.bunny.net/css?family=plus-jakarta-sans:400,500,600,700|fraunces:500,600,700&display=swap" rel="stylesheet" />
         @vite(['resources/css/app.css', 'resources/js/app.js'])
     </head>
-    <body class="min-h-full bg-sidebar font-sans antialiased">
+    <body class="min-h-full bg-hero font-sans antialiased">
         <div class="relative isolate min-h-screen overflow-hidden">
-            <div class="pointer-events-none absolute -right-32 -top-40 -z-10 h-[32rem] w-[32rem] rounded-full bg-primary/50 blur-3xl"></div>
+            <div class="pointer-events-none absolute -right-32 -top-40 -z-10 h-[32rem] w-[32rem] rounded-full bg-fuchsia-500/40 blur-3xl"></div>
             <div class="pointer-events-none absolute -bottom-40 -left-24 -z-10 h-[28rem] w-[28rem] rounded-full bg-accent/30 blur-3xl"></div>
 
             <header class="mx-auto flex max-w-6xl items-center justify-between px-6 py-6">
@@ -36,7 +36,7 @@
                     <span class="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-medium text-sidebar-fg ring-1 ring-white/15">
                         <x-icon name="sparkles" class="h-4 w-4 text-accent" /> Certificate courses from every department
                     </span>
-                    <h1 class="mt-6 text-4xl font-semibold leading-tight tracking-tight text-white sm:text-6xl">Learn, pass the quiz,<br><span class="bg-gradient-to-r from-white to-accent bg-clip-text text-transparent">earn your certificate.</span></h1>
+                    <h1 class="mt-6 font-display text-5xl font-semibold leading-tight tracking-tight text-white sm:text-6xl">Learn, pass the quiz,<br><span class="bg-gradient-to-r from-white to-teal-300 bg-clip-text text-transparent">earn your certificate.</span></h1>
                     <p class="mt-6 max-w-xl text-lg text-sidebar-fg">Short video courses created by your college's departments. Watch at your own pace, test what you've learned and download a certificate with your score.</p>
                     <div class="mt-10 flex flex-wrap gap-3">
                         <a href="{{ route('login') }}" class="btn bg-white px-6 py-3 text-base text-slate-900 hover:bg-slate-100">Start learning</a>

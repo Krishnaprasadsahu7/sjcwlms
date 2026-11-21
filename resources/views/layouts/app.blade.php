@@ -8,7 +8,7 @@
         <title>{{ \App\Support\Settings::get('college_name') }}</title>
 
         <link rel="preconnect" href="https://fonts.bunny.net">
-        <link href="https://fonts.bunny.net/css?family=inter:400,500,600,700&display=swap" rel="stylesheet" />
+        <link href="https://fonts.bunny.net/css?family=plus-jakarta-sans:400,500,600,700|fraunces:500,600,700&display=swap" rel="stylesheet" />
 
         @vite(['resources/css/app.css', 'resources/js/app.js'])
     </head>
@@ -21,7 +21,7 @@
                      x-transition:enter="transition ease-out duration-200" x-transition:enter-start="-translate-x-full" x-transition:enter-end="translate-x-0"
                      x-transition:leave="transition ease-in duration-150" x-transition:leave-start="translate-x-0" x-transition:leave-end="-translate-x-full"
                      class="fixed inset-y-0 left-0 flex w-72 max-w-[85%]">
-                    <div class="flex grow flex-col bg-sidebar">
+                    <div class="flex grow flex-col bg-side">
                         <div class="flex justify-end p-3">
                             <button type="button" @click="sidebar = false" class="rounded-lg p-2 text-sidebar-fg hover:bg-white/10" aria-label="Close menu">
                                 <x-icon name="x" />
@@ -33,8 +33,10 @@
             </div>
 
             {{-- Desktop sidebar --}}
-            <aside class="hidden lg:fixed lg:inset-y-0 lg:z-40 lg:flex lg:w-64 lg:flex-col bg-sidebar">
-                @include('layouts.navigation')
+            <aside class="hidden overflow-hidden lg:fixed lg:inset-y-0 lg:z-40 lg:flex lg:w-64 lg:flex-col bg-side">
+                <div class="pointer-events-none absolute -left-20 top-1/3 h-64 w-64 rounded-full bg-fuchsia-500/20 blur-3xl"></div>
+                <div class="pointer-events-none absolute -bottom-20 -right-16 h-56 w-56 rounded-full bg-teal-400/15 blur-3xl"></div>
+                <div class="relative flex h-full flex-col">@include('layouts.navigation')</div>
             </aside>
 
             <div class="lg:pl-64">

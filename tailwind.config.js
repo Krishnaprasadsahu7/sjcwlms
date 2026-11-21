@@ -16,19 +16,22 @@ export default {
     theme: {
         extend: {
             fontFamily: {
-                sans: ['Inter', ...defaultTheme.fontFamily.sans],
+                sans: ['"Plus Jakarta Sans"', ...defaultTheme.fontFamily.sans],
+                display: ['Fraunces', ...defaultTheme.fontFamily.serif],
             },
             colors: {
                 primary: { DEFAULT: token('primary'), fg: token('primary-fg') },
+                secondary: token('secondary'),
                 accent: token('accent'),
-                sidebar: { DEFAULT: token('sidebar'), fg: token('sidebar-fg') },
+                sidebar: { DEFAULT: token('sidebar'), 2: token('sidebar-2'), fg: token('sidebar-fg') },
                 page: token('page'),
                 success: token('success'),
                 warning: token('warning'),
                 danger: token('danger'),
             },
             boxShadow: {
-                card: '0 1px 2px 0 rgb(15 23 42 / 0.04), 0 1px 3px 0 rgb(15 23 42 / 0.06)',
+                card: '0 1px 2px 0 rgb(30 27 75 / 0.04), 0 8px 24px -12px rgb(30 27 75 / 0.12)',
+                glow: '0 10px 30px -10px rgb(var(--c-primary) / 0.55)',
             },
         },
     },

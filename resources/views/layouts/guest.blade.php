@@ -8,7 +8,7 @@
         <title>{{ \App\Support\Settings::get('college_name') }}</title>
 
         <link rel="preconnect" href="https://fonts.bunny.net">
-        <link href="https://fonts.bunny.net/css?family=inter:400,500,600,700&display=swap" rel="stylesheet" />
+        <link href="https://fonts.bunny.net/css?family=plus-jakarta-sans:400,500,600,700|fraunces:500,600,700&display=swap" rel="stylesheet" />
 
         @vite(['resources/css/app.css', 'resources/js/app.js'])
     </head>
@@ -16,9 +16,9 @@
         @php($college = \App\Support\Settings::get('college_name'))
         <div class="flex min-h-full">
             {{-- Brand panel --}}
-            <div class="relative hidden w-0 flex-1 overflow-hidden bg-sidebar lg:flex lg:flex-col lg:justify-between lg:p-12">
-                <div class="pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full bg-primary/40 blur-3xl"></div>
-                <div class="pointer-events-none absolute -bottom-32 -left-16 h-96 w-96 rounded-full bg-accent/30 blur-3xl"></div>
+            <div class="relative hidden w-0 flex-1 overflow-hidden bg-hero lg:flex lg:flex-col lg:justify-between lg:p-12">
+                <div class="pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full bg-fuchsia-400/40 blur-3xl"></div>
+                <div class="pointer-events-none absolute -bottom-32 -left-16 h-96 w-96 rounded-full bg-teal-300/30 blur-3xl"></div>
 
                 <a href="/" class="relative flex items-center gap-3">
                     <x-application-logo class="h-11 w-11" />
@@ -26,7 +26,7 @@
                 </a>
 
                 <div class="relative max-w-md">
-                    <h2 class="text-4xl font-semibold leading-tight tracking-tight text-white">Learn at your pace.<br>Earn certificates that count.</h2>
+                    <h2 class="font-display text-5xl font-semibold leading-tight tracking-tight text-white">Learn at your pace.<br>Earn certificates that count.</h2>
                     <p class="mt-4 text-base text-sidebar-fg">Watch lessons from your department, pass the quiz and download your certificate in one place.</p>
 
                     <dl class="mt-10 grid grid-cols-3 gap-4">

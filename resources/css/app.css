@@ -7,70 +7,98 @@
  * Phase 5's Appearance screen will override these per college.
  */
 :root {
-    --c-primary: 67 56 202;      /* indigo  #4338CA */
+    --c-primary: 124 58 237;     /* violet  #7C3AED */
     --c-primary-fg: 255 255 255;
-    --c-accent: 13 148 136;      /* teal    #0D9488 */
-    --c-sidebar: 30 27 75;       /* night   #1E1B4B */
-    --c-sidebar-fg: 199 210 254;
-    --c-page: 244 246 251;
-    --c-success: 22 163 74;
+    --c-secondary: 219 39 119;   /* fuchsia #DB2777 */
+    --c-accent: 20 184 166;      /* teal    #14B8A6 */
+    --c-sidebar: 30 16 72;       /* plum    #1E1048 */
+    --c-sidebar-2: 59 24 112;    /* grape   #3B1870 */
+    --c-sidebar-fg: 221 214 254;
+    --c-page: 248 247 252;
+    --c-success: 5 150 105;
     --c-warning: 217 119 6;
-    --c-danger: 220 38 38;
+    --c-danger: 225 29 72;
 }
 
 @layer base {
-    body { @apply bg-page text-slate-800; }
+    body {
+        @apply bg-page text-slate-700;
+        background-image:
+            radial-gradient(60rem 30rem at 100% -10%, rgb(var(--c-primary) / 0.10), transparent 60%),
+            radial-gradient(50rem 26rem at -10% 0%, rgb(var(--c-accent) / 0.09), transparent 60%),
+            radial-gradient(40rem 24rem at 60% 110%, rgb(var(--c-secondary) / 0.07), transparent 60%);
+        background-attachment: fixed;
+    }
     h1, h2, h3 { @apply text-slate-900; }
 }
 
 @layer components {
+    /* Brand gradients */
+    .bg-brand { background-image: linear-gradient(135deg, rgb(var(--c-primary)), rgb(var(--c-secondary))); }
+    .bg-hero { background-image: linear-gradient(120deg, rgb(var(--c-sidebar)) 0%, rgb(var(--c-sidebar-2)) 40%, rgb(var(--c-primary)) 78%, rgb(var(--c-secondary)) 115%); }
+    .bg-side { background-image: linear-gradient(180deg, rgb(var(--c-sidebar)) 0%, rgb(var(--c-sidebar-2)) 100%); }
+    .text-brand { @apply bg-clip-text text-transparent; background-image: linear-gradient(90deg, rgb(var(--c-primary)), rgb(var(--c-secondary))); }
+
     /* Surfaces */
-    .card { @apply bg-white rounded-2xl shadow-card ring-1 ring-slate-900/5; }
+    .card { @apply bg-white/90 backdrop-blur rounded-2xl shadow-card ring-1 ring-slate-900/[0.06]; }
     .card-body { @apply p-6; }
-    .page-title { @apply text-xl font-semibold tracking-tight text-slate-900; }
+    .page-title { @apply font-display text-3xl font-semibold tracking-tight text-slate-900; }
     .page-subtitle { @apply mt-1 text-sm text-slate-500; }
+    .section-title { @apply font-display text-lg font-semibold text-slate-900; }
 
     /* Buttons */
-    .btn { @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed; }
-    .btn-primary { @apply btn bg-primary text-primary-fg shadow-sm hover:bg-primary/90 focus-visible:ring-primary; }
-    .btn-secondary { @apply btn bg-white text-slate-700 ring-1 ring-inset ring-slate-300 hover:bg-slate-50 focus-visible:ring-primary; }
+    .btn { @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed; }
+    .btn-primary { @apply btn bg-brand text-primary-fg shadow-glow hover:brightness-110 hover:-translate-y-px focus-visible:ring-primary; }
+    .btn-secondary { @apply btn bg-white text-slate-700 ring-1 ring-inset ring-slate-200 hover:bg-slate-50 hover:ring-primary/30 focus-visible:ring-primary; }
     .btn-danger { @apply btn bg-danger text-white shadow-sm hover:bg-danger/90 focus-visible:ring-danger; }
     .btn-sm { @apply px-3 py-1.5 text-xs; }
-    .link-action { @apply text-sm font-medium text-primary hover:text-primary/80 hover:underline underline-offset-2; }
-    .link-danger { @apply text-sm font-medium text-danger hover:text-danger/80 hover:underline underline-offset-2; }
+    .link-action { @apply text-sm font-semibold text-primary hover:text-secondary transition; }
+    .link-danger { @apply text-sm font-semibold text-danger hover:text-danger/80 transition; }
 
     /* Forms */
-    .form-label { @apply block text-sm font-medium text-slate-700; }
-    .form-input { @apply mt-1 block w-full rounded-lg border-slate-300 bg-white text-sm shadow-sm placeholder:text-slate-400 focus:border-primary focus:ring-primary; }
+    .form-label { @apply block text-sm font-semibold text-slate-700; }
+    .form-input { @apply mt-1 block w-full rounded-xl border-slate-200 bg-white text-sm shadow-sm placeholder:text-slate-400 focus:border-primary focus:ring-4 focus:ring-primary/15; }
     .form-hint { @apply mt-1 text-xs text-slate-500; }
-    .form-check { @apply rounded border-slate-300 text-primary focus:ring-primary; }
+    .form-check { @apply rounded-md border-slate-300 text-primary focus:ring-primary/30; }
 
     /* Tables */
-    .table-wrap { @apply bg-white rounded-2xl shadow-card ring-1 ring-slate-900/5 overflow-x-auto; }
-    .data-table { @apply min-w-full divide-y divide-slate-200 text-sm; }
-    .data-table thead { @apply bg-slate-50; }
-    .data-table th { @apply px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500 whitespace-nowrap; }
-    .data-table td { @apply px-4 py-3 text-slate-700 align-middle; }
-    .data-table tbody { @apply divide-y divide-slate-100 bg-white; }
-    .data-table tbody tr { @apply transition hover:bg-slate-50; }
+    .table-wrap { @apply bg-white/90 backdrop-blur rounded-2xl shadow-card ring-1 ring-slate-900/[0.06] overflow-x-auto; }
+    .data-table { @apply min-w-full divide-y divide-slate-100 text-sm; }
+    .data-table thead { background-image: linear-gradient(90deg, rgb(var(--c-primary) / 0.07), rgb(var(--c-secondary) / 0.05)); }
+    .data-table th { @apply px-5 py-3.5 text-left text-[11px] font-bold uppercase tracking-wider text-primary whitespace-nowrap; }
+    .data-table td { @apply px-5 py-3.5 text-slate-600 align-middle; }
+    .data-table tbody { @apply divide-y divide-slate-100; }
+    .data-table tbody tr { @apply transition hover:bg-primary/[0.03]; }
 
     /* Badges */
-    .badge { @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset; }
-    .badge-success { @apply badge bg-success/10 text-success ring-success/20; }
-    .badge-warning { @apply badge bg-warning/10 text-warning ring-warning/20; }
-    .badge-danger { @apply badge bg-danger/10 text-danger ring-danger/20; }
-    .badge-neutral { @apply badge bg-slate-100 text-slate-600 ring-slate-500/10; }
-    .badge-primary { @apply badge bg-primary/10 text-primary ring-primary/20; }
+    .badge { @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset; }
+    .badge-success { @apply badge bg-emerald-50 text-emerald-700 ring-emerald-600/20; }
+    .badge-warning { @apply badge bg-amber-50 text-amber-700 ring-amber-600/20; }
+    .badge-danger { @apply badge bg-rose-50 text-rose-700 ring-rose-600/20; }
+    .badge-neutral { @apply badge bg-slate-100 text-slate-600 ring-slate-500/15; }
+    .badge-primary { @apply badge bg-violet-50 text-violet-700 ring-violet-600/20; }
+    .badge-pink { @apply badge bg-fuchsia-50 text-fuchsia-700 ring-fuchsia-600/20; }
+    .badge-sky { @apply badge bg-sky-50 text-sky-700 ring-sky-600/20; }
 
     /* Alerts */
-    .alert { @apply flex items-start gap-3 rounded-xl px-4 py-3 text-sm ring-1 ring-inset; }
-    .alert-success { @apply alert bg-success/10 text-success ring-success/20; }
-    .alert-danger { @apply alert bg-danger/10 text-danger ring-danger/20; }
-    .alert-warning { @apply alert bg-warning/10 text-warning ring-warning/20; }
+    .alert { @apply flex items-start gap-3 rounded-xl px-4 py-3 text-sm font-medium ring-1 ring-inset; }
+    .alert-success { @apply alert bg-emerald-50 text-emerald-800 ring-emerald-600/20; }
+    .alert-danger { @apply alert bg-rose-50 text-rose-800 ring-rose-600/20; }
+    .alert-warning { @apply alert bg-amber-50 text-amber-800 ring-amber-600/20; }
+
+    /* Colourful icon tiles (stat cards, quick actions, avatars) */
+    .tile { @apply flex shrink-0 items-center justify-center rounded-xl text-white shadow-lg; }
+    .tile-violet { @apply tile bg-gradient-to-br from-violet-500 to-indigo-600 shadow-violet-500/30; }
+    .tile-teal { @apply tile bg-gradient-to-br from-teal-400 to-emerald-600 shadow-teal-500/30; }
+    .tile-amber { @apply tile bg-gradient-to-br from-amber-400 to-orange-500 shadow-amber-500/30; }
+    .tile-rose { @apply tile bg-gradient-to-br from-pink-500 to-rose-600 shadow-rose-500/30; }
+    .tile-sky { @apply tile bg-gradient-to-br from-sky-400 to-blue-600 shadow-sky-500/30; }
+    .tile-fuchsia { @apply tile bg-gradient-to-br from-fuchsia-500 to-purple-600 shadow-fuchsia-500/30; }
 
     /* Sidebar */
-    .side-link { @apply flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-sidebar-fg transition hover:bg-white/10 hover:text-white; }
-    .side-link-active { @apply bg-white/15 text-white; }
+    .side-link { @apply relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-sidebar-fg/85 transition hover:bg-white/[0.08] hover:text-white; }
+    .side-link-active { @apply bg-white/[0.12] text-white shadow-inner ring-1 ring-white/10; }
+    .side-link-active::before { content: ""; @apply absolute -left-4 top-2 bottom-2 w-1 rounded-r-full bg-gradient-to-b from-teal-300 to-fuchsia-400; }
 
     /*
      * Safety net: plain form controls inside the app content pick up the
@@ -79,8 +107,8 @@
     .app-content input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=hidden]):not(.form-input),
     .app-content select:not(.form-input),
     .app-content textarea:not(.form-input) {
-        @apply rounded-lg border-slate-300 text-sm shadow-sm focus:border-primary focus:ring-primary;
+        @apply rounded-xl border-slate-200 text-sm shadow-sm focus:border-primary focus:ring-4 focus:ring-primary/15;
     }
-    .app-content input[type=checkbox] { @apply rounded border-slate-300 text-primary focus:ring-primary; }
-    .app-content input[type=file] { @apply block text-sm text-slate-600 file:mr-4 file:rounded-lg file:border-0 file:bg-primary/10 file:px-4 file:py-2 file:text-sm file:font-semibold file:text-primary hover:file:bg-primary/20; }
+    .app-content input[type=checkbox] { @apply rounded-md border-slate-300 text-primary focus:ring-primary/30; }
+    .app-content input[type=file] { @apply block text-sm text-slate-600 file:mr-4 file:rounded-xl file:border-0 file:bg-violet-50 file:px-4 file:py-2 file:text-sm file:font-semibold file:text-violet-700 hover:file:bg-violet-100; }
 }

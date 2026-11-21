@@ -48,7 +48,7 @@
             @endif
             @if ($result->skipped)
                 <div class="table-wrap">
-                    <div class="border-b border-slate-100 px-6 py-4"><h2 class="text-base font-semibold">Skipped rows: {{ count($result->skipped) }}</h2></div>
+                    <div class="border-b border-slate-100 px-6 py-4"><h2 class="section-title">Skipped rows: {{ count($result->skipped) }}</h2></div>
                     <table class="data-table">
                         <thead><tr><th>Row</th><th>Reason</th></tr></thead>
                         <tbody>

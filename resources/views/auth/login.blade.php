@@ -1,5 +1,5 @@
 <x-guest-layout>
-    <h1 class="text-2xl font-semibold tracking-tight text-slate-900">Welcome back</h1>
+    <h1 class="font-display text-3xl font-semibold tracking-tight text-slate-900">Welcome back</h1>
     <p class="mt-2 text-sm text-slate-500">Sign in to continue to your courses.</p>
 
     <x-auth-session-status class="mt-6" :status="session('status')" />

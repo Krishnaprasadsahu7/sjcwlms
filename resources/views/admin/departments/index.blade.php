@@ -20,7 +20,7 @@
                                 @if ($d->logo_path)
                                     <img src="{{ asset('storage/'.$d->logo_path) }}" alt="" class="h-9 w-9 rounded-lg object-contain ring-1 ring-slate-200">
                                 @else
-                                    <span class="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary"><x-icon name="building" class="h-5 w-5" /></span>
+                                    <span class="{{ ['tile-violet', 'tile-rose', 'tile-teal', 'tile-amber', 'tile-sky', 'tile-fuchsia'][$loop->index % 6] }} h-10 w-10"><x-icon name="building" class="h-5 w-5" /></span>
                                 @endif
                                 <span class="font-medium text-slate-900">{{ $d->name }}</span>
                             </div>
