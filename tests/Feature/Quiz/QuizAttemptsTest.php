@@ -230,3 +230,14 @@ it('stamps submitted_at with now for a submit at exactly expires_at', function (
     $graded = $this->svc->submit($a, [$this->q2->id => ['apple']], $at);
     expect($graded->marks_obtained)->toBe(1)->and($graded->submitted_at->equalTo($at))->toBeTrue();
 });
+
+it('reports passed before lessons or questions, once nothing is open', function () {
+    $a = $this->svc->start($this->enrollment, now());
+    $this->svc->submit($a, [$this->q1->id => [($this->trueId)($a)], $this->q2->id => ['apple']], now());
+    $this->course->questions()->delete();
+    expect($this->svc->availability($this->enrollment->fresh(), now())->reason)->toBe('passed');
+    $this->enrollment->update(['completed_lessons_at' => null]);
+    expect($this->svc->availability($this->enrollment->fresh(), now())->reason)->toBe('passed');
+    $this->course->update(['status' => \App\Enums\CourseStatus::Draft]);
+    expect($this->svc->availability($this->enrollment->fresh()->load('course'), now())->reason)->toBe('draft');
+});

@@ -8,6 +8,7 @@ use App\Models\Course;
 use App\Models\Question;
 use App\Models\QuizAnswer;
 use App\Models\QuizAttempt;
+use App\Services\Quiz\QuizAttempts;
 use App\Services\Quiz\QuizRegrader;
 use App\Support\AnswerMatcher;
 use App\Support\QuizReview;
@@ -22,9 +23,10 @@ use Illuminate\View\View;
 /** Course staff review quiz attempts and accept typed answers the bank missed. */
 class QuizResultController extends Controller
 {
-    public function index(Request $request, Course $course): View
+    public function index(Request $request, Course $course, QuizAttempts $quiz): View
     {
         Gate::authorize('update', $course);
+        $quiz->finalizeExpiredForCourse($course, now());
         $data = $request->validate([
             'status' => ['nullable', 'in:passed,failed'],
             'q' => ['nullable', 'string', 'max:100'],
@@ -74,12 +76,15 @@ class QuizResultController extends Controller
         ]);
     }
 
-    public function show(QuizAttempt $attempt): View
+    public function show(QuizAttempt $attempt, QuizAttempts $quiz): View
     {
         $attempt->load('enrollment.user.department', 'enrollment.course.department');
         $enrollment = $attempt->enrollment;
         $course = $enrollment->course;
         Gate::authorize('update', $course);
+        if ($quiz->finalizeExpiredForCourse($course, now()) > 0) {
+            $attempt->refresh();
+        }
         abort_if($attempt->isOpen(), 404);
 
         $answers = $attempt->answers()->get()->keyBy('question_id');

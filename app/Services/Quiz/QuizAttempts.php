@@ -3,11 +3,13 @@
 namespace App\Services\Quiz;
 
 use App\Enums\CourseStatus;
+use App\Models\Course;
 use App\Models\Enrollment;
 use App\Models\Question;
 use App\Models\QuizAnswer;
 use App\Models\QuizAttempt;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -37,14 +39,15 @@ class QuizAttempts
             return new QuizAvailability(true, null, $open, $used);
         }
 
+        // A pass stands even if lessons are added or the question bank is removed later.
+        if ($e->passed_at !== null) {
+            return new QuizAvailability(false, 'passed', attemptsUsed: $used);
+        }
         if ($e->completed_lessons_at === null) {
             return new QuizAvailability(false, 'lessons_incomplete', attemptsUsed: $used);
         }
         if (! $course->questions()->exists()) {
             return new QuizAvailability(false, 'no_questions', attemptsUsed: $used);
-        }
-        if ($e->passed_at !== null) {
-            return new QuizAvailability(false, 'passed', attemptsUsed: $used);
         }
         if ($course->max_attempts !== null && $used >= $course->max_attempts) {
             return new QuizAvailability(false, 'max_attempts', attemptsUsed: $used);
@@ -186,6 +189,38 @@ class QuizAttempts
         $e->attempts()->whereNull('submitted_at')->whereNotNull('expires_at')->get()
             ->filter(fn (QuizAttempt $a) => $this->pastGrace($a, $now))
             ->each(fn (QuizAttempt $a) => $this->submit($a, null, $now));
+    }
+
+    /**
+     * Submit every open attempt of the course's enrolments whose grace period has passed,
+     * so staff pages show abandoned attempts graded. Call outside any transaction.
+     *
+     * @return int the number of attempts finalised
+     */
+    public function finalizeExpiredForCourse(Course $course, CarbonInterface $now): int
+    {
+        return $this->finalizeExpiredForCourses(Course::query()->whereKey($course->getKey()), $now);
+    }
+
+    /**
+     * As finalizeExpiredForCourse(), for every course in the query, with one query for the candidates.
+     *
+     * @param  Builder<Course>  $courses
+     */
+    public function finalizeExpiredForCourses(Builder $courses, CarbonInterface $now): int
+    {
+        $expired = QuizAttempt::query()
+            ->whereNull('submitted_at')
+            ->whereNotNull('expires_at')
+            ->where('expires_at', '<', $now->copy()->subSeconds(self::GRACE_SECONDS))
+            ->whereIn('enrollment_id', Enrollment::query()->select('id')
+                ->whereIn('course_id', $courses->clone()->select('courses.id')))
+            ->get();
+
+        // submit() re-checks the attempt under lock, so one finished meanwhile is left untouched.
+        $expired->each(fn (QuizAttempt $a) => $this->submit($a, null, $now));
+
+        return $expired->count();
     }
 
     /** Stamp passed_at from the earliest passing attempt, once. */

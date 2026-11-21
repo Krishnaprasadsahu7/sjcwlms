@@ -7,6 +7,7 @@ use App\Models\Course;
 use App\Models\Department;
 use App\Services\LearnerExport;
 use App\Services\LearnerReport;
+use App\Services\Quiz\QuizAttempts;
 use App\Support\Audit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -44,6 +45,8 @@ class LearnerController extends Controller
     {
         Gate::authorize('viewLearners', $course);
         $filters = $this->filters($request);
+        // Abandoned timed attempts are graded before the report reads quiz status.
+        app(QuizAttempts::class)->finalizeExpiredForCourse($course, now());
         $report = LearnerReport::forCourse($course);
         $summary = $report->summary();
 
@@ -60,6 +63,8 @@ class LearnerController extends Controller
     {
         Gate::authorize('viewLearners', $course);
         $filters = $this->filters($request);
+        // Abandoned timed attempts are graded before the report reads quiz status.
+        app(QuizAttempts::class)->finalizeExpiredForCourse($course, now());
         Audit::log('learners.exported', $course, array_filter(['scope' => 'course'] + $filters, fn ($v) => $v !== null && $v !== ''));
 
         return LearnerExport::download(LearnerReport::forCourse($course)->rows($filters), false, 'learners-'.$course->slug.'-'.now()->format('Y-m-d').'.xlsx');
@@ -80,6 +85,8 @@ class LearnerController extends Controller
                 $courses->where('department_id', $department->id);
             }
         }
+
+        app(QuizAttempts::class)->finalizeExpiredForCourses($courses, now());
 
         return [new LearnerReport($courses), $department];
     }

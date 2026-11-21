@@ -107,3 +107,12 @@ it('shows answers after passing when the setting is after_pass, and hides them f
     $this->actingAs($other)->postJson(route('student.quiz.save', $attempt), ['answers' => []])->assertNotFound();
     $this->actingAs($other)->get(route('student.quiz.result', $attempt))->assertNotFound();
 });
+
+it('still shows a passed student their pass after the question bank is removed', function () {
+    $this->actingAs($this->student)->post(route('student.quiz.start', $this->course));
+    $this->actingAs($this->student)->post(route('student.quiz.submit', QuizAttempt::first()), ['answers' => [$this->q->id => ['zucchinisecret']]]);
+    $this->course->questions()->delete();
+    expect(Question::withTrashed()->find($this->q->id)->trashed())->toBeTrue();
+    $this->actingAs($this->student)->get(route('student.courses.show', $this->course))
+        ->assertSee('Passed!')->assertDontSee('Quiz coming soon');
+});
