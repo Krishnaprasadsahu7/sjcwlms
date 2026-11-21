@@ -37,7 +37,8 @@
     $initial = [
         'type' => $type,
         'text' => old('text', $q?->text ?? ''),
-        'allowMultiple' => (bool) old('allow_multiple', $q?->allow_multiple ?? false),
+        // After a failed save the old input is authoritative: an unticked toggle sends only the hidden 0.
+        'allowMultiple' => old('type') !== null ? filter_var(old('allow_multiple'), FILTER_VALIDATE_BOOLEAN) : (bool) ($q?->allow_multiple ?? false),
         'options' => $options,
         'tf' => $tf,
         'blanks' => $blanks,
@@ -129,6 +130,7 @@
                                     <span class="block text-xs text-slate-500">Students must pick every correct option, and no wrong ones.</span>
                                 </span>
                                 <span class="relative inline-flex shrink-0">
+                                    <input type="hidden" name="allow_multiple" value="0">
                                     <input type="checkbox" name="allow_multiple" value="1" x-model="allowMultiple" @change="onMultipleChange()" class="peer sr-only" role="switch">
                                     <span class="h-6 w-11 rounded-full bg-slate-200 transition peer-checked:bg-primary peer-focus-visible:ring-4 peer-focus-visible:ring-primary/20"></span>
                                     <span class="pointer-events-none absolute start-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition peer-checked:translate-x-5"></span>
@@ -190,6 +192,10 @@
                     <template x-if="type === 'fill_blank'">
                         <div class="space-y-4">
                             <p x-show="err('blanks')" x-text="err('blanks')" class="text-sm text-danger" role="alert"></p>
+                            <div x-show="blanksChanged && blankCount > 0" class="alert-warning" role="status" style="display: none">
+                                <x-icon name="clock" class="h-5 w-5 shrink-0" />
+                                <span>Blanks changed. Check each blank's answers: they are kept in order (first box, second box, ...), not moved with the text.</span>
+                            </div>
                             <template x-if="blankCount === 0">
                                 <div class="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500">
                                     Add ___ to the question to create a blank. A box for its accepted answers will appear here.

@@ -99,3 +99,30 @@ it('replaces options and answers when a question changes type', function () {
     expect($q->options()->count())->toBe(0)->and((float) $q->numeric_tolerance)->toBe(0.5)
         ->and($q->toSnapshot()['blanks'])->toBe([['Cat', 'kitten'], ['10']]);
 });
+
+it('requires a correct option and keeps the multiple-answer toggle off after a failed save', function () {
+    $this->actingAs($this->admin)->post(route('admin.courses.questions.store', $this->course), [
+        'type' => 'mcq', 'text' => 'Pick', 'marks' => 1, 'allow_multiple' => '0', 'options' => [['text' => 'a'], ['text' => 'b']],
+    ])->assertSessionHasErrors('options');
+    $this->actingAs($this->admin)->post(route('admin.courses.questions.store', $this->course), [
+        'type' => 'mcq', 'text' => 'Pick', 'marks' => 1, 'allow_multiple' => '1', 'options' => [['text' => 'a'], ['text' => 'b']],
+    ])->assertSessionHasErrors('options');
+
+    $q = Question::factory()->for($this->course)->mcq(['a' => true, 'b' => true], true)->create();
+    $edit = route('admin.questions.edit', $q);
+    $q2 = chr(92).'u0022'; // @js() writes a double quote as backslash-u0022
+    [$off, $on] = ["allowMultiple{$q2}:false", "allowMultiple{$q2}:true"];
+    // The toggle is switched off (nothing sent for it) and another field is invalid.
+    $this->actingAs($this->admin)->from($edit)->followingRedirects()->put(route('admin.questions.update', $q), [
+        'type' => 'mcq', 'text' => 'Pick', 'marks' => 0,
+        'options' => [['text' => 'a', 'correct' => 1], ['text' => 'b']],
+    ])->assertOk()->assertSee($off, false)->assertDontSee($on, false);
+    expect($q->fresh()->allow_multiple)->toBeTrue();
+
+    $this->actingAs($this->admin)->put(route('admin.questions.update', $q), [
+        'type' => 'mcq', 'text' => 'Pick', 'marks' => 1, 'allow_multiple' => '0',
+        'options' => [['text' => 'a', 'correct' => 1], ['text' => 'b']],
+    ])->assertSessionHasNoErrors();
+    expect($q->fresh()->allow_multiple)->toBeFalse();
+    $this->actingAs($this->admin)->get($edit)->assertSee($off, false);
+});

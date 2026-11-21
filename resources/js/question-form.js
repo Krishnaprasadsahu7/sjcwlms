@@ -3,28 +3,53 @@ const MAX_OPTIONS = 6;
 const MAX_BLANKS = 10;
 const BLANK = /_{3,}/g;
 
+function countBlanks(text) {
+    return ((text || '').match(BLANK) || []).length;
+}
+
+// Grow the answers list to cover every blank. It never shrinks, so an answer comes back
+// if its blank is removed and typed again.
+function padBlanks(blanks, text) {
+    const n = Math.min(countBlanks(text), MAX_BLANKS);
+    while (blanks.length < n) blanks.push('');
+    return blanks;
+}
+
 export default function questionForm(initial) {
+    const text = initial.text || '';
+    const blanks = padBlanks(Array.isArray(initial.blanks) ? initial.blanks.map((b) => b || '') : [], text);
+
     return {
         type: initial.type || 'mcq',
-        text: initial.text || '',
+        text,
         allowMultiple: !!initial.allowMultiple,
-        options: (initial.options && initial.options.length ? initial.options : [{ text: '', correct: true }, { text: '', correct: false }])
+        // A new question starts with nothing marked correct, so the author has to choose.
+        options: (initial.options && initial.options.length ? initial.options : [{ text: '', correct: false }, { text: '', correct: false }])
             .map((o) => ({ text: o.text || '', correct: !!o.correct })),
         tf: initial.tf || '',
-        blanks: Array.isArray(initial.blanks) ? initial.blanks.map((b) => b || '') : [],
+        blanks,
+        loadedBlankCount: countBlanks(text),
+        blanksChanged: false,
         errors: initial.errors || {},
         maxOptions: MAX_OPTIONS,
         maxBlanks: MAX_BLANKS,
 
-        get blankCount() {
-            return (this.text.match(BLANK) || []).length;
+        init() {
+            this.$watch('text', (value) => {
+                padBlanks(this.blanks, value);
+                if (countBlanks(value) !== this.loadedBlankCount && this.blanks.some((b) => b.trim() !== '')) {
+                    this.blanksChanged = true;
+                }
+            });
         },
 
-        // Blocks to show: one per blank, capped at the server's limit.
+        get blankCount() {
+            return countBlanks(this.text);
+        },
+
+        // Blocks to show: one per blank, capped at the server's limit. Pure: the watcher pads the answers.
         get blankIndexes() {
-            const n = Math.min(this.blankCount, MAX_BLANKS);
-            while (this.blanks.length < n) this.blanks.push('');
-            return Array.from({ length: n }, (_, i) => i);
+            return Array.from({ length: Math.min(this.blankCount, MAX_BLANKS) }, (_, i) => i);
         },
 
         // The question text split around its blanks, for the live preview.
