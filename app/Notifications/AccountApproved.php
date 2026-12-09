@@ -10,6 +10,9 @@ use Illuminate\Notifications\Notification;
 
 class AccountApproved extends Notification implements ShouldQueue
 {
+    /** A queued email is dropped, not failed, when a model it needs was deleted before sending. */
+    public $deleteWhenMissingModels = true;
+
     use Queueable;
 
     public function __construct()

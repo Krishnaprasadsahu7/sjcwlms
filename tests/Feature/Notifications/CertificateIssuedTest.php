@@ -7,7 +7,11 @@ use App\Models\Department;
 use App\Models\Enrollment;
 use App\Models\Question;
 use App\Models\User;
+use App\Notifications\AccountApproved;
 use App\Notifications\CertificateIssued;
+use App\Notifications\QueuedResetPassword;
+use App\Notifications\VideosUnavailable;
+use App\Notifications\WeeklySummary;
 use App\Services\Certificates\CertificateIssuer;
 use App\Services\Certificates\CertificateRenderer;
 use App\Services\Quiz\QuizAttempts;
@@ -100,4 +104,19 @@ it('keeps both certificates when the reissue email cannot be dispatched', functi
     expect($new->is($old))->toBeFalse()->and(Certificate::count())->toBe(2);
     Storage::disk('local')->assertExists($old->pdf_path);
     Storage::disk('local')->assertExists($new->pdf_path);
+});
+
+it('links to My certificates instead of the download when the certificate was revoked before sending', function () {
+    ($this->pass)();
+    $cert = Certificate::sole();
+    $notification = new CertificateIssued($cert);
+    Certificate::whereKey($cert->id)->update(['revoked_at' => now()]);
+
+    expect($notification->toMail($this->student)->actionUrl)->toBe(route('student.certificates.index'));
+});
+
+it('drops queued notifications whose models were deleted', function () {
+    foreach ([CertificateIssued::class, AccountApproved::class, QueuedResetPassword::class, VideosUnavailable::class, WeeklySummary::class] as $class) {
+        expect((new ReflectionClass($class))->getDefaultProperties()['deleteWhenMissingModels'] ?? false)->toBeTrue();
+    }
 });

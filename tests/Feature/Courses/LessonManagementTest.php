@@ -193,3 +193,29 @@ it('treats a Data API duration outside 1..86400 as absent', function () {
         ->assertSessionHasNoErrors();
     expect($this->course->lessons()->first()->video_duration_seconds)->toBe(120);
 });
+
+it('clears the unavailable flag when the same link is saved again and the video is fine', function () {
+    $lesson = Lesson::factory()->for($this->course)->video(300)->create(['video_status' => 'unavailable', 'video_checked_at' => now()->subDay()]);
+    $url = 'https://youtu.be/'.$lesson->youtube_video_id;
+    $this->actingAs($this->admin)->put(route('admin.lessons.update', $lesson), ['title' => 'Same', 'youtube_url' => $url])
+        ->assertRedirect(route('admin.courses.edit', $this->course))->assertSessionHasNoErrors();
+    $lesson->refresh();
+    expect($lesson->video_status)->toBe('ok')->and($lesson->video_checked_at->isToday())->toBeTrue()->and($lesson->video_duration_seconds)->toBe(300);
+    $this->actingAs($this->admin)->get(route('admin.courses.edit', $this->course))->assertDontSee('Video unavailable');
+});
+
+it('keeps the flag and shows the reason when the same link is still unavailable', function () {
+    Http::swap(new Factory);
+    Http::fake(['www.youtube.com/oembed*' => Http::response('', 404)]);
+    $lesson = Lesson::factory()->for($this->course)->video(300)->create(['video_status' => 'unavailable']);
+    $this->actingAs($this->admin)->put(route('admin.lessons.update', $lesson), ['title' => 'Same', 'youtube_url' => 'https://youtu.be/'.$lesson->youtube_video_id])
+        ->assertSessionHasErrors('youtube_url');
+    expect($lesson->fresh()->video_status)->toBe('unavailable');
+});
+
+it('does not look up an unchanged ok video', function () {
+    $lesson = Lesson::factory()->for($this->course)->video(300)->create(['video_status' => 'ok']);
+    Http::fake(fn () => throw new RuntimeException('no lookup expected'));
+    $this->actingAs($this->admin)->put(route('admin.lessons.update', $lesson), ['title' => 'Same', 'youtube_url' => 'https://youtu.be/'.$lesson->youtube_video_id])
+        ->assertSessionHasNoErrors();
+});

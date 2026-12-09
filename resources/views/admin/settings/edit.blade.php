@@ -35,7 +35,11 @@
             <dl class="mt-3 grid gap-3 text-sm sm:grid-cols-2">
                 <div><dt class="text-slate-500">Mailer</dt><dd class="font-medium text-slate-900">{{ $mailer }}</dd></div>
                 <div><dt class="text-slate-500">From address</dt><dd class="font-medium text-slate-900">{{ $mail_from }}</dd></div>
+                <div class="sm:col-span-2"><dt class="text-slate-500">Links in emails use</dt><dd class="font-medium text-slate-900">{{ $app_url }}</dd></div>
             </dl>
+            @if ($app_url_warning)
+                <p class="mt-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">Email links will point to this address, which is not a public https address. Set APP_URL in <code>.env</code> to the real site address (including any subfolder), then check APP_URL again here.</p>
+            @endif
             <p class="form-hint mt-3">Email is configured in the server <code>.env</code> file (MAIL_*), never here.</p>
             <form method="POST" action="{{ route('admin.settings.test-email') }}" class="mt-4">
                 @csrf

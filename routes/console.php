@@ -9,7 +9,7 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 // One cron line (`schedule:run`) drives everything; the database queue is drained every minute.
-Schedule::command('queue:work --stop-when-empty --max-time=50 --tries=3')
+Schedule::command('queue:work --stop-when-empty --max-time=50 --tries=5 --backoff=60,300,900')
     ->everyMinute()
     ->withoutOverlapping(10) // a 10-minute lock, so a killed scheduler can't stop email for the default 24 hours
     ->timezone(config('lms.schedule_timezone'));
@@ -17,7 +17,7 @@ Schedule::command('queue:work --stop-when-empty --max-time=50 --tries=3')
 // Daily YouTube re-check: flags private or missing lesson videos and emails each department once.
 Schedule::command('lms:recheck-videos')
     ->dailyAt('02:00')
-    ->withoutOverlapping()
+    ->withoutOverlapping(120)
     ->timezone(config('lms.schedule_timezone'));
 
 // Optional Monday summary for department admins (does nothing unless switched on in Settings).

@@ -11,6 +11,9 @@ use Illuminate\Notifications\Notification;
 
 class CertificateIssued extends Notification implements ShouldQueue
 {
+    /** A queued email is dropped, not failed, when a model it needs was deleted before sending. */
+    public $deleteWhenMissingModels = true;
+
     use Queueable;
 
     public function __construct(public Certificate $certificate, public bool $reissued = false)
@@ -25,6 +28,8 @@ class CertificateIssued extends Notification implements ShouldQueue
 
     public function toMail(object $notifiable): MailMessage
     {
+        // Re-read at send time: the certificate may have been revoked while the email waited in the queue.
+        $current = $this->certificate->fresh() ?? $this->certificate;
         $snapshot = $this->certificate->data_snapshot ?? [];
         $course = $snapshot['course_title'] ?? '';
 
@@ -32,7 +37,10 @@ class CertificateIssued extends Notification implements ShouldQueue
             ->subject('Your certificate for '.$course.($this->reissued ? ' has been reissued' : ''))
             ->line('Certificate number: '.$this->certificate->number)
             ->line('Score: '.($snapshot['score_marks'] ?? '').' ('.($snapshot['score_percent'] ?? '').')')
-            ->action('Download certificate', route('student.certificates.download', $this->certificate))
+            ->action(
+                $current->isRevoked() ? 'My certificates' : 'Download certificate',
+                $current->isRevoked() ? route('student.certificates.index') : route('student.certificates.download', $this->certificate)
+            )
             ->line('You can also find it under My certificates: '.route('student.certificates.index'))
             ->salutation('Regards, '.Settings::get('college_name'));
     }

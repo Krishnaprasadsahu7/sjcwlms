@@ -12,6 +12,9 @@ use Illuminate\Notifications\Notification;
 /** The optional Monday email to a department admin: the department's last seven days in a few lines. */
 class WeeklySummary extends Notification implements ShouldQueue
 {
+    /** A queued email is dropped, not failed, when a model it needs was deleted before sending. */
+    public $deleteWhenMissingModels = true;
+
     use Queueable;
 
     /** @param array{new_enrolments?: int, completed?: int, passed?: int, pass_rate?: int|null, flagged_videos?: int} $figures */

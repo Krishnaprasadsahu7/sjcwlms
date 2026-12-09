@@ -13,6 +13,9 @@ use Illuminate\Support\Collection;
 /** Sent once per department per re-check run, listing the lessons whose video newly became private or missing. */
 class VideosUnavailable extends Notification implements ShouldQueue
 {
+    /** A queued email is dropped, not failed, when a model it needs was deleted before sending. */
+    public $deleteWhenMissingModels = true;
+
     use Queueable;
 
     public function __construct(public Department $department, public Collection $lessons)

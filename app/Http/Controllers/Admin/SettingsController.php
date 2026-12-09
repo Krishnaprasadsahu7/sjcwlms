@@ -24,6 +24,9 @@ class SettingsController extends Controller
             'weekly_summary_enabled' => (bool) Settings::get('weekly_summary_enabled'),
             'mailer' => config('mail.default'),
             'mail_from' => config('mail.from.address'),
+            'app_url' => (string) config('app.url'),
+            'app_url_warning' => str_starts_with((string) config('app.url'), 'http://localhost')
+                || (str_starts_with((string) config('app.url'), 'http://') && ! app()->environment('local')),
             'domains' => implode("\n", (array) Settings::get('allowed_email_domains')),
         ]);
     }

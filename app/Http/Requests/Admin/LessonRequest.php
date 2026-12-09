@@ -80,7 +80,8 @@ class LessonRequest extends FormRequest
             $unchanged = $existing && $existing->youtube_video_id === $id;
 
             $apiDuration = null;
-            if (! $unchanged) {
+            // A flagged video is re-checked on save even when the link is the same, so fixing it on YouTube clears the flag.
+            if (! $unchanged || $existing->video_status === 'unavailable') {
                 try {
                     $this->videoInfo = app(VideoMetadata::class)->lookup($id);
                 } catch (VideoLookupException $e) {

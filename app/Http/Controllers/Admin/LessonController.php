@@ -134,6 +134,7 @@ class LessonController extends Controller
                 $lesson->video_title = $request->videoInfo->title;
                 $lesson->video_thumbnail = $request->videoInfo->thumbnailUrl;
                 $lesson->video_status = 'ok';
+                $lesson->video_checked_at = now();
             }
             $lesson->video_duration_seconds = $request->videoDuration;
         }

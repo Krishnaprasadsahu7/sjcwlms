@@ -55,3 +55,13 @@ it('seeds a usable local dataset', function () {
         ->and(User::where('role', 'student')->count())->toBe(10)
         ->and(Settings::get('allowed_email_domains'))->toBe(['college.test']);
 });
+
+it('shows the APP_URL that emails use, and warns when it is not a public https address', function () {
+    $admin = User::factory()->superAdmin()->create();
+    config(['app.url' => 'https://lms.college.edu/portal']);
+    $this->actingAs($admin)->get(route('admin.settings.edit'))
+        ->assertSee('Links in emails use')->assertSee('https://lms.college.edu/portal')->assertDontSee('check APP_URL');
+
+    config(['app.url' => 'http://localhost']);
+    $this->actingAs($admin)->get(route('admin.settings.edit'))->assertSee('http://localhost')->assertSee('check APP_URL');
+});

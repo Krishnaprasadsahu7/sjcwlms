@@ -43,7 +43,9 @@ it('schedules the queue worker and the jobs', function () {
             ->and($event->timezone)->toBe(config('lms.schedule_timezone'));
     }
     expect($events->first(fn ($e) => str_contains($e->command, 'queue:work'))->command)
-        ->toContain('--stop-when-empty')->toContain('--tries=3');
+        ->toContain('--stop-when-empty')->toContain('--tries=5')->toContain('--backoff=60,300,900');
+    expect($events->first(fn ($e) => str_contains($e->command, 'queue:work'))->expiresAt)->toBe(10)
+        ->and($events->first(fn ($e) => str_contains($e->command, 'lms:recheck-videos'))->expiresAt)->toBe(120);
 });
 
 it('sends a test email to the super admin and reports failure without secrets', function () {
