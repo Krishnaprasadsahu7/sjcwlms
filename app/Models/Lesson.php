@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Database\Factories\LessonFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -23,6 +24,7 @@ class Lesson extends Model
         'video_thumbnail',
         'video_duration_seconds',
         'video_status',
+        'video_checked_at',
         'notes_text',
         'notes_pdf_path',
     ];
@@ -32,6 +34,7 @@ class Lesson extends Model
         return [
             'position' => 'integer',
             'video_duration_seconds' => 'integer',
+            'video_checked_at' => 'datetime',
         ];
     }
 
@@ -43,6 +46,17 @@ class Lesson extends Model
     public function progress(): HasMany
     {
         return $this->hasMany(LessonProgress::class);
+    }
+
+    /** Lessons whose YouTube video was last found private or missing by the daily re-check. */
+    public function scopeVideoUnavailable(Builder $query): Builder
+    {
+        return $query->whereNotNull('youtube_video_id')->where('video_status', 'unavailable');
+    }
+
+    public function isVideoUnavailable(): bool
+    {
+        return $this->hasVideo() && $this->video_status === 'unavailable';
     }
 
     public function hasVideo(): bool

@@ -21,10 +21,10 @@ class YouTubeVideoMetadata implements VideoMetadata
         }
 
         if (in_array($response->status(), [401, 403], true)) {
-            throw new VideoLookupException('This video is private. Set it to Public or Unlisted on YouTube.');
+            throw new VideoUnavailableException('This video is private. Set it to Public or Unlisted on YouTube.');
         }
         if ($response->status() === 404) {
-            throw new VideoLookupException('Video not found. Check the link.');
+            throw new VideoUnavailableException('Video not found. Check the link.');
         }
         if (! $response->successful()) {
             throw $this->unreachable();

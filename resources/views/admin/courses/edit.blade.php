@@ -76,6 +76,9 @@
                             @endif
                             @if ($lesson->notes_pdf_path) · PDF @endif
                         </span>
+                        @if ($lesson->isVideoUnavailable())
+                            <span class="badge-danger ms-2" title="YouTube reports this video as private or missing. Set it to Public or Unlisted, or replace the link.">Video unavailable</span>
+                        @endif
                     </div>
                     <div class="flex items-center gap-3">
                         @foreach ([-1 => 'Move up', 1 => 'Move down'] as $dir => $label)

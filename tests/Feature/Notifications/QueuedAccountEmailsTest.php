@@ -33,8 +33,8 @@ it('queues the approval email', function () {
 
 it('schedules the queue worker and the jobs', function () {
     $events = collect(app(Schedule::class)->events());
-    // Tasks 3 and 5 add their entries here: ['lms:recheck-videos' => '0 2 * * *', 'lms:weekly-summary' => '0 8 * * 1']
-    $expected = ['queue:work' => '* * * * *'];
+    // Task 5 adds 'lms:weekly-summary' => '0 8 * * 1'
+    $expected = ['queue:work' => '* * * * *', 'lms:recheck-videos' => '0 2 * * *'];
 
     foreach ($expected as $command => $expression) {
         $matches = $events->filter(fn ($e) => str_contains($e->command, $command));

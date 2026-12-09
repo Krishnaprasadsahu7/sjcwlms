@@ -16,6 +16,11 @@
 
         <div class="grid gap-6 lg:grid-cols-3">
             <div class="space-y-6 lg:col-span-2">
+                @if ($lesson->isVideoUnavailable())
+                    <div class="alert-warning" role="status">
+                        <span>This video is currently unavailable on YouTube. Your department has been told.</span>
+                    </div>
+                @endif
                 @if ($lesson->hasVideo())
                     <div class="card overflow-hidden"
                          x-data="watchTracker"
