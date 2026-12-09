@@ -1,0 +1,74 @@
+<?php
+
+use App\Models\Certificate;
+use App\Models\CertificateTemplate;
+use App\Models\Course;
+use App\Models\Department;
+use App\Models\Enrollment;
+use App\Models\Question;
+use App\Models\User;
+use App\Notifications\CertificateIssued;
+use App\Services\Certificates\CertificateIssuer;
+use App\Services\Certificates\CertificateRenderer;
+use App\Services\Quiz\QuizAttempts;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Storage;
+
+beforeEach(function () {
+    Storage::fake('local');
+    config(['certificates.compress' => false]);
+    $this->travelTo(Carbon::parse('2026-11-21 10:00'));
+    $dept = Department::factory()->create(['code' => 'PHAR']);
+    $t = CertificateTemplate::factory()->for($dept)->withVersion()->create();
+    $dept->update(['default_template_id' => $t->id]);
+    $this->course = Course::factory()->for($dept)->published()->create(['pass_percent' => 50, 'title' => 'Pharmacology 101']);
+    $this->q = Question::factory()->for($this->course)->trueFalse(true)->create(['position' => 1]);
+    $this->student = User::factory()->create();
+    $this->enrollment = Enrollment::factory()->for($this->student)->for($this->course)->create(['completed_lessons_at' => now()]);
+    $this->pass = function () {
+        $svc = app(QuizAttempts::class);
+        $a = $svc->start($this->enrollment->fresh(), now());
+
+        return $svc->submit($a, [$this->q->id => [collect($a->questions_snapshot[0]['options'])->firstWhere('text', 'True')['id']]], now());
+    };
+});
+
+it('emails the student when a certificate is issued', function () {
+    Notification::fake();
+    ($this->pass)();
+    $cert = Certificate::sole();
+
+    Notification::assertSentTo($this->student, CertificateIssued::class, fn ($n) => $n->certificate->is($cert) && ! $n->reissued);
+    $mail = (new CertificateIssued($cert))->toMail($this->student);
+    expect($mail->subject)->toBe('Your certificate for Pharmacology 101')
+        ->and($mail->actionUrl)->toBe(route('student.certificates.download', $cert))
+        ->and(implode(' ', $mail->introLines))->toContain($cert->number);
+});
+
+it('emails the reissued certificate', function () {
+    ($this->pass)();
+    Notification::fake();
+    $new = app(CertificateIssuer::class)->reissue(Certificate::sole(), User::factory()->create());
+
+    Notification::assertSentTo($this->student, CertificateIssued::class, fn ($n) => $n->certificate->is($new) && $n->reissued);
+    expect((new CertificateIssued($new, true))->toMail($this->student)->subject)
+        ->toBe('Your certificate for Pharmacology 101 has been reissued');
+});
+
+it('sends nothing when rendering fails', function () {
+    Notification::fake();
+    $this->mock(CertificateRenderer::class)->shouldReceive('render')->andThrow(new RuntimeException('boom'));
+
+    expect(app(CertificateIssuer::class)->issueIfEligible($this->enrollment->fresh()))->toBeNull();
+    Notification::assertNothingSent();
+});
+
+it('does not email again on self-heal of an existing certificate', function () {
+    Notification::fake();
+    ($this->pass)();
+    $again = app(CertificateIssuer::class)->issueIfEligible($this->enrollment->fresh());
+
+    expect($again->is(Certificate::sole()))->toBeTrue();
+    Notification::assertSentToTimes($this->student, CertificateIssued::class, 1);
+});

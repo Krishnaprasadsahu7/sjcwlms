@@ -9,6 +9,7 @@ use App\Models\Department;
 use App\Models\Enrollment;
 use App\Models\QuizAttempt;
 use App\Models\User;
+use App\Notifications\CertificateIssued;
 use App\Support\Audit;
 use App\Support\Certificates\FieldValues;
 use Carbon\CarbonInterface;
@@ -82,6 +83,7 @@ class CertificateIssuer
                     'number' => $certificate->number,
                     'enrollment_id' => $locked->id,
                 ]);
+                $certificate->user->notify(new CertificateIssued($certificate));
 
                 return $certificate;
             });
@@ -135,6 +137,7 @@ class CertificateIssuer
                     'new_certificate_id' => $new->id,
                     'actor_id' => $actor->id,
                 ]);
+                $new->user->notify(new CertificateIssued($new, true));
 
                 return $new;
             });
