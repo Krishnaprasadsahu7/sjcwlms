@@ -14,6 +14,7 @@ use App\Services\Certificates\CertificateRenderer;
 use App\Services\Quiz\QuizAttempts;
 use App\Services\Quiz\QuizRegrader;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 beforeEach(function () {
@@ -186,4 +187,21 @@ it('heals at most five certificates per learners page and stops at the first fai
     $this->app->forgetInstance(CertificateRenderer::class);
     $this->actingAs($admin)->get(route('admin.courses.learners', $this->course))->assertOk();
     expect(Certificate::count())->toBe(5);
+});
+
+it('skips numbers already taken when a department code is reused', function () {
+    ($this->pass)();
+    expect(Certificate::sole()->number)->toBe('PHAR-2026-000001');
+
+    // Department A moves to PHA and department B takes the freed PHAR code.
+    $this->dept->update(['code' => 'PHA']);
+    $other = Department::factory()->create(['code' => 'PHAR']);
+    $t = CertificateTemplate::factory()->for($other)->withVersion()->create();
+    $other->update(['default_template_id' => $t->id]);
+    $course = Course::factory()->for($other)->published()->create(['pass_percent' => 50]);
+    $e = Enrollment::factory()->for(User::factory()->create())->for($course)->create(['completed_lessons_at' => now(), 'passed_at' => now()]);
+    QuizAttempt::factory()->for($e)->create(['submitted_at' => now(), 'passed' => true, 'marks_obtained' => 1, 'marks_total' => 1, 'percent' => 100]);
+
+    expect(app(CertificateIssuer::class)->issueIfEligible($e)->number)->toBe('PHAR-2026-000002')
+        ->and(DB::table('certificate_sequences')->where('department_id', $other->id)->where('year', 2026)->value('last_value'))->toBe(2);
 });

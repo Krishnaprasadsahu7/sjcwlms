@@ -200,16 +200,24 @@ class CertificateIssuer
         ]);
     }
 
-    /** The next number for the department and year, taken under a lock on its sequence row. */
+    /**
+     * The next number for the department and year, taken under a lock on its sequence row. The
+     * sequence is kept per department but the number carries the code, so a code once used by
+     * another department may already have numbers: those are skipped.
+     */
     private function nextNumber(Department $department, int $year): string
     {
         $sequence = CertificateSequence::where('department_id', $department->id)->where('year', $year)->lockForUpdate()->first()
             ?? throw new RuntimeException('The certificate sequence row is missing.');
 
-        $next = $sequence->last_value + 1;
+        $next = $sequence->last_value;
+        do {
+            $next++;
+            $number = sprintf('%s-%04d-%06d', $department->code, $year, $next);
+        } while (Certificate::where('number', $number)->exists());
         $sequence->update(['last_value' => $next]);
 
-        return sprintf('%s-%04d-%06d', $department->code, $year, $next);
+        return $number;
     }
 
     /** The numbering year: the year of $now in the certificate timezone. */
