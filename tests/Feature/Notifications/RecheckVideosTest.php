@@ -11,6 +11,7 @@ use App\Services\Video\VideoLookupException;
 use App\Services\Video\VideoMetadata;
 use App\Services\Video\VideoUnavailableException;
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Notification;
 
 /** Binds a stub lookup: each id maps to a VideoInfo or a Throwable; unmapped ids are fine. Returns the call log. */
@@ -108,6 +109,71 @@ it('looks each video id up once and sends one email per department', function ()
     Notification::assertSentToTimes($anatAdmin, VideosUnavailable::class, 1);
     Notification::assertSentTo($anatAdmin, VideosUnavailable::class,
         fn (VideosUnavailable $n) => $n->lessons->pluck('id')->all() === [$c->id]);
+});
+
+it('writes nothing and sends nothing when the run dies part-way', function () {
+    $gone = Lesson::factory()->for($this->course)->create(['youtube_video_id' => 'AAAAgone001']);
+    $back = Lesson::factory()->for($this->course)->create(['youtube_video_id' => 'BBBBback001', 'video_status' => 'unavailable']);
+    Lesson::factory()->for($this->course)->create(['youtube_video_id' => 'CCCCboom001']);
+    Exceptions::fake();
+    stubVideos([
+        'AAAAgone001' => new VideoUnavailableException('Video not found. Check the link.'),
+        'CCCCboom001' => new RuntimeException('bug in the lookup'),
+    ]);
+
+    $this->artisan('lms:recheck-videos')->assertFailed()->expectsOutputToContain('nothing was changed');
+
+    Exceptions::assertReported(RuntimeException::class);
+    expect($gone->fresh()->video_status)->toBe('ok')->and($gone->fresh()->video_checked_at)->toBeNull()
+        ->and($back->fresh()->video_status)->toBe('unavailable');
+    Notification::assertNothingSent();
+
+    // The next night the lookup works again: the flag and its one email still happen.
+    stubVideos(['AAAAgone001' => new VideoUnavailableException('Video not found. Check the link.')]);
+    $this->artisan('lms:recheck-videos')->assertSuccessful()->expectsOutputToContain('flagged 1, cleared 1');
+    expect($gone->fresh()->video_status)->toBe('unavailable');
+    Notification::assertSentToTimes($this->admin, VideosUnavailable::class, 1);
+});
+
+it('stops after five unreachable answers in a row and applies only what it learned', function () {
+    $first = Lesson::factory()->for($this->course)->create(['youtube_video_id' => 'AAAAgone001']);
+    $answers = ['AAAAgone001' => new VideoUnavailableException('Video not found. Check the link.')];
+    foreach (range(1, 6) as $n) {
+        $id = 'BBBBflaky0'.$n;
+        Lesson::factory()->for($this->course)->create(['youtube_video_id' => $id, 'video_status' => 'unavailable']);
+        $answers[$id] = new VideoLookupException("Couldn't reach YouTube to check the video. Please try again.");
+    }
+    $last = Lesson::factory()->for($this->course)->create(['youtube_video_id' => 'ZZZZgone001']);
+    $answers['ZZZZgone001'] = new VideoUnavailableException('Video not found. Check the link.');
+    $calls = stubVideos($answers);
+
+    $this->artisan('lms:recheck-videos')->assertSuccessful()
+        ->expectsOutputToContain('YouTube unreachable, stopping after 6 checks')
+        ->expectsOutputToContain('checked 1, flagged 1, cleared 0, skipped 5');
+
+    expect(count($calls))->toBe(6)
+        ->and($first->fresh()->video_status)->toBe('unavailable')
+        ->and($last->fresh()->video_status)->toBe('ok')->and($last->fresh()->video_checked_at)->toBeNull()
+        ->and(Lesson::where('youtube_video_id', 'like', 'BBBB%')->where('video_status', 'unavailable')->count())->toBe(6);
+    Notification::assertSentTo($this->admin, VideosUnavailable::class, fn ($n) => $n->lessons->pluck('id')->all() === [$first->id]);
+});
+
+it('does not touch updated_at when it records a check', function () {
+    $lesson = Lesson::factory()->for($this->course)->create(['youtube_video_id' => 'GONEgone001']);
+    $lesson->forceFill(['updated_at' => now()->subWeek()->startOfSecond()])->saveQuietly();
+    $before = $lesson->fresh()->updated_at;
+    stubVideos(['GONEgone001' => new VideoUnavailableException('Video not found. Check the link.')]);
+
+    $this->artisan('lms:recheck-videos')->assertSuccessful();
+
+    expect($lesson->fresh()->updated_at->equalTo($before))->toBeTrue()
+        ->and($lesson->fresh()->video_checked_at)->not->toBeNull();
+});
+
+it('does not count a blank video id as unavailable', function () {
+    Lesson::factory()->for($this->course)->create(['youtube_video_id' => '', 'video_status' => 'unavailable']);
+    $flagged = Lesson::factory()->for($this->course)->create(['video_status' => 'unavailable']);
+    expect(Lesson::videoUnavailable()->pluck('id')->all())->toBe([$flagged->id]);
 });
 
 it('emails super admins when the department has no admin', function () {

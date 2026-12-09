@@ -51,7 +51,9 @@ class Lesson extends Model
     /** Lessons whose YouTube video was last found private or missing by the daily re-check. */
     public function scopeVideoUnavailable(Builder $query): Builder
     {
-        return $query->whereNotNull('youtube_video_id')->where('video_status', 'unavailable');
+        return $query->whereNotNull('youtube_video_id')
+            ->where('youtube_video_id', '!=', '')
+            ->where('video_status', 'unavailable');
     }
 
     public function isVideoUnavailable(): bool
