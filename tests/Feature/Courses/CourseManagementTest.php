@@ -102,7 +102,7 @@ it('rejects a cover with too many pixels instead of running out of memory', func
     $this->actingAs($admin)->post(route('admin.courses.store'), [
         'title' => 'Huge',
         'cover' => UploadedFile::fake()->createWithContent('c.png', largePng(7000, 100)),
-    ])->assertSessionHasErrors(['cover' => 'This image is too large — use one under 6000 × 6000 pixels.']);
+    ])->assertSessionHasErrors(['cover' => 'This image is too large — use one at most 6000 pixels a side and 16 megapixels in all.']);
     expect(Course::where('title', 'Huge')->exists())->toBeFalse()
         ->and(Storage::disk('public')->allFiles())->toBe([]);
 });

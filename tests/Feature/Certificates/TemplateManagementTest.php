@@ -222,10 +222,10 @@ it('refuses images with too many pixels before decoding them', function () {
         'type' => 'background', 'file' => UploadedFile::fake()->createWithContent('big.png', largePng($w, $h)),
     ]);
 
-    $upload(7000, 100)->assertSessionHasErrors(['file' => 'This image is too large — use one under 6000 × 6000 pixels.']);
-    $upload(5100, 5100)->assertSessionHasErrors('file'); // under 6000 a side but over 25 megapixels
+    $upload(7000, 100)->assertSessionHasErrors(['file' => 'This image is too large — use one at most 6000 pixels a side and 16 megapixels in all.']);
+    $upload(4100, 4000)->assertSessionHasErrors('file'); // under 6000 a side but over 16 megapixels
     expect(Storage::disk('local')->allFiles())->toBe([]);
-    $upload(3000, 2000)->assertOk();
+    $upload(4000, 4000)->assertOk();
 
     Storage::fake('public');
     Storage::disk('public')->put('departments/huge.png', largePng(100, 7000));
@@ -250,4 +250,70 @@ it('starts new templates from a valid classic layout', function () {
     expect(TemplateElements::validate($els, $this->dept->id))->toBe($els)
         ->and(collect($els)->where('type', 'signature')->count())->toBe(2)
         ->and(collect($els)->firstWhere('type', 'sentence')['text'])->toStartWith('This is to certify that {student_name}');
+});
+
+/** A truecolor PNG: a navy block on a background that is fully transparent ($transparent) or opaque grey. */
+function assetPng(int $width, int $height, bool $transparent): string
+{
+    $img = imagecreatetruecolor($width, $height);
+    imagealphablending($img, false);
+    imagesavealpha($img, true);
+    imagefill($img, 0, 0, $transparent ? imagecolorallocatealpha($img, 0, 0, 0, 127) : imagecolorallocate($img, 200, 200, 200));
+    imagefilledrectangle($img, 0, 0, intdiv($width, 2), intdiv($height, 2), imagecolorallocate($img, 28, 37, 99));
+    ob_start();
+    imagepng($img, null, 1);
+    $bytes = (string) ob_get_clean();
+    imagedestroy($img);
+
+    return $bytes;
+}
+
+/** The PNG IHDR colour type: 2 = RGB (no alpha channel), 6 = RGBA. */
+function pngColourType(string $png): int
+{
+    return ord($png[25]);
+}
+
+it('downscales uploaded backgrounds and flattens them onto white without an alpha channel', function () {
+    $res = $this->actingAs($this->admin)->post(route('admin.template-assets.store'), [
+        'type' => 'background', 'file' => UploadedFile::fake()->createWithContent('bg.png', assetPng(5000, 3000, true)),
+    ])->assertOk();
+
+    $png = Storage::disk('local')->get(TemplateAsset::find($res->json('id'))->path);
+    [$w, $h] = getimagesizefromstring($png);
+    expect([$w, $h])->toBe([3508, 2105])->and(pngColourType($png))->toBe(2);
+
+    // The transparent area became white; the navy block survived.
+    $img = imagecreatefromstring($png);
+    expect(imagecolorat($img, 3400, 2000) & 0xFFFFFF)->toBe(0xFFFFFF)
+        ->and(imagecolorat($img, 10, 10) & 0xFFFFFF)->toBe(0x1C2563);
+});
+
+it('keeps alpha only on logos and signatures that are transparent, and caps them at 1500 px', function () {
+    $upload = function (string $type, string $name, string $bytes) {
+        $res = $this->actingAs($this->admin)->post(route('admin.template-assets.store'), [
+            'type' => $type, 'file' => UploadedFile::fake()->createWithContent($name, $bytes),
+        ])->assertOk();
+
+        return Storage::disk('local')->get(TemplateAsset::find($res->json('id'))->path);
+    };
+
+    $sig = $upload('signature', 'sig.png', assetPng(2400, 600, true));
+    expect(array_slice(getimagesizefromstring($sig), 0, 2))->toBe([1500, 375])->and(pngColourType($sig))->toBe(6);
+    expect((imagecolorat(imagecreatefromstring($sig), 1400, 300) >> 24) & 0x7F)->toBe(127);
+
+    $logo = $upload('logo', 'logo.png', assetPng(800, 800, false));
+    expect(array_slice(getimagesizefromstring($logo), 0, 2))->toBe([800, 800])->and(pngColourType($logo))->toBe(2);
+
+    $photo = UploadedFile::fake()->image('p.jpg', 3000, 2000);
+    $jpg = $upload('image', 'photo.jpg', (string) file_get_contents($photo->getRealPath()));
+    expect(array_slice(getimagesizefromstring($jpg), 0, 2))->toBe([1500, 1000])->and(pngColourType($jpg))->toBe(2);
+
+    // The department-logo copy goes through the same rules.
+    Storage::fake('public');
+    Storage::disk('public')->put('departments/logo.png', assetPng(3000, 3000, true));
+    $this->dept->update(['logo_path' => 'departments/logo.png']);
+    $res = $this->actingAs($this->admin)->postJson(route('admin.template-assets.logo'))->assertOk();
+    $copied = Storage::disk('local')->get(TemplateAsset::find($res->json('id'))->path);
+    expect(array_slice(getimagesizefromstring($copied), 0, 2))->toBe([1500, 1500])->and(pngColourType($copied))->toBe(6);
 });

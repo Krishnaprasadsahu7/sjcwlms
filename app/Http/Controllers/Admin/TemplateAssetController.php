@@ -31,7 +31,7 @@ class TemplateAssetController extends Controller
 
         $department = $this->department($request, $data);
         $file = $request->file('file');
-        $path = ImageReencoder::storePrivatePng((string) file_get_contents($file->getRealPath()), $this->dir($department));
+        $path = ImageReencoder::storePrivatePng((string) file_get_contents($file->getRealPath()), $this->dir($department), 'file', $data['type'] === 'background');
 
         $asset = $this->createAsset($department, $data['type'], $path, $file->getClientOriginalName());
         Audit::log('template_asset.uploaded', $asset, ['type' => $asset->type, 'department_id' => $department->id]);
