@@ -5,12 +5,15 @@ namespace Database\Seeders;
 use App\Enums\CourseStatus;
 use App\Enums\Role;
 use App\Enums\UserStatus;
+use App\Models\CertificateTemplate;
 use App\Models\Course;
 use App\Models\Department;
 use App\Models\Enrollment;
+use App\Models\GradeBand;
 use App\Models\Lesson;
 use App\Models\Question;
 use App\Models\User;
+use App\Support\Certificates\DefaultLayout;
 use App\Support\Settings;
 use Illuminate\Database\Seeder;
 
@@ -33,7 +36,8 @@ class DatabaseSeeder extends Seeder
         foreach ($departments as $code => [$name, $slug]) {
             $dept = Department::firstOrCreate(['code' => $code], ['name' => $name, 'active' => true]);
             $first ??= $dept;
-            $this->user("{$slug}.admin@college.test", "{$name} Admin", Role::DeptAdmin, $dept);
+            $admin = $this->user("{$slug}.admin@college.test", "{$name} Admin", Role::DeptAdmin, $dept);
+            $this->certificates($dept, $admin);
             $this->user("{$slug}.faculty@college.test", "{$name} Faculty", Role::Faculty, $dept);
         }
 
@@ -51,6 +55,33 @@ class DatabaseSeeder extends Seeder
         }
 
         $this->courses();
+    }
+
+    /**
+     * A "Classic" certificate template (default layout) set as the department default, plus A/B/C grade bands
+     * for Pharmacology. Template versions are immutable, so a template that already has a version is left alone.
+     */
+    private function certificates(Department $dept, User $admin): void
+    {
+        $template = CertificateTemplate::firstOrCreate(['department_id' => $dept->id, 'name' => 'Classic'], ['is_archived' => false]);
+        if (! $template->versions()->exists()) {
+            $template->versions()->create([
+                'version' => 1,
+                'page_size' => DefaultLayout::PAGE_SIZE,
+                'orientation' => DefaultLayout::ORIENTATION,
+                'elements' => DefaultLayout::elements(),
+                'created_by' => $admin->id,
+            ]);
+        }
+        if ($dept->default_template_id === null) {
+            $dept->update(['default_template_id' => $template->id]);
+        }
+
+        if ($dept->code === 'PHAR') {
+            foreach ([90 => 'A', 75 => 'B', 50 => 'C'] as $min => $label) {
+                GradeBand::firstOrCreate(['department_id' => $dept->id, 'min_percent' => $min], ['label' => $label]);
+            }
+        }
     }
 
     /**

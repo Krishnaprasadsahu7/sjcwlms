@@ -144,3 +144,16 @@ deliberately deferred. Review these before or during Phase 2.
 **Reports and seed data**
 - The "Passed quiz" card uses `passed_at`, while rows use attempts (they only differ after an interrupted re-grade).
 - The seeder resets the sample course's pass mark and show-answers setting on every run.
+
+## Phase 4 decisions
+- **Designer:** the certificate designer is a plain HTML canvas (Alpine), not Fabric.js. Template versions are immutable; every save makes a new version.
+- **Fonts:** the PDF Devanagari font is mPDF's bundled FreeSans with OTL, because mPDF 8.3 cannot parse the GSUB table of Noto Sans Devanagari 2.x. The browser canvas uses Noto Sans Devanagari (OFL, `public/fonts`). Great Vibes (OFL) is the script font in `resources/fonts`. Both OFL licences ship next to the fonts.
+- **Public thumbnail:** the thumbnail on the public `/verify` page is an HTML render of the layout, not an image of the PDF, so it can differ slightly from the PDF.
+- **Dates:** certificate dates print in `config('certificates.timezone')` (default `Asia/Kolkata`).
+- **Score of record:** the score and grade are frozen at issue time. Later re-grades, grade-band edits and renames do not change an issued certificate; a reissue makes a new one with a new number.
+- **Self-heal issuing:** a passed enrolment without a certificate (no template at the time, a render failure, an older pass) is issued on the learner's next course page visit, or on the course's learners page (at most five per visit, stopping at the first failure). A failed render never breaks the quiz result.
+- **Revoke and reset:** revoke is final. Reset needs a revoked certificate first and starts a new pass cycle; nothing is issued again for a revoked enrolment until it is reset.
+- **Email on issue** is Phase 5.
+- **Deploy:** configure `TrustProxies` so the public `/verify` limiter (30 per minute per IP) keys on the real client IP.
+- **Go-live check:** before go-live, download a certificate for a Hindi name (for example आशा वर्मा) and one with a very long name, and look at both PDFs by eye.
+- **Seed data:** the seeder adds a "Classic" template (default layout) to Pharmacology and Anatomy as the department default, and A/B/C grade bands (90, 75, 50) for Pharmacology. Re-seeding adds no second template or version.
