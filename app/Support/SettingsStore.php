@@ -12,6 +12,7 @@ class SettingsStore
         'signup_enabled' => false,
         'bulk_upload_enabled' => true,
         'allowed_email_domains' => [],
+        'weekly_summary_enabled' => false,
     ];
 
     /** @var array<string, mixed>|null */

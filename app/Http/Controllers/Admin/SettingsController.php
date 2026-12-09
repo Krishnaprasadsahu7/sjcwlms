@@ -21,6 +21,7 @@ class SettingsController extends Controller
             'college_name' => Settings::get('college_name'),
             'signup_enabled' => (bool) Settings::get('signup_enabled'),
             'bulk_upload_enabled' => (bool) Settings::get('bulk_upload_enabled'),
+            'weekly_summary_enabled' => (bool) Settings::get('weekly_summary_enabled'),
             'mailer' => config('mail.default'),
             'mail_from' => config('mail.from.address'),
             'domains' => implode("\n", (array) Settings::get('allowed_email_domains')),
@@ -35,6 +36,7 @@ class SettingsController extends Controller
             'college_name' => ['required', 'string', 'max:150'],
             'signup_enabled' => ['sometimes', 'boolean'],
             'bulk_upload_enabled' => ['sometimes', 'boolean'],
+            'weekly_summary_enabled' => ['sometimes', 'boolean'],
             'allowed_email_domains' => ['nullable', 'string', 'max:5000', function ($attr, $value, $fail) {
                 foreach (self::parseDomains((string) $value) as $domain) {
                     if (! preg_match('/^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/', $domain)) {
@@ -50,6 +52,7 @@ class SettingsController extends Controller
             'college_name' => trim($data['college_name']),
             'signup_enabled' => $request->boolean('signup_enabled'),
             'bulk_upload_enabled' => $request->boolean('bulk_upload_enabled'),
+            'weekly_summary_enabled' => $request->boolean('weekly_summary_enabled'),
             'allowed_email_domains' => $domains->all(),
         ];
 

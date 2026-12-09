@@ -9,12 +9,12 @@ use App\Models\QuizAttempt;
 use App\Models\User;
 use App\Services\DashboardStats;
 
-function enrol(Course $course, array $attrs = []): Enrollment
+function dashboardEnrol(Course $course, array $attrs = []): Enrollment
 {
     return Enrollment::factory()->create(['course_id' => $course->id, 'user_id' => User::factory()->student()->create()->id] + $attrs);
 }
 
-function attempt(Enrollment $e, bool $passed, array $attrs = []): QuizAttempt
+function dashboardAttempt(Enrollment $e, bool $passed, array $attrs = []): QuizAttempt
 {
     return QuizAttempt::factory()->for($e)->create(['submitted_at' => now(), 'passed' => $passed] + $attrs);
 }
@@ -25,16 +25,16 @@ it('counts only the dept admin’s own department', function () {
     $pc = Course::factory()->published()->for($phar)->create();
     $ac = Course::factory()->published()->for($anat)->create();
 
-    $e1 = enrol($pc, ['completed_lessons_at' => now(), 'passed_at' => now()]);
-    $e2 = enrol($pc, ['completed_lessons_at' => now()]);
-    enrol($pc, ['created_at' => now()->subDays(10), 'enrolled_at' => now()->subDays(10)]);
+    $e1 = dashboardEnrol($pc, ['completed_lessons_at' => now(), 'passed_at' => now()]);
+    $e2 = dashboardEnrol($pc, ['completed_lessons_at' => now()]);
+    dashboardEnrol($pc, ['created_at' => now()->subDays(10), 'enrolled_at' => now()->subDays(10)]);
     Certificate::factory()->create(['user_id' => $e1->user_id, 'course_id' => $pc->id]);
     Certificate::factory()->revoked()->create(['user_id' => $e2->user_id, 'course_id' => $pc->id]);
 
-    $a1 = enrol($ac, ['completed_lessons_at' => now(), 'passed_at' => now()]);
-    enrol($ac);
-    enrol($ac);
-    enrol($ac);
+    $a1 = dashboardEnrol($ac, ['completed_lessons_at' => now(), 'passed_at' => now()]);
+    dashboardEnrol($ac);
+    dashboardEnrol($ac);
+    dashboardEnrol($ac);
     Certificate::factory()->create(['user_id' => $a1->user_id, 'course_id' => $ac->id]);
 
     $stats = DashboardStats::for(User::factory()->deptAdmin($phar)->create());
@@ -55,9 +55,9 @@ it('limits faculty to assigned courses', function () {
     $d = Department::factory()->create();
     $mine = Course::factory()->published()->for($d)->create();
     $other = Course::factory()->published()->for($d)->create();
-    enrol($mine);
-    enrol($other);
-    enrol($other);
+    dashboardEnrol($mine);
+    dashboardEnrol($other);
+    dashboardEnrol($other);
     $faculty = User::factory()->faculty($d)->create();
     $mine->faculty()->attach($faculty);
 
@@ -74,11 +74,11 @@ it('computes the pass rate from current attempts', function () {
     $admin = User::factory()->deptAdmin($d)->create();
     expect(DashboardStats::for($admin)['pass_rate'])->toBeNull();
 
-    $e = enrol($course, ['attempts_reset_at' => now()->subHour()]);
-    attempt($e, true, ['started_at' => now()->subMinutes(10)]);
-    attempt($e, true, ['started_at' => now()->subMinutes(9)]);
-    attempt($e, false, ['started_at' => now()->subMinutes(8)]);
-    attempt($e, true, ['started_at' => now()->subHours(3)]); // before the reset: ignored
+    $e = dashboardEnrol($course, ['attempts_reset_at' => now()->subHour()]);
+    dashboardAttempt($e, true, ['started_at' => now()->subMinutes(10)]);
+    dashboardAttempt($e, true, ['started_at' => now()->subMinutes(9)]);
+    dashboardAttempt($e, false, ['started_at' => now()->subMinutes(8)]);
+    dashboardAttempt($e, true, ['started_at' => now()->subHours(3)]); // before the reset: ignored
     QuizAttempt::factory()->for($e)->create(['started_at' => now()->subMinutes(5)]); // still open: ignored
 
     expect(DashboardStats::for($admin)['pass_rate'])->toBe(67);
@@ -113,7 +113,7 @@ it('hides the videos card when nothing is flagged', function () {
 it('shows the top courses table linking to learners', function () {
     $d = Department::factory()->create();
     $course = Course::factory()->published()->for($d)->create();
-    enrol($course);
+    dashboardEnrol($course);
 
     $this->actingAs(User::factory()->deptAdmin($d)->create())
         ->get(route('admin.dashboard'))

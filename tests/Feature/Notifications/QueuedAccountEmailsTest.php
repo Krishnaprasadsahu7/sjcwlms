@@ -33,15 +33,14 @@ it('queues the approval email', function () {
 
 it('schedules the queue worker and the jobs', function () {
     $events = collect(app(Schedule::class)->events());
-    // Task 5 adds 'lms:weekly-summary' => '0 8 * * 1'
-    $expected = ['queue:work' => '* * * * *', 'lms:recheck-videos' => '0 2 * * *'];
+    $expected = ['queue:work' => '* * * * *', 'lms:recheck-videos' => '0 2 * * *', 'lms:weekly-summary' => '0 8 * * 1'];
 
     foreach ($expected as $command => $expression) {
         $matches = $events->filter(fn ($e) => str_contains($e->command, $command));
         expect($matches)->toHaveCount(1);
         $event = $matches->first();
         expect($event->expression)->toBe($expression)
-            ->and($event->timezone)->toBe('Asia/Kolkata');
+            ->and($event->timezone)->toBe(config('lms.schedule_timezone'));
     }
     expect($events->first(fn ($e) => str_contains($e->command, 'queue:work'))->command)
         ->toContain('--stop-when-empty')->toContain('--tries=3');

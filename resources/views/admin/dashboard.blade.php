@@ -58,7 +58,7 @@
         <section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <x-stat-card label="Enrolments" :value="$stats['enrolments']" icon="users" tone="sky" :hint="'+'.$stats['new_enrolments_7d'].' in the last 7 days'" />
             <x-stat-card label="Completed" :value="$stats['completed']" icon="check-circle" tone="teal" />
-            <x-stat-card label="Pass rate" :value="$stats['pass_rate'] === null ? '—' : $stats['pass_rate'].'%'" icon="award" tone="violet" />
+            <x-stat-card label="Quiz pass rate" hint="of submitted attempts" :value="$stats['pass_rate'] === null ? '—' : $stats['pass_rate'].'%'" icon="award" tone="violet" />
             <x-stat-card label="Certificates issued" :value="$stats['certificates']" icon="award" tone="amber" />
         </section>
 

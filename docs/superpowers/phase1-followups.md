@@ -159,3 +159,13 @@ deliberately deferred. Review these before or during Phase 2.
 - **Deploy:** configure `TrustProxies` so the public `/verify` limiter (30 per minute per IP) keys on the real client IP.
 - **Go-live check:** before go-live, download a certificate for a Hindi name (for example आशा वर्मा) and one with a very long name, and look at both PDFs by eye.
 - **Seed data:** the seeder adds a "Classic" template (default layout) to Pharmacology and Anatomy as the department default, and A/B/C grade bands (90, 75, 50) for Pharmacology. Re-seeding adds no second template or version.
+
+## Phase 5A decisions
+- **Queue and cron:** every system email is a queued notification on the database queue. The scheduler runs `queue:work --stop-when-empty --max-time=50 --tries=3` every minute, so shared hosting needs one cron line: `* * * * * php /path/to/artisan schedule:run`. The worker's overlap lock lasts 10 minutes (not the 24-hour default), so a killed scheduler cannot silently stop email for a day. Schedule times use `config('lms.schedule_timezone')` (env `SCHEDULE_TIMEZONE`, default `Asia/Kolkata`).
+- **SMTP:** set in `.env` (`MAIL_*`) only, never in the database or on screen. The settings page shows the mailer and from-address read-only, and has a "Send test email" button that sends synchronously.
+- **Certificate email:** sent after the issue commits; a mail failure never undoes an issue (it is logged instead). Nothing is sent for a failed render or a rolled-back issue.
+- **Video re-check (daily 02:00):** all YouTube lookups run first; the flags and the department emails are then applied together in one transaction, so a killed run changes nothing. It stops after 5 consecutive "couldn't reach YouTube" results. Only a definite HTTP 401, 403 or 404 flags a video; timeouts, 429 and 5xx leave the status alone. Only an ok to unavailable change emails, once per department per run. Flags warn; they never block a lesson.
+- **Pass rate:** the share of submitted, current-cycle (after any reset) quiz attempts that passed. The dashboard card reads "Quiz pass rate, of submitted attempts"; the weekly email says "N% of submitted attempts" or "no attempts". Both use `DashboardStats::passRate()`.
+- **Dashboard:** it does not finalise expired timed attempts when viewed; those still count as open until finalised elsewhere.
+- **Weekly summary:** off by default (`weekly_summary_enabled`, super admin only, audited). Mondays 08:00, the 7 days ending at run time, one email per active department admin; a department with no activity and no flagged videos is skipped.
+- **Email branding** beyond the college name sign-off is Phase 5B.

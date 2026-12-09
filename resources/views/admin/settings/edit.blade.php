@@ -11,7 +11,7 @@
                 </div>
 
                 <div class="divide-y divide-slate-100 rounded-xl ring-1 ring-slate-200">
-                    @foreach ([['signup_enabled', 'Allow student self sign-up', 'Students can register with an allowed college email and wait for approval.', $signup_enabled], ['bulk_upload_enabled', 'Allow bulk student upload', 'Super admins can import students from Excel or CSV.', $bulk_upload_enabled]] as [$key, $label, $hint, $value])
+                    @foreach ([['signup_enabled', 'Allow student self sign-up', 'Students can register with an allowed college email and wait for approval.', $signup_enabled], ['bulk_upload_enabled', 'Allow bulk student upload', 'Super admins can import students from Excel or CSV.', $bulk_upload_enabled], ['weekly_summary_enabled', 'Email department admins a weekly summary', 'Every Monday morning: new enrolments, completions, quiz pass rate and flagged videos for their department. Off by default.', $weekly_summary_enabled]] as [$key, $label, $hint, $value])
                         <label class="flex cursor-pointer items-start justify-between gap-4 p-4">
                             <span>
                                 <span class="block text-sm font-medium text-slate-900">{{ $label }}</span>

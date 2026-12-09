@@ -10,6 +10,7 @@ use App\Models\Department;
 use App\Models\Lesson;
 use App\Models\QuizAttempt;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 /**
@@ -35,10 +36,7 @@ class DashboardStats
         $report = new LearnerReport($visible());
         $summary = $report->summary();
 
-        $attempts = QuizAttempt::query()->afterReset()->whereNotNull('submitted_at')
-            ->whereIn('enrollment_id', $report->enrollments()->select('enrollments.id'));
-        $submitted = (clone $attempts)->count();
-        $passedAttempts = (clone $attempts)->where('passed', true)->count();
+        $attempts = QuizAttempt::query()->whereIn('enrollment_id', $report->enrollments()->select('enrollments.id'));
 
         return [
             'students' => $scope(User::where('role', Role::Student)->where('status', '!=', UserStatus::Pending))->count(),
@@ -52,7 +50,7 @@ class DashboardStats
             'new_enrolments_7d' => $report->enrollments()->where('enrollments.created_at', '>=', now()->subDays(7))->count(),
             'completed' => $summary['completed'],
             'passed' => $summary['passed_quiz'],
-            'pass_rate' => $submitted > 0 ? (int) round($passedAttempts * 100 / $submitted) : null,
+            'pass_rate' => self::passRate($attempts),
             'certificates' => Certificate::active()->whereIn('course_id', $visible()->select('courses.id'))->count(),
 
             'flagged_lessons' => Lesson::videoUnavailable()
@@ -66,5 +64,19 @@ class DashboardStats
                 ])
                 ->orderByDesc('learners_count')->orderBy('title')->limit(8)->get(),
         ];
+    }
+
+    /**
+     * Share of submitted, current-cycle quiz attempts that passed (null when there are none).
+     * Pass it a QuizAttempt query already limited to the enrolments (and dates) you care about.
+     *
+     * @param  Builder<QuizAttempt>  $attempts
+     */
+    public static function passRate(Builder $attempts): ?int
+    {
+        $attempts = $attempts->afterReset()->whereNotNull('submitted_at');
+        $submitted = (clone $attempts)->count();
+
+        return $submitted > 0 ? (int) round((clone $attempts)->where('passed', true)->count() * 100 / $submitted) : null;
     }
 }
