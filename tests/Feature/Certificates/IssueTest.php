@@ -205,3 +205,21 @@ it('skips numbers already taken when a department code is reused', function () {
     expect(app(CertificateIssuer::class)->issueIfEligible($e)->number)->toBe('PHAR-2026-000002')
         ->and(DB::table('certificate_sequences')->where('department_id', $other->id)->where('year', 2026)->value('last_value'))->toBe(2);
 });
+
+it('heals at most five of the student\'s certificates on My certificates and stops at the first failure', function () {
+    // A course with no template comes first: it is skipped and does not use up the five.
+    $bare = Course::factory()->for(Department::factory()->create())->published()->create();
+    $courses = collect([$bare])->merge(Course::factory()->count(7)->for($this->dept)->published()->create());
+    foreach ($courses as $course) {
+        $e = Enrollment::factory()->for($this->student)->for($course)->create(['completed_lessons_at' => now(), 'passed_at' => now()]);
+        QuizAttempt::factory()->for($e)->create(['submitted_at' => now(), 'passed' => true, 'marks_obtained' => 1, 'marks_total' => 1, 'percent' => 100]);
+    }
+
+    $this->mock(CertificateRenderer::class)->shouldReceive('render')->once()->andThrow(new RuntimeException('boom'));
+    $this->actingAs($this->student)->get(route('student.certificates.index'))->assertOk();
+    expect(Certificate::count())->toBe(0);
+
+    $this->app->forgetInstance(CertificateRenderer::class);
+    $this->actingAs($this->student)->get(route('student.certificates.index'))->assertOk();
+    expect(Certificate::count())->toBe(5)->and(Certificate::where('course_id', $bare->id)->exists())->toBeFalse();
+});

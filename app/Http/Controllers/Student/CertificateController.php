@@ -16,18 +16,13 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 class CertificateController extends Controller
 {
     /** Passed enrolments the list tries to issue for in one request. */
-    private const HEAL_LIMIT = 10;
+    private const HEAL_LIMIT = 5;
 
     public function index(Request $request, CertificateIssuer $issuer, CertificateThumbnail $thumbnail): View
     {
         $user = $request->user();
 
-        // Heals certificates that could not be issued at pass time (no template then, or a render failure).
-        $awaiting = Enrollment::query()->where('user_id', $user->id)->awaitingCertificate()
-            ->orderBy('id')->limit(self::HEAL_LIMIT)->get();
-        foreach ($awaiting as $enrollment) {
-            $issuer->issueIfEligible($enrollment);
-        }
+        $this->heal($user->id, $issuer);
 
         $certificates = Certificate::query()->where('user_id', $user->id)
             ->with(['templateVersion', 'department'])
@@ -38,6 +33,32 @@ class CertificateController extends Controller
             ->with('course.department')->orderBy('id')->get();
 
         return view('student.certificates.index', compact('certificates', 'pending', 'thumbnail'));
+    }
+
+    /**
+     * Issue certificates that could not be issued at pass time (no template then, or a render
+     * failure), trying at most HEAL_LIMIT enrolments per request. Enrolments whose course has no
+     * template are skipped without counting; the loop stops at the first failure while a template
+     * exists, since the rest would likely fail the same way (as on the staff pages).
+     */
+    private function heal(int $userId, CertificateIssuer $issuer): void
+    {
+        $awaiting = Enrollment::query()->where('user_id', $userId)->awaitingCertificate()
+            ->with('course.department')->orderBy('id')->get();
+
+        $tried = 0;
+        foreach ($awaiting as $enrollment) {
+            if ($tried >= self::HEAL_LIMIT) {
+                break;
+            }
+            if ($enrollment->course->effectiveTemplate()?->latestVersion()->exists() !== true) {
+                continue;
+            }
+            $tried++;
+            if ($issuer->issueIfEligible($enrollment) === null) {
+                break;
+            }
+        }
     }
 
     /** The stored PDF of the student's own active certificate; 404 for anything else. */
