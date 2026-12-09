@@ -1,20 +1,8 @@
 @php
     use App\Enums\Role;
-    use App\Enums\UserStatus;
-    use App\Models\Course;
-    use App\Models\Department;
-    use App\Models\User;
 
     $me = auth()->user();
     $super = $me->isSuperAdmin();
-    $scope = fn ($q) => $super ? $q : $q->where('department_id', $me->department_id);
-
-    $students = $scope(User::where('role', Role::Student)->where('status', '!=', UserStatus::Pending))->count();
-    $faculty = $scope(User::where('role', Role::Faculty))->count();
-    $deptAdmins = $scope(User::where('role', Role::DeptAdmin))->count();
-    $courses = Course::visibleTo($me)->count();
-    $departments = $super ? Department::where('active', true)->count() : null;
-    $pending = $super ? User::where('role', Role::Student)->where('status', UserStatus::Pending)->count() : null;
     $hour = (int) now()->format('G');
     $greeting = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good evening');
 
@@ -55,20 +43,38 @@
 
         <section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             @if ($super)
-                <x-stat-card label="Active departments" :value="$departments" icon="building" tone="amber" :href="route('admin.departments.index')" />
+                <x-stat-card label="Active departments" :value="$stats['departments']" icon="building" tone="amber" :href="route('admin.departments.index')" />
             @endif
-            <x-stat-card label="Students" :value="$students" icon="cap" tone="sky" :href="route('admin.students.index')" />
-            <x-stat-card label="Courses" :value="$courses" icon="book" tone="teal" :href="route('admin.courses.index')" />
-            <x-stat-card label="Faculty" :value="$faculty" icon="users" tone="violet" :href="$me->role === Role::Faculty ? null : route('admin.staff.index')" />
+            <x-stat-card label="Students" :value="$stats['students']" icon="cap" tone="sky" :href="route('admin.students.index')" />
+            <x-stat-card label="Courses" :value="$stats['courses']" icon="book" tone="teal" :href="route('admin.courses.index')" />
+            <x-stat-card label="Faculty" :value="$stats['faculty']" icon="users" tone="violet" :href="$me->role === Role::Faculty ? null : route('admin.staff.index')" />
             @if ($super)
-                <x-stat-card label="Pending sign-ups" :value="$pending" icon="clock" tone="teal" :href="route('admin.approvals.index')" />
+                <x-stat-card label="Pending sign-ups" :value="$stats['pending']" icon="clock" tone="teal" :href="route('admin.approvals.index')" />
             @else
-                <x-stat-card label="Department admins" :value="$deptAdmins" icon="building" tone="teal" />
+                <x-stat-card label="Department admins" :value="$stats['dept_admins']" icon="building" tone="teal" />
             @endif
         </section>
 
+        <section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <x-stat-card label="Enrolments" :value="$stats['enrolments']" icon="users" tone="sky" :hint="'+'.$stats['new_enrolments_7d'].' in the last 7 days'" />
+            <x-stat-card label="Completed" :value="$stats['completed']" icon="check-circle" tone="teal" />
+            <x-stat-card label="Pass rate" :value="$stats['pass_rate'] === null ? '—' : $stats['pass_rate'].'%'" icon="award" tone="violet" />
+            <x-stat-card label="Certificates issued" :value="$stats['certificates']" icon="award" tone="amber" />
+        </section>
+
+        @if ($stats['flagged_lessons']->isNotEmpty())
+            <div class="alert-warning block">
+                <h2 class="section-title">Videos need attention</h2>
+                <ul class="mt-2 list-inside list-disc text-sm">
+                    @foreach ($stats['flagged_lessons'] as $lesson)
+                        <li><a href="{{ route('admin.lessons.edit', $lesson) }}" class="font-medium underline">{{ $lesson->title }}</a> <span class="text-amber-700">· {{ $lesson->course->title }}</span></li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
+
         <section class="grid gap-6 xl:grid-cols-3">
-            <div class="card xl:col-span-2">
+            <div class="card xl:col-span-3">
                 <div class="card-head"><h2 class="section-title">Quick actions</h2></div>
                 <div class="grid gap-4 p-6 sm:grid-cols-2">
                     @foreach ($actions as [$icon, $tile, $title, $text, $href])
@@ -83,21 +89,29 @@
                     @endforeach
                 </div>
             </div>
-
-            <div class="card overflow-hidden">
-                <div class="card-head"><h2 class="section-title">Coming next</h2><span class="badge-orange">Roadmap</span></div>
-                <ul class="divide-y divide-slate-100">
-                    @foreach ([['check-circle', 'tile-violet', 'Quizzes', 'MCQ, fill in the blank, true/false'], ['award', 'tile-amber', 'Certificates', 'Design your own certificate']] as [$icon, $tile, $title, $text])
-                        <li class="flex items-center gap-3 px-6 py-4">
-                            <span class="{{ $tile }} h-10 w-10 rounded-lg"><x-icon :name="$icon" class="h-5 w-5" /></span>
-                            <span>
-                                <span class="block text-sm font-semibold text-ink">{{ $title }}</span>
-                                <span class="block text-xs text-slate-500">{{ $text }}</span>
-                            </span>
-                        </li>
-                    @endforeach
-                </ul>
-            </div>
         </section>
+
+        <div class="card overflow-hidden">
+            <div class="card-head"><h2 class="section-title">Courses</h2></div>
+            <div class="table-wrap">
+                <table class="data-table">
+                    <thead><tr><th>Course</th><th>Department</th><th>Learners</th><th>Completed</th><th>Passed</th><th><span class="sr-only">Actions</span></th></tr></thead>
+                    <tbody>
+                        @forelse ($stats['top_courses'] as $course)
+                            <tr>
+                                <td class="font-medium text-ink">{{ $course->title }}</td>
+                                <td><span class="badge-primary">{{ $course->department?->code ?? '—' }}</span></td>
+                                <td>{{ $course->learners_count }}</td>
+                                <td>{{ $course->completed_count }}</td>
+                                <td>{{ $course->passed_count }}</td>
+                                <td class="text-right"><a href="{{ route('admin.courses.learners', $course) }}" class="btn-soft">Learners</a></td>
+                            </tr>
+                        @empty
+                            <tr><td colspan="6" class="py-6 text-center text-slate-500">No courses yet.</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </div>
     </div>
 </x-app-layout>

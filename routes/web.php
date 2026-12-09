@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\AuditLogController;
 use App\Http\Controllers\Admin\CertificateController;
 use App\Http\Controllers\Admin\CertificateTemplateController;
 use App\Http\Controllers\Admin\CourseController;
+use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\DepartmentController;
 use App\Http\Controllers\Admin\EnrollmentResetController;
 use App\Http\Controllers\Admin\GradeBandController;
@@ -46,7 +47,7 @@ Route::get('/dashboard', function () {
 
 Route::middleware(['auth', 'role:super_admin,dept_admin,faculty'])
     ->prefix('admin')->name('admin.')->group(function () {
-        Route::view('/', 'admin.dashboard')->name('dashboard');
+        Route::get('/', DashboardController::class)->name('dashboard');
         Route::resource('departments', DepartmentController::class)->except(['show', 'destroy']);
         Route::post('departments/{department}/deactivate', [DepartmentController::class, 'deactivate'])->name('departments.deactivate');
         Route::post('departments/{department}/activate', [DepartmentController::class, 'activate'])->name('departments.activate');
