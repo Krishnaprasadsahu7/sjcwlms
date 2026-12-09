@@ -79,7 +79,7 @@ class StaffController extends Controller
                 ->with('warning', 'Staff member created, but the set-password email could not be sent. Use “Forgot password” to resend.');
         }
 
-        return redirect()->route('admin.staff.index')->with('status', 'Staff member added. A set-password email was sent.');
+        return redirect()->route('admin.staff.index')->with('status', 'Staff member added. A set-password email has been queued.');
     }
 
     public function edit(Request $request, User $user): View

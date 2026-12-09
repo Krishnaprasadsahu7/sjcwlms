@@ -5,7 +5,7 @@ use App\Enums\UserStatus;
 use App\Models\AuditLog;
 use App\Models\Department;
 use App\Models\User;
-use Illuminate\Auth\Notifications\ResetPassword;
+use App\Notifications\QueuedResetPassword;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Password;
 
@@ -17,7 +17,7 @@ it('lets super admin appoint a department admin and sends set-password email', f
         ->assertRedirect();
     $u = User::where('email', 'rao@college.edu')->first();
     expect($u->role)->toBe(Role::DeptAdmin)->and($u->department_id)->toBe($d->id);
-    Notification::assertSentTo($u, ResetPassword::class);
+    Notification::assertSentTo($u, QueuedResetPassword::class);
     expect(AuditLog::where('action', 'user.created')->exists())->toBeTrue();
 });
 

@@ -30,5 +30,17 @@
                 </div>
             </x-form-card>
         </div>
+        <div class="card card-body mt-6">
+            <h2 class="text-base font-semibold text-slate-900">Email</h2>
+            <dl class="mt-3 grid gap-3 text-sm sm:grid-cols-2">
+                <div><dt class="text-slate-500">Mailer</dt><dd class="font-medium text-slate-900">{{ $mailer }}</dd></div>
+                <div><dt class="text-slate-500">From address</dt><dd class="font-medium text-slate-900">{{ $mail_from }}</dd></div>
+            </dl>
+            <p class="form-hint mt-3">Email is configured in the server <code>.env</code> file (MAIL_*), never here.</p>
+            <form method="POST" action="{{ route('admin.settings.test-email') }}" class="mt-4">
+                @csrf
+                <button type="submit" class="btn-secondary">Send test email</button>
+            </form>
+        </div>
     </div>
 </x-app-layout>

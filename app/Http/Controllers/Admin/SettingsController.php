@@ -8,6 +8,7 @@ use App\Support\Settings;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\View\View;
 
 class SettingsController extends Controller
@@ -20,6 +21,8 @@ class SettingsController extends Controller
             'college_name' => Settings::get('college_name'),
             'signup_enabled' => (bool) Settings::get('signup_enabled'),
             'bulk_upload_enabled' => (bool) Settings::get('bulk_upload_enabled'),
+            'mailer' => config('mail.default'),
+            'mail_from' => config('mail.from.address'),
             'domains' => implode("\n", (array) Settings::get('allowed_email_domains')),
         ]);
     }
@@ -60,6 +63,26 @@ class SettingsController extends Controller
         Audit::log('settings.updated', null, ['changed' => $changed]);
 
         return redirect()->route('admin.settings.edit')->with('status', 'Settings saved.');
+    }
+
+    public function testEmail(Request $request): RedirectResponse
+    {
+        $this->ensureSuperAdmin($request);
+
+        $college = Settings::get('college_name');
+        $to = $request->user()->email;
+        try {
+            Mail::raw("This is a test email from {$college}. If you can read it, outgoing email works.", function ($m) use ($to, $college) {
+                $m->to($to)->subject("Test email from {$college}");
+            });
+        } catch (\Throwable $e) {
+            report($e);
+
+            return redirect()->route('admin.settings.edit')
+                ->with('warning', 'The test email could not be sent. Check the MAIL_* settings in the server .env file.');
+        }
+
+        return redirect()->route('admin.settings.edit')->with('status', "Test email sent to {$to}.");
     }
 
     /** @return Collection<int, string> */
