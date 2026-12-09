@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Enrollment;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
@@ -16,7 +17,7 @@ class LearnerExport
     {
         $headers = array_merge(
             $withCourse ? ['Course'] : [],
-            ['Student', 'Email', 'Roll number', 'Home department', 'Enrolled on', 'Lessons completed', 'Total lessons', 'Progress %', 'Status', 'Completed on', 'Last activity', 'Quiz status', 'Quiz marks', 'Quiz %'],
+            ['Student', 'Email', 'Roll number', 'Home department', 'Enrolled on', 'Lessons completed', 'Total lessons', 'Progress %', 'Status', 'Completed on', 'Last activity', 'Quiz status', 'Quiz marks', 'Quiz %', 'Certificate number'],
         );
 
         $spreadsheet = new Spreadsheet;
@@ -42,10 +43,11 @@ class LearnerExport
                         (string) LearnerReport::percent($enrollment),
                         $enrollment->completed_lessons_at ? 'Completed' : 'In progress',
                         $enrollment->completed_lessons_at?->format('Y-m-d') ?? '',
-                        $enrollment->last_activity_at ? \Illuminate\Support\Carbon::parse($enrollment->last_activity_at)->format('Y-m-d H:i') : '',
+                        $enrollment->last_activity_at ? Carbon::parse($enrollment->last_activity_at)->format('Y-m-d H:i') : '',
                         LearnerReport::quizStatus($enrollment),
                         $enrollment->passingAttempt ? $enrollment->passingAttempt->marks_obtained.'/'.$enrollment->passingAttempt->marks_total : '',
                         (string) (LearnerReport::bestPercent($enrollment) ?? ''),
+                        LearnerReport::certificateLabel($enrollment) ?? '',
                     ],
                 );
                 foreach ($values as $column => $value) {

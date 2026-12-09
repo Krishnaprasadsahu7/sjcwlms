@@ -27,10 +27,8 @@
     } elseif ($u && $u->role === \App\Enums\Role::Faculty) {
         $links[] = ['Courses', route('admin.courses.index'), 'admin.courses.*', 'book'];
         $links[] = ['Learners', route('admin.learners.index'), 'admin.learners.*', 'chart'];
-        // Faculty see the issued list (Task 7) once its route exists; template design stays with admins.
-        if (\Illuminate\Support\Facades\Route::has('admin.certificates.index')) {
-            $links[] = ['Certificates', route('admin.certificates.index'), 'admin.certificates.*', 'award'];
-        }
+        // Faculty see the issued list; template design stays with admins.
+        $links[] = ['Certificates', route('admin.certificates.index'), 'admin.certificates.*', 'award'];
         $links[] = ['Students', route('admin.students.index'), 'admin.students.*', 'cap'];
     }
 @endphp

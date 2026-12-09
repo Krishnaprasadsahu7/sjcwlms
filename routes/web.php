@@ -3,9 +3,11 @@
 use App\Enums\Role;
 use App\Http\Controllers\Admin\ApprovalController;
 use App\Http\Controllers\Admin\AuditLogController;
+use App\Http\Controllers\Admin\CertificateController;
 use App\Http\Controllers\Admin\CertificateTemplateController;
 use App\Http\Controllers\Admin\CourseController;
 use App\Http\Controllers\Admin\DepartmentController;
+use App\Http\Controllers\Admin\EnrollmentResetController;
 use App\Http\Controllers\Admin\GradeBandController;
 use App\Http\Controllers\Admin\LearnerController;
 use App\Http\Controllers\Admin\LessonController;
@@ -94,9 +96,19 @@ Route::middleware(['auth', 'role:super_admin,dept_admin,faculty'])
         Route::post('certificates/assets', [TemplateAssetController::class, 'store'])->name('template-assets.store');
         Route::post('certificates/assets/logo', [TemplateAssetController::class, 'logo'])->name('template-assets.logo');
         Route::get('certificates/assets/{asset}', [TemplateAssetController::class, 'show'])->name('template-assets.show');
+        // Issued certificates: viewing follows the learners pages; revoke, reissue and reset are for admins (CertificatePolicy).
+        Route::get('certificates', [CertificateController::class, 'index'])->name('certificates.index');
+        Route::get('certificates/{certificate}', [CertificateController::class, 'show'])->whereNumber('certificate')->name('certificates.show');
+        Route::post('certificates/{certificate}/revoke', [CertificateController::class, 'revoke'])->name('certificates.revoke');
+        Route::post('certificates/{certificate}/reissue', [CertificateController::class, 'reissue'])->name('certificates.reissue');
+        Route::post('enrollments/{enrollment}/reset', EnrollmentResetController::class)->name('enrollments.reset');
         Route::get('departments/{department}/grade-bands', [GradeBandController::class, 'edit'])->name('grade-bands.edit');
         Route::put('departments/{department}/grade-bands', [GradeBandController::class, 'update'])->name('grade-bands.update');
     });
+
+// The stored PDF for staff who may view the certificate (CertificatePolicy::view), revoked ones included.
+Route::get('certificates/{certificate}/download', [CertificateController::class, 'download'])
+    ->middleware(['auth', 'role:super_admin,dept_admin,faculty'])->name('certificates.download');
 
 Route::middleware(['auth', 'role:student'])
     ->prefix('student')->name('student.')->group(function () {

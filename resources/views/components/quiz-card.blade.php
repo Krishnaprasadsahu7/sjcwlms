@@ -34,7 +34,9 @@
     }
     if ($state === 'passed') {
         $record = $enrollment->firstPassingAttempt();
-        $certificate = $enrollment->activeCertificate()->first();
+        $certificate = \App\Models\Certificate::active()->where('user_id', $enrollment->user_id)->where('course_id', $enrollment->course_id)->latest('id')->first();
+        // Pending only while one may still be issued: a revoked certificate stays revoked until a reset.
+        $awaitingCertificate = $certificate === null && \App\Models\Enrollment::whereKey($enrollment->id)->awaitingCertificate()->exists();
     }
 
     $slate = 'bg-slate-100 text-slate-400';
@@ -82,9 +84,9 @@
                         <a href="{{ route('student.certificates.download', $certificate) }}" class="btn-primary btn-sm"><x-icon name="download" class="h-4 w-4" /> Download certificate</a>
                     @endif
                 </div>
-                @unless ($certificate)
+                @if ($awaitingCertificate)
                     <p class="mt-3 flex items-center gap-2 text-sm text-slate-500"><x-icon name="clock" class="h-4 w-4 text-secondary" /> Certificate pending. It will appear in <a href="{{ route('student.certificates.index') }}" class="link-action">My certificates</a> automatically.</p>
-                @endunless
+                @endif
             @elseif ($state === 'ready')
                 <form method="POST" action="{{ route('student.quiz.start', $course) }}" class="mt-4">
                     @csrf

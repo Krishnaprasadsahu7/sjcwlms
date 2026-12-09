@@ -1,6 +1,8 @@
 @php
     $exportUrl = route('admin.courses.learners.export', [$course] + array_filter($filters, fn ($v) => $v !== null && $v !== ''));
     $hasFilters = collect($filters)->filter(fn ($v) => $v !== null && $v !== '')->isNotEmpty();
+    // Every row is an enrolment in this course, so one check covers the page.
+    $canReset = $rows->isNotEmpty() && auth()->user()->can('resetEnrollment', [\App\Models\Certificate::class, $rows->first()]);
 @endphp
 <x-app-layout>
     <x-slot name="header"><x-breadcrumb :items="['Manage', 'Courses', $course->title, 'Learners']" /></x-slot>
@@ -12,6 +14,8 @@
                 <a href="{{ $exportUrl }}" class="btn-primary"><x-icon name="download" class="h-4 w-4" /> Download Excel</a>
             </x-slot>
         </x-page-header>
+
+        <x-flash />
 
         <section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
             <x-stat-card label="Learners" :value="$summary['total']" icon="users" tone="sky" />
@@ -61,10 +65,10 @@
                     @if ($hasFilters)<a href="{{ route('admin.courses.learners', $course) }}" class="link-action pb-2.5">Clear</a>@endif
                 </form>
 
-                <div class="table-wrap">
+                <div class="table-wrap" x-data="{ resetUrl: '', resetName: '' }">
                     <table class="data-table">
                         <thead>
-                            <tr><th>Student</th><th>Home department</th><th>Enrolled</th><th>Lessons</th><th>Progress</th><th>Status</th><th>Quiz</th><th>Best %</th><th>Last activity</th></tr>
+                            <tr><th>Student</th><th>Home department</th><th>Enrolled</th><th>Lessons</th><th>Progress</th><th>Status</th><th>Quiz</th><th>Best %</th><th>Certificate</th><th>Last activity</th>@if ($canReset)<th><span class="sr-only">Actions</span></th>@endif</tr>
                         </thead>
                         <tbody>
                         @forelse ($rows as $e)
@@ -108,13 +112,46 @@
                                     @else<span class="text-slate-400">{{ \App\Services\LearnerReport::quizStatus($e) }}</span>@endif
                                 </td>
                                 <td class="whitespace-nowrap text-slate-600">{{ ($best = \App\Services\LearnerReport::bestPercent($e)) !== null ? $best.'%' : '—' }}</td>
+                                <td class="whitespace-nowrap">
+                                    @if ($e->certificate_number)
+                                        <span class="font-mono text-xs text-ink">{{ $e->certificate_number }}</span>
+                                        @if ($e->certificate_revoked_at)<span class="badge-danger ms-1"><x-icon name="x" class="h-3.5 w-3.5" />Revoked</span>@endif
+                                    @else
+                                        <span class="text-slate-400">—</span>
+                                    @endif
+                                </td>
                                 <td class="whitespace-nowrap text-slate-500">{{ $e->last_activity_at ? \Illuminate\Support\Carbon::parse($e->last_activity_at)->diffForHumans() : '—' }}</td>
+                                @if ($canReset)
+                                    <td class="whitespace-nowrap text-right">
+                                        {{-- Only without an active certificate, and only when there is something to reset. --}}
+                                        @if ((! $e->certificate_number || $e->certificate_revoked_at)
+                                            && ($e->certificate_number || $e->completed_count > 0 || $e->submitted_attempts_count > 0 || $e->completed_lessons_at || $e->passed_at))
+                                            <button type="button" class="link-action rounded focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20"
+                                                    x-on:click="resetUrl = @js(route('admin.enrollments.reset', $e)); resetName = @js($e->user->name); $dispatch('open-modal', 'reset-enrolment')">Reset enrolment</button>
+                                        @endif
+                                    </td>
+                                @endif
                             </tr>
                         @empty
-                            <tr><td colspan="9"><x-empty-state icon="users" :title="$hasFilters ? 'No learners match these filters' : 'No learners yet'" :text="$hasFilters ? 'Try another department, status or quiz result.' : 'Students from any department will appear here once they enrol.'" /></td></tr>
+                            <tr><td colspan="{{ $canReset ? 11 : 10 }}"><x-empty-state icon="users" :title="$hasFilters ? 'No learners match these filters' : 'No learners yet'" :text="$hasFilters ? 'Try another department, status or quiz result.' : 'Students from any department will appear here once they enrol.'" /></td></tr>
                         @endforelse
                         </tbody>
                     </table>
+                    @if ($canReset)
+                        <x-modal name="reset-enrolment" maxWidth="md" focusable>
+                            <form method="POST" x-bind:action="resetUrl" class="space-y-5 p-6">
+                                @csrf
+                                <div>
+                                    <h2 class="font-display text-lg font-semibold text-ink">Reset enrolment<span x-show="resetName"> · <span x-text="resetName"></span></span></h2>
+                                    <p class="mt-1 text-sm text-slate-500">Reset clears lesson progress and gives the student a fresh set of quiz attempts. Past attempts are kept for the record.</p>
+                                </div>
+                                <div class="flex justify-end gap-3">
+                                    <button type="button" class="btn-secondary" x-on:click="$dispatch('close')">Cancel</button>
+                                    <button class="btn-danger">Reset enrolment</button>
+                                </div>
+                            </form>
+                        </x-modal>
+                    @endif
                 </div>
                 <div>{{ $rows->links() }}</div>
                 <p class="text-xs text-slate-500"><span class="badge-primary">Code</span> learner from this department · <span class="badge-orange">Code</span> learner from another department</p>

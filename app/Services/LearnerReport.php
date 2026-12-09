@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Certificate;
 use App\Models\Course;
 use App\Models\Department;
 use App\Models\Enrollment;
@@ -42,6 +43,10 @@ class LearnerReport
             ->withMax('progress as last_activity_at', 'updated_at')
             ->withCount(['currentAttempts as submitted_attempts_count' => fn ($q) => $q->whereNotNull('submitted_at')])
             ->withMax(['currentAttempts as best_percent' => fn ($q) => $q->whereNotNull('submitted_at')], 'percent')
+            ->addSelect([
+                'certificate_number' => $this->latestCertificate('number'),
+                'certificate_revoked_at' => $this->latestCertificate('revoked_at'),
+            ])
             ->orderByDesc('enrollments.enrolled_at')
             ->orderByDesc('enrollments.id');
 
@@ -133,6 +138,30 @@ class LearnerReport
             ])
             ->orderBy('title')
             ->get();
+    }
+
+    /**
+     * One column of the student's certificate for the row's course: the active one, or else
+     * the latest revoked one. Matched on user and course, like Certificate::active() checks.
+     */
+    private function latestCertificate(string $column): Builder
+    {
+        return Certificate::query()->select('certificates.'.$column)
+            ->whereColumn('certificates.user_id', 'enrollments.user_id')
+            ->whereColumn('certificates.course_id', 'enrollments.course_id')
+            ->orderByRaw('certificates.revoked_at is null desc')
+            ->orderByDesc('certificates.id')
+            ->limit(1);
+    }
+
+    /** The row's certificate number, "PHAR-2026-000123 (revoked)", or null when none was issued. */
+    public static function certificateLabel(Enrollment $enrollment): ?string
+    {
+        if ($enrollment->certificate_number === null) {
+            return null;
+        }
+
+        return $enrollment->certificate_number.($enrollment->certificate_revoked_at !== null ? ' (revoked)' : '');
     }
 
     /** "Passed 18/20 (90%)", "Failed (2 attempts)" or "Not attempted". */
