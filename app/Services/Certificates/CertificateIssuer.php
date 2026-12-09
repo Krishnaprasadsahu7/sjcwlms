@@ -58,10 +58,11 @@ class CertificateIssuer
         }
 
         $path = null;
+        $issued = false;
         try {
             $this->ensureSequence((int) $e->course->department_id, $now);
 
-            return DB::transaction(function () use ($e, $now, &$path) {
+            $certificate = DB::transaction(function () use ($e, $now, &$path, &$issued) {
                 $locked = Enrollment::whereKey($e->getKey())->lockForUpdate()->first();
                 if ($locked === null) {
                     return null;
@@ -78,12 +79,12 @@ class CertificateIssuer
                 }
 
                 $certificate = $this->create($locked, $attempt, $version, $now, [], $path);
+                $issued = true;
                 Audit::log('certificate.issued', $certificate, [
                     'certificate_id' => $certificate->id,
                     'number' => $certificate->number,
                     'enrollment_id' => $locked->id,
                 ]);
-                $certificate->user->notify(new CertificateIssued($certificate));
 
                 return $certificate;
             });
@@ -98,6 +99,12 @@ class CertificateIssuer
 
             return null;
         }
+
+        if ($issued && $certificate !== null) {
+            $this->notifyStudent($certificate, false);
+        }
+
+        return $certificate;
     }
 
     /**
@@ -116,7 +123,7 @@ class CertificateIssuer
         try {
             $this->ensureSequence((int) $old->course()->value('department_id'), $now);
 
-            return DB::transaction(function () use ($old, $actor, $now, &$path) {
+            $new = DB::transaction(function () use ($old, $actor, $now, &$path) {
                 $enrollmentId = QuizAttempt::whereKey($old->quiz_attempt_id)->value('enrollment_id');
                 $enrollment = Enrollment::whereKey($enrollmentId)->lockForUpdate()->firstOrFail();
                 $locked = Certificate::whereKey($old->getKey())->lockForUpdate()->firstOrFail();
@@ -137,7 +144,6 @@ class CertificateIssuer
                     'new_certificate_id' => $new->id,
                     'actor_id' => $actor->id,
                 ]);
-                $new->user->notify(new CertificateIssued($new, true));
 
                 return $new;
             });
@@ -145,6 +151,23 @@ class CertificateIssuer
             $this->discard($path);
 
             throw $ex;
+        }
+
+        $this->notifyStudent($new, true);
+
+        return $new;
+    }
+
+    /**
+     * Email the student after the certificate is committed. A mail or queue failure is
+     * reported but never undoes or discards an issued certificate.
+     */
+    private function notifyStudent(Certificate $certificate, bool $reissued): void
+    {
+        try {
+            $certificate->user->notify(new CertificateIssued($certificate, $reissued));
+        } catch (Throwable $ex) {
+            report($ex);
         }
     }
 

@@ -11,6 +11,7 @@ use App\Notifications\CertificateIssued;
 use App\Services\Certificates\CertificateIssuer;
 use App\Services\Certificates\CertificateRenderer;
 use App\Services\Quiz\QuizAttempts;
+use Illuminate\Contracts\Notifications\Dispatcher;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
@@ -71,4 +72,32 @@ it('does not email again on self-heal of an existing certificate', function () {
 
     expect($again->is(Certificate::sole()))->toBeTrue();
     Notification::assertSentToTimes($this->student, CertificateIssued::class, 1);
+});
+
+it('is queued and deferred until the transaction commits', function () {
+    ($this->pass)();
+
+    expect((new CertificateIssued(Certificate::sole()))->afterCommit)->toBeTrue();
+});
+
+it('keeps an issued certificate when the email cannot be dispatched', function () {
+    $this->mock(Dispatcher::class)->shouldReceive('send')->andThrow(new RuntimeException('queue down'));
+
+    $attempt = ($this->pass)();
+    $cert = Certificate::sole();
+
+    expect($attempt->passed)->toBeTrue()->and(app(CertificateIssuer::class)->issueIfEligible($this->enrollment->fresh())->is($cert))->toBeTrue();
+    Storage::disk('local')->assertExists($cert->pdf_path);
+});
+
+it('keeps both certificates when the reissue email cannot be dispatched', function () {
+    ($this->pass)();
+    $old = Certificate::sole();
+    $this->mock(Dispatcher::class)->shouldReceive('send')->andThrow(new RuntimeException('queue down'));
+
+    $new = app(CertificateIssuer::class)->reissue($old, User::factory()->create());
+
+    expect($new->is($old))->toBeFalse()->and(Certificate::count())->toBe(2);
+    Storage::disk('local')->assertExists($old->pdf_path);
+    Storage::disk('local')->assertExists($new->pdf_path);
 });
