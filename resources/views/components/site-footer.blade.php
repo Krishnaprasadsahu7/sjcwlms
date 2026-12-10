@@ -2,7 +2,7 @@
 @php
     // The public footer (landing, login, verify). Text is plain and escaped; links are the
     // http(s) URLs that AppearanceDefaults::normalise() kept, opened in a new tab.
-    $appearance ??= \App\Support\Appearance\Appearance::live();
+    $appearance ??= \App\Support\Appearance\Appearance::shown();
     $footer = $appearance['footer'];
     $college = $appearance['identity']['college_name'];
     $phoneHref = preg_replace('/(?!^\+)[^0-9]/', '', $footer['contact_phone']);

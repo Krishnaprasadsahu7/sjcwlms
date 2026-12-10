@@ -5,7 +5,7 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="csrf-token" content="{{ csrf_token() }}">
 
-        <title>{{ \App\Support\Settings::get('college_name') }}</title>
+        <title>{{ \App\Support\Appearance\Appearance::collegeName() }}</title>
         <x-favicon />
 
         <link rel="preconnect" href="https://fonts.bunny.net">
@@ -13,12 +13,17 @@
 
         @vite(['resources/css/app.css', 'resources/js/app.js'])
 
-        <link href="{{ \App\Support\Appearance\Appearance::themeUrl() }}" rel="stylesheet" />
+        @if (($themeCssInline = \App\Support\Appearance\Appearance::themeCssInline()) !== null)
+            {{-- A super admin's draft preview: validated hex and whitelisted fonts only (ThemeCss). --}}
+            <style>{!! $themeCssInline !!}</style>
+        @else
+            <link href="{{ \App\Support\Appearance\Appearance::themeUrl() }}" rel="stylesheet" />
+        @endif
     </head>
     <body class="flex min-h-full flex-col bg-white font-sans antialiased">
         @php
-            $college = \App\Support\Settings::get('college_name');
-            $look = \App\Support\Appearance\Appearance::live();
+            $college = \App\Support\Appearance\Appearance::collegeName();
+            $look = \App\Support\Appearance\Appearance::shown();
             // null = the built-in look; otherwise a validated colour or a /branding image.
             $background = \App\Support\Appearance\Appearance::background($look);
             $dark = $background['dark'] ?? false;

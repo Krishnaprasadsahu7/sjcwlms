@@ -34,6 +34,8 @@ export default function appearanceEditor(initial) {
         uploading: null,
         uploadError: '',
         dirty: false,
+        // 'edit' or 'preview' (the Preview tab: admin/appearance/preview.blade.php).
+        tab: 'edit',
 
         init() {
             if (this.links.length === 0) this.links.push({ label: '', url: '' });

@@ -2,6 +2,7 @@
 
 use App\Enums\Role;
 use App\Http\Controllers\Admin\AppearanceController;
+use App\Http\Controllers\Admin\AppearancePreviewController;
 use App\Http\Controllers\Admin\ApprovalController;
 use App\Http\Controllers\Admin\AuditLogController;
 use App\Http\Controllers\Admin\CertificateController;
@@ -104,6 +105,7 @@ Route::middleware(['auth', 'role:super_admin,dept_admin,faculty'])
         Route::post('appearance/presets', [AppearanceController::class, 'storePreset'])->name('appearance.presets.store');
         Route::delete('appearance/presets/{name}', [AppearanceController::class, 'destroyPreset'])->where('name', '.+')->name('appearance.presets.destroy');
         Route::post('appearance/assets', [BrandingAssetController::class, 'store'])->name('appearance.assets.store');
+        Route::get('appearance/preview/{screen}', AppearancePreviewController::class)->whereIn('screen', AppearancePreviewController::SCREENS)->name('appearance.preview');
         Route::get('audit', [AuditLogController::class, 'index'])->name('audit.index');
         // Certificate design: authorised per department by CertificateTemplatePolicy.
         Route::get('certificates/templates', [CertificateTemplateController::class, 'index'])->name('templates.index');

@@ -1,6 +1,6 @@
 @props(['appearance' => null])
 @php
-    $appearance ??= \App\Support\Appearance\Appearance::live();
+    $appearance ??= \App\Support\Appearance\Appearance::shown();
     $banners = array_values($appearance['login']['banners'] ?? []);
     $count = count($banners);
 @endphp

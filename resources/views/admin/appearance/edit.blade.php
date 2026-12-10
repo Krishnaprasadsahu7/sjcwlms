@@ -46,28 +46,45 @@
             <div class="alert-warning" role="status"><x-icon name="clock" /><span>The draft has changes that are not published yet. Only you can see them here.</span></div>
         @endif
 
-        <div class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
-            <form method="POST" action="{{ route('admin.appearance.update') }}" id="appearance-form" x-ref="form" class="min-w-0 space-y-6">
-                @csrf
-                @method('PUT')
-                {{-- Default button: Enter in a field saves the draft (not the first preset's Apply). --}}
-                <button type="submit" class="sr-only" tabindex="-1" aria-hidden="true">Save draft</button>
+        {{-- Edit / Preview tabs (tab lives in appearanceEditor, so $refs.form stays in its scope). --}}
+        <div class="space-y-6">
+            <div class="inline-flex w-full rounded-xl bg-slate-100 p-1 sm:w-auto" role="tablist" aria-label="Appearance views">
+                @foreach (['edit' => 'Edit', 'preview' => 'Preview'] as $key => $label)
+                    <button type="button" role="tab" id="tab-{{ $key }}" aria-controls="panel-{{ $key }}"
+                            :aria-selected="(tab === '{{ $key }}').toString()" aria-selected="{{ $key === 'edit' ? 'true' : 'false' }}"
+                            @click="tab = '{{ $key }}'"
+                            :class="tab === '{{ $key }}' ? 'bg-white text-ink shadow-card' : 'text-slate-500 hover:text-ink'"
+                            class="{{ $key === 'edit' ? 'bg-white text-ink shadow-card' : 'text-slate-500 hover:text-ink' }} flex flex-1 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20 sm:flex-none">
+                        @if ($key === 'preview')<x-icon name="eye" class="h-4 w-4" />@endif {{ $label }}
+                    </button>
+                @endforeach
+            </div>
 
-                @include('admin.appearance.partials.identity')
-                @include('admin.appearance.partials.colours')
-                @include('admin.appearance.partials.fonts')
-                @include('admin.appearance.partials.presets')
-                @include('admin.appearance.partials.login')
-                @include('admin.appearance.partials.announcement')
-                @include('admin.appearance.partials.footer')
-                @include('admin.appearance.partials.menu-labels')
-            </form>
+            <div id="panel-edit" role="tabpanel" aria-labelledby="tab-edit" x-show="tab === 'edit'" class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
+                <form method="POST" action="{{ route('admin.appearance.update') }}" id="appearance-form" x-ref="form" class="min-w-0 space-y-6">
+                    @csrf
+                    @method('PUT')
+                    {{-- Default button: Enter in a field saves the draft (not the first preset's Apply). --}}
+                    <button type="submit" class="sr-only" tabindex="-1" aria-hidden="true">Save draft</button>
 
-            <aside class="space-y-6 xl:sticky xl:top-24 xl:self-start">
-                @include('admin.appearance.partials.actions')
-                @include('admin.appearance.partials.contrast')
-                @include('admin.appearance.partials.versions')
-            </aside>
+                    @include('admin.appearance.partials.identity')
+                    @include('admin.appearance.partials.colours')
+                    @include('admin.appearance.partials.fonts')
+                    @include('admin.appearance.partials.presets')
+                    @include('admin.appearance.partials.login')
+                    @include('admin.appearance.partials.announcement')
+                    @include('admin.appearance.partials.footer')
+                    @include('admin.appearance.partials.menu-labels')
+                </form>
+
+                <aside class="space-y-6 xl:sticky xl:top-24 xl:self-start">
+                    @include('admin.appearance.partials.actions')
+                    @include('admin.appearance.partials.contrast')
+                    @include('admin.appearance.partials.versions')
+                </aside>
+            </div>
+
+            @include('admin.appearance.preview')
         </div>
 
         {{-- Forms the controls above point at with form="…" (forms cannot be nested). --}}

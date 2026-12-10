@@ -1,5 +1,5 @@
 @php
-    $college = \App\Support\Settings::get('college_name');
+    $college = \App\Support\Appearance\Appearance::collegeName();
     $signup = Route::has('register') && \App\Support\Settings::get('signup_enabled');
     // Small screens: the nav links (and Sign up, which the bar hides below sm) move into a menu.
     $mobileMenu = isset($nav) || ($signup && ! auth()->check());
@@ -17,7 +17,12 @@
         <link rel="preconnect" href="https://fonts.bunny.net">
         <link href="{{ \App\Support\Appearance\Appearance::fontsUrl() }}" rel="stylesheet" />
         @vite(['resources/css/app.css', 'resources/js/app.js'])
-        <link href="{{ \App\Support\Appearance\Appearance::themeUrl() }}" rel="stylesheet" />
+        @if (($themeCssInline = \App\Support\Appearance\Appearance::themeCssInline()) !== null)
+            {{-- A super admin's draft preview: validated hex and whitelisted fonts only (ThemeCss). --}}
+            <style>{!! $themeCssInline !!}</style>
+        @else
+            <link href="{{ \App\Support\Appearance\Appearance::themeUrl() }}" rel="stylesheet" />
+        @endif
     </head>
     <body class="flex min-h-screen flex-col bg-white font-sans antialiased">
         <x-announcement-bar />

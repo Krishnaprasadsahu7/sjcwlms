@@ -2,15 +2,58 @@
 
 namespace App\Support\Appearance;
 
+use App\Support\Settings;
+
 /**
  * Static access to the live appearance for views and mail (same pattern as App\Support\Settings).
- * Layouts call Appearance::live(), Appearance::themeUrl() and Appearance::fontsUrl().
+ * Layouts call Appearance::shown(), Appearance::themeCssInline() / themeUrl() and Appearance::fontsUrl().
+ * shown() is the live appearance, except while Appearance::preview() renders a super admin's
+ * draft preview; mail and /theme.css always use live().
  */
 class Appearance
 {
     public static function live(): array
     {
         return app(AppearanceStore::class)->live();
+    }
+
+    /** What pages render with: the previewed draft inside Appearance::preview(), else the live appearance. */
+    public static function shown(): array
+    {
+        return app(AppearanceStore::class)->previewing() ?? self::live();
+    }
+
+    /**
+     * Renders $render with $appearance (the draft) as shown(); always switches back afterwards.
+     *
+     * @template T
+     *
+     * @param  \Closure(): T  $render
+     * @return T
+     */
+    public static function preview(array $appearance, \Closure $render): mixed
+    {
+        return app(AppearanceStore::class)->withPreview($appearance, $render);
+    }
+
+    /**
+     * The previewed appearance's CSS for an inline <style> in place of the /theme.css link,
+     * or null outside a preview. ThemeCss only writes validated hex triplets and whitelisted
+     * font names; "<" is stripped as well, so the text can never close the style element.
+     */
+    public static function themeCssInline(): ?string
+    {
+        $previewing = app(AppearanceStore::class)->previewing();
+
+        return $previewing === null ? null : str_replace('<', '', ThemeCss::compile($previewing));
+    }
+
+    /** The college name to show: the previewed draft's inside a preview, else the college_name setting. */
+    public static function collegeName(): string
+    {
+        $previewing = app(AppearanceStore::class)->previewing();
+
+        return (string) ($previewing === null ? Settings::get('college_name') : $previewing['identity']['college_name']);
     }
 
     public static function liveVersionId(): ?int
@@ -31,16 +74,16 @@ class Appearance
 
     public static function fontsUrl(): string
     {
-        return ThemeCss::fontsUrl(self::live());
+        return ThemeCss::fontsUrl(self::shown());
     }
 
     /**
      * A renamable menu label (AppearanceDefaults::MENU_LABEL_KEYS), or its default when blank.
-     * Pass $appearance to read another appearance array (the preview) instead of the live one.
+     * Pass $appearance to read another appearance array instead of shown().
      */
     public static function label(string $key, ?array $appearance = null): string
     {
-        $label = trim((string) (($appearance ?? self::live())['menu_labels'][$key] ?? ''));
+        $label = trim((string) (($appearance ?? self::shown())['menu_labels'][$key] ?? ''));
 
         return $label !== '' ? $label : (AppearanceDefaults::MENU_LABEL_KEYS[$key] ?? $key);
     }
@@ -53,7 +96,7 @@ class Appearance
      */
     public static function announcement(?array $appearance = null): ?array
     {
-        $a = ($appearance ?? self::live())['announcement'] ?? [];
+        $a = ($appearance ?? self::shown())['announcement'] ?? [];
         $text = trim((string) ($a['text'] ?? ''));
         if (empty($a['enabled']) || $text === '') {
             return null;
@@ -76,7 +119,7 @@ class Appearance
      */
     public static function background(?array $appearance = null): ?array
     {
-        $login = ($appearance ?? self::live())['login'] ?? [];
+        $login = ($appearance ?? self::shown())['login'] ?? [];
         $image = $login['background_image'] ?? null;
         if (($login['background_type'] ?? null) === 'image' && is_string($image) && preg_match('/^[0-9a-f-]{36}\.png$/D', $image)) {
             $url = route('branding.show', $image);

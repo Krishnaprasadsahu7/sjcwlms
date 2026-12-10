@@ -5,7 +5,7 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="csrf-token" content="{{ csrf_token() }}">
 
-        <title>{{ \App\Support\Settings::get('college_name') }}</title>
+        <title>{{ \App\Support\Appearance\Appearance::collegeName() }}</title>
         <x-favicon />
 
         <link rel="preconnect" href="https://fonts.bunny.net">
@@ -13,10 +13,15 @@
 
         @vite(['resources/css/app.css', 'resources/js/app.js'])
 
-        <link href="{{ \App\Support\Appearance\Appearance::themeUrl() }}" rel="stylesheet" />
+        @if (($themeCssInline = \App\Support\Appearance\Appearance::themeCssInline()) !== null)
+            {{-- A super admin's draft preview: validated hex and whitelisted fonts only (ThemeCss). --}}
+            <style>{!! $themeCssInline !!}</style>
+        @else
+            <link href="{{ \App\Support\Appearance\Appearance::themeUrl() }}" rel="stylesheet" />
+        @endif
     </head>
     <body class="min-h-full font-sans antialiased">
-        @php($college = \App\Support\Settings::get('college_name'))
+        @php($college = \App\Support\Appearance\Appearance::collegeName())
         <x-announcement-bar />
         <div x-data="{ menu: false }" @keydown.escape.window="menu = false" class="min-h-full">
             {{-- Top navbar --}}
