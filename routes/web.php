@@ -35,7 +35,7 @@ Route::get('/', function () {
     return view('welcome');
 });
 
-// Live theme stylesheet: public, no session or cookies, outside every throttle; cached per ?v=version.
+// Live theme stylesheet: public, no session or cookies, outside every throttle; long-cached only for ?v=live version id&h=content hash.
 Route::get('/theme.css', ThemeCssController::class)->withoutMiddleware('web')->name('theme.css');
 
 // Public certificate verification: no login, noindex pages, 30 checks a minute per IP.

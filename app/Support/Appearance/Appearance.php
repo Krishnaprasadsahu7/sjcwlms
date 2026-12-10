@@ -18,10 +18,15 @@ class Appearance
         return app(AppearanceStore::class)->liveVersionId();
     }
 
-    /** /theme.css?v={live version id, 0 when nothing is published}; changes on every publish. */
+    /**
+     * /theme.css?v={live version id, 0 when nothing is published}&h={hash of the compiled CSS}.
+     * v changes on every publish; h also changes when a deploy changes the defaults or the compiler.
+     */
     public static function themeUrl(): string
     {
-        return route('theme.css', ['v' => self::liveVersionId() ?? 0]);
+        $store = app(AppearanceStore::class);
+
+        return route('theme.css', ['v' => $store->liveVersionId() ?? 0, 'h' => $store->liveCssHash()]);
     }
 
     public static function fontsUrl(): string

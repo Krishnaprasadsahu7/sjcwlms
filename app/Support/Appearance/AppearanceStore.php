@@ -5,6 +5,7 @@ namespace App\Support\Appearance;
 use App\Models\AppearanceVersion;
 use App\Models\User;
 use App\Support\Settings;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -25,10 +26,24 @@ class AppearanceStore
 
     private ?array $live = null;
 
+    private ?string $liveCss = null;
+
     /** The live appearance, merged with the defaults. */
     public function live(): array
     {
         return $this->live ??= AppearanceDefaults::normalise($this->liveVersion()?->data);
+    }
+
+    /** The live appearance compiled to CSS, once per request. */
+    public function liveCss(): string
+    {
+        return $this->liveCss ??= ThemeCss::compile($this->live());
+    }
+
+    /** Short content hash of liveCss(): changes whenever the served CSS changes, even under the same version id. */
+    public function liveCssHash(): string
+    {
+        return substr(sha1($this->liveCss()), 0, 10);
     }
 
     public function liveVersionId(): ?int
@@ -52,7 +67,7 @@ class AppearanceStore
     /** Publishes the draft as a new immutable version, which becomes live. */
     public function publish(User $by): AppearanceVersion
     {
-        return $this->insertVersion($this->draft(), $by);
+        return $this->remember($this->insertVersion($this->draft(), $by));
     }
 
     /** Publishes a copy of an older version (a new row) and makes it the draft too. */
@@ -60,12 +75,15 @@ class AppearanceStore
     {
         $data = AppearanceDefaults::normalise($version->data);
 
-        return DB::transaction(function () use ($data, $by) {
+        $new = DB::transaction(function () use ($data, $by) {
             $new = $this->insertVersion($data, $by);
             Settings::set('appearance_draft', $data);
 
             return $new;
         });
+
+        // Cached only after commit, so a rolled-back row never becomes this request's live version.
+        return $this->remember($new);
     }
 
     /** The draft becomes the defaults; live is untouched until the next publish. */
@@ -147,10 +165,16 @@ class AppearanceStore
 
     private function insertVersion(array $data, User $by): AppearanceVersion
     {
-        $version = AppearanceVersion::create(['data' => $data, 'published_by' => $by->id]);
+        return AppearanceVersion::create(['data' => $data, 'published_by' => $by->id]);
+    }
+
+    /** Makes a committed version this request's live one. */
+    private function remember(AppearanceVersion $version): AppearanceVersion
+    {
         $this->liveVersion = $version;
         $this->loaded = true;
         $this->live = null;
+        $this->liveCss = null;
 
         return $version;
     }
@@ -158,7 +182,14 @@ class AppearanceStore
     private function liveVersion(): ?AppearanceVersion
     {
         if (! $this->loaded) {
-            $this->liveVersion = AppearanceVersion::query()->orderByDesc('id')->first();
+            try {
+                $this->liveVersion = AppearanceVersion::query()->orderByDesc('id')->first();
+            } catch (QueryException $e) {
+                // Table missing (e.g. code deployed before migrate) or the query failed:
+                // pages render with the defaults (live id 0) instead of failing.
+                report($e);
+                $this->liveVersion = null;
+            }
             $this->loaded = true;
         }
 

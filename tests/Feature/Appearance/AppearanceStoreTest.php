@@ -132,3 +132,36 @@ it('saves the draft colours into a custom preset', function () {
         ->and($navy['colours']['primary'])->toBe('#123456')
         ->and(array_keys($navy['colours']))->toBe(array_keys(AppearanceDefaults::COLOUR_KEYS));
 });
+
+it('keeps the cached live version when restore fails inside its transaction', function () {
+    $admin = User::factory()->superAdmin()->create();
+    $draft = store()->draft();
+    $draft['colours']['primary'] = '#8C1C3A';
+    store()->saveDraft($draft);
+    $first = store()->publish($admin);
+    $draft['colours']['primary'] = '#1F6E43';
+    store()->saveDraft($draft);
+    $second = store()->publish($admin);
+
+    $real = app(SettingsStore::class);
+    app()->instance(SettingsStore::class, new class($real) extends SettingsStore
+    {
+        public function __construct(private SettingsStore $inner) {}
+
+        public function get(string $key, mixed $default = null): mixed
+        {
+            return $this->inner->get($key, $default);
+        }
+
+        public function set(string $key, mixed $value): void
+        {
+            throw new RuntimeException('settings write failed');
+        }
+    });
+
+    expect(fn () => store()->restore($first, $admin))->toThrow(RuntimeException::class);
+
+    expect(store()->liveVersionId())->toBe($second->id)
+        ->and(store()->live()['colours']['primary'])->toBe('#1F6E43')
+        ->and(AppearanceVersion::count())->toBe(2);
+});

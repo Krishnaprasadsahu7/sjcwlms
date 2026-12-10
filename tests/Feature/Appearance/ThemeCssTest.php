@@ -2,9 +2,13 @@
 
 use App\Models\AppearanceVersion;
 use App\Models\User;
+use App\Support\Appearance\Appearance;
 use App\Support\Appearance\AppearanceDefaults;
 use App\Support\Appearance\AppearanceStore;
 use App\Support\Appearance\ThemeCss;
+use App\Support\SettingsStore;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 function publishWith(array $changes): AppearanceVersion
 {
@@ -15,7 +19,7 @@ function publishWith(array $changes): AppearanceVersion
 }
 
 it('serves default theme css matching today\'s colours', function () {
-    $res = $this->get('/theme.css');
+    $res = $this->get(Appearance::themeUrl());
 
     $res->assertOk();
     expect($res->headers->get('Content-Type'))->toStartWith('text/css')
@@ -82,7 +86,7 @@ it('changes the stylesheet url on publish', function () {
     $second = publishWith(['colours' => ['primary' => '#1F6E43']]);
     expect($second->id)->not->toBe($first->id);
     $this->get('/')->assertSee('theme.css?v='.$second->id, false)
-        ->assertDontSee('theme.css?v='.$first->id.'"', false);
+        ->assertDontSee('theme.css?v='.$first->id.'&amp;', false);
 });
 
 it('links the theme stylesheet after the vite bundle on every layout', function () {
@@ -119,4 +123,86 @@ it('exposes the defaults equal to today\'s stylesheet', function () {
         $rgb = implode(' ', array_map('hexdec', str_split(ltrim($hex, '#'), 2)));
         expect($css)->toMatch('/'.preg_quote($var, '/').':\s*'.preg_quote($rgb, '/').';/');
     }
+});
+
+function themeHash(array $appearance): string
+{
+    return substr(sha1(ThemeCss::compile($appearance)), 0, 10);
+}
+
+it('puts a content hash of the compiled css in the stylesheet url', function () {
+    $url = Appearance::themeUrl();
+
+    expect($url)->toBe(route('theme.css', ['v' => 0, 'h' => themeHash(AppearanceDefaults::defaults())]));
+    $this->get('/')->assertSee('theme.css?v=0&amp;h='.themeHash(AppearanceDefaults::defaults()), false);
+});
+
+it('caches long only when both the version and the hash match', function () {
+    $v = publishWith(['colours' => ['primary' => '#8C1C3A']]);
+    $h = themeHash(app(AppearanceStore::class)->live());
+
+    expect($this->get("/theme.css?v={$v->id}&h={$h}")->headers->get('Cache-Control'))
+        ->toContain('max-age=31536000')->toContain('immutable');
+
+    foreach (["/theme.css?v={$v->id}", "/theme.css?v={$v->id}&h=0123456789", "/theme.css?v=0&h={$h}"] as $url) {
+        $res = $this->get($url)->assertOk();
+        expect($res->headers->get('Cache-Control'))->toBe('max-age=60, public')
+            ->and($res->getContent())->toContain('--c-primary: 140 28 58;');
+    }
+});
+
+it('changes the stylesheet url when the compiled css changes under the same version id', function () {
+    $v = publishWith(['colours' => ['primary' => '#8C1C3A']]);
+    app()->forgetInstance(AppearanceStore::class);
+    $before = Appearance::themeUrl();
+
+    // Simulates a deploy that changes the compiler or the defaults: same live id, different output.
+    DB::table('appearance_versions')->where('id', $v->id)
+        ->update(['data' => json_encode(['colours' => ['primary' => '#1F6E43']])]);
+    app()->forgetInstance(AppearanceStore::class);
+    app()->forgetInstance(SettingsStore::class);
+    $after = Appearance::themeUrl();
+
+    expect($after)->not->toBe($before)
+        ->and($after)->toContain('v='.$v->id.'&')
+        ->and($this->get(str_replace(url('/'), '', $before))->headers->get('Cache-Control'))->toBe('max-age=60, public')
+        ->and($this->get(str_replace(url('/'), '', $after))->headers->get('Cache-Control'))->toContain('max-age=31536000');
+});
+
+it('treats array query parameters as a mismatch instead of failing', function () {
+    $h = themeHash(AppearanceDefaults::defaults());
+
+    foreach (['/theme.css?v[]=0', "/theme.css?v[]=0&h={$h}", '/theme.css?v=0&h[]=x', '/theme.css?v[a]=0&h[b]=1'] as $url) {
+        $res = $this->get($url)->assertOk();
+        expect($res->headers->get('Cache-Control'))->toBe('max-age=60, public')
+            ->and($res->getContent())->toContain('--c-primary: 29 92 222;');
+    }
+});
+
+it('falls back to the defaults when the live version lookup fails', function () {
+    publishWith(['colours' => ['primary' => '#8C1C3A']]);
+    app()->forgetInstance(AppearanceStore::class);
+
+    // A TEMPORARY table shadows the real one for this connection without the implicit
+    // commit a DROP/RENAME would cause (which would break RefreshDatabase's transaction).
+    // It has no id column, so the live lookup fails with a QueryException.
+    DB::statement('CREATE TEMPORARY TABLE appearance_versions (broken INT)');
+
+    try {
+        expect(Appearance::liveVersionId())->toBeNull()
+            ->and(Appearance::themeUrl())->toContain('v=0&');
+
+        app()->forgetInstance(AppearanceStore::class);
+        $this->get('/login')->assertOk()->assertSee('theme.css?v=0&amp;h='.themeHash(AppearanceDefaults::defaults()), false);
+
+        app()->forgetInstance(AppearanceStore::class);
+        $res = $this->get('/theme.css?v=1')->assertOk();
+        expect($res->getContent())->toContain('--c-primary: 29 92 222;')
+            ->and($res->headers->get('Cache-Control'))->toBe('max-age=60, public');
+    } finally {
+        DB::statement('DROP TEMPORARY TABLE IF EXISTS appearance_versions');
+    }
+
+    expect(Schema::hasTable('appearance_versions'))->toBeTrue()
+        ->and(AppearanceVersion::count())->toBe(1);
 });
