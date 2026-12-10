@@ -4,7 +4,7 @@
 
 /*
  * Theme tokens, as space-separated RGB channels.
- * Phase 5's Appearance screen will override these per college.
+ * Defaults only: /theme.css (the published Appearance, loaded after this bundle) overrides them.
  */
 :root {
     --c-primary: 29 92 222;      /* blue    #1D5CDE */
@@ -16,6 +16,11 @@
     --c-success: 12 166 120;
     --c-warning: 245 158 11;
     --c-danger: 225 45 57;
+    --c-header-bg: 255 255 255;  /* navbar  #FFFFFF */
+    --c-header-fg: 22 28 45;     /*         #161C2D */
+    --c-link: 29 92 222;         /*         #1D5CDE */
+    --font-sans: "DM Sans";
+    --font-display: "Outfit";
 }
 
 /* Certificate fonts (bundled, OFL: public/fonts/OFL.txt) for the HTML certificate canvas. */

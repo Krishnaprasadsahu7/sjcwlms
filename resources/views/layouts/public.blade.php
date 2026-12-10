@@ -12,8 +12,9 @@
         @endif
         <title>{{ $title ? $title.' · '.$college : $college }}</title>
         <link rel="preconnect" href="https://fonts.bunny.net">
-        <link href="https://fonts.bunny.net/css?family=dm-sans:400,500,600,700|outfit:500,600,700,800&display=swap" rel="stylesheet" />
+        <link href="{{ \App\Support\Appearance\Appearance::fontsUrl() }}" rel="stylesheet" />
         @vite(['resources/css/app.css', 'resources/js/app.js'])
+        <link href="{{ \App\Support\Appearance\Appearance::themeUrl() }}" rel="stylesheet" />
     </head>
     <body class="flex min-h-screen flex-col bg-white font-sans antialiased">
         {{-- Navbar --}}

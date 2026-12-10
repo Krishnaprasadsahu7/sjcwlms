@@ -27,12 +27,16 @@ use App\Http\Controllers\Student\CertificateController as StudentCertificateCont
 use App\Http\Controllers\Student\EnrollmentController;
 use App\Http\Controllers\Student\LessonPlayerController;
 use App\Http\Controllers\Student\QuizAttemptController;
+use App\Http\Controllers\ThemeCssController;
 use App\Http\Controllers\VerifyController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
     return view('welcome');
 });
+
+// Live theme stylesheet: public, no session or cookies, outside every throttle; cached per ?v=version.
+Route::get('/theme.css', ThemeCssController::class)->withoutMiddleware('web')->name('theme.css');
 
 // Public certificate verification: no login, noindex pages, 30 checks a minute per IP.
 Route::middleware('throttle:verify')->group(function () {
