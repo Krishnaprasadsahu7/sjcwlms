@@ -1,40 +1,59 @@
-// Landing page banner slider: auto-advances every 6 s, pauses while hovered or focused,
-// and never auto-advances when the visitor prefers reduced motion.
+// Landing page banner slider: auto-advances every 6 s, pauses while hovered or while focus is
+// inside it, stops for good when the visitor presses Pause (WCAG 2.2.2), and never
+// auto-advances when the visitor prefers reduced motion.
 export default (count) => ({
     count,
     current: 0,
     timer: null,
-    paused: false,
+    hovered: false,
+    focused: false,
+    stopped: false,
 
     init() {
-        this.resume();
+        this.stopped = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        this.sync();
     },
 
-    reducedMotion() {
-        return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // Runs the timer only when nothing is holding the slider still.
+    sync() {
+        const run = this.count > 1 && !this.stopped && !this.hovered && !this.focused;
+        if (run && !this.timer) {
+            this.timer = setInterval(() => this.next(), 6000);
+        } else if (!run && this.timer) {
+            clearInterval(this.timer);
+            this.timer = null;
+        }
     },
 
-    resume() {
-        this.paused = false;
-        this.stop();
-        if (this.count < 2 || this.reducedMotion()) return;
-        this.timer = setInterval(() => {
-            if (!this.paused) this.next();
-        }, 6000);
+    enter() {
+        this.hovered = true;
+        this.sync();
     },
 
-    pause() {
-        this.paused = true;
-        this.stop();
+    leave() {
+        this.hovered = false;
+        this.sync();
     },
 
-    stop() {
-        if (this.timer) clearInterval(this.timer);
-        this.timer = null;
+    focusIn() {
+        this.focused = true;
+        this.sync();
+    },
+
+    focusOut(event) {
+        // Moving focus between the slider's own buttons keeps it paused.
+        this.focused = this.$el.contains(event.relatedTarget);
+        this.sync();
+    },
+
+    toggle() {
+        this.stopped = !this.stopped;
+        this.sync();
     },
 
     destroy() {
-        this.stop();
+        if (this.timer) clearInterval(this.timer);
+        this.timer = null;
     },
 
     go(i) {

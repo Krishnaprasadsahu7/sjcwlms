@@ -91,6 +91,19 @@ class Appearance
         return null;
     }
 
+    /** Whether the footer has anything beyond the name, Verify link and copyright. */
+    public static function footerHasDetails(?array $appearance = null): bool
+    {
+        $f = ($appearance ?? self::live())['footer'] ?? [];
+        foreach (['text', 'contact_email', 'contact_phone', 'address'] as $k) {
+            if (trim((string) ($f[$k] ?? '')) !== '') {
+                return true;
+            }
+        }
+
+        return ! empty($f['links']) || array_filter((array) ($f['social'] ?? []), fn ($url) => is_string($url) && $url !== '') !== [];
+    }
+
     /** White or the default ink colour, whichever reads better on $hex. */
     public static function textOn(string $hex): string
     {

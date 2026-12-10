@@ -8,8 +8,7 @@
     $phoneHref = preg_replace('/(?!^\+)[^0-9]/', '', $footer['contact_phone']);
     $socialNames = ['facebook' => 'Facebook', 'instagram' => 'Instagram', 'youtube' => 'YouTube', 'linkedin' => 'LinkedIn', 'x' => 'X'];
     $social = array_filter(array_intersect_key($footer['social'], $socialNames), fn ($url) => is_string($url) && $url !== '');
-    $hasDetails = $footer['text'] !== '' || $footer['contact_email'] !== '' || $footer['contact_phone'] !== ''
-        || $footer['address'] !== '' || $footer['links'] !== [] || $social !== [];
+    $hasDetails = \App\Support\Appearance\Appearance::footerHasDetails($appearance);
 @endphp
 <footer {{ $attributes->merge(['class' => 'border-t border-slate-100 bg-white']) }}>
     @if ($hasDetails)

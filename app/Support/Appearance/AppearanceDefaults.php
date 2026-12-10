@@ -49,7 +49,7 @@ class AppearanceDefaults
     public const MENU_LABEL_KEYS = [
         'courses' => 'Courses',
         'my_courses' => 'My courses',
-        'catalogue' => 'Catalogue',
+        'catalogue' => 'Browse courses',
         'my_certificates' => 'My certificates',
         'certificates' => 'Certificates',
     ];
@@ -103,7 +103,7 @@ class AppearanceDefaults
     private const HEX = '/^#[0-9A-Fa-f]{6}$/';
 
     /** Branding image file names as stored by the upload (served by /branding/{file}). */
-    private const IMAGE_FILE = '/^[0-9a-f-]{36}\.png$/';
+    private const IMAGE_FILE = '/^[0-9a-f-]{36}\.png$/D';
 
     /**
      * The college name a version or draft gets when it has none (rows from before the name

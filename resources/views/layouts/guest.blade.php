@@ -71,6 +71,9 @@
             </div>
         </div>
 
-        <x-site-footer :appearance="$look" />
+        {{-- Only with footer details: the built-in login page has no footer bar. --}}
+        @if (\App\Support\Appearance\Appearance::footerHasDetails($look))
+            <x-site-footer :appearance="$look" />
+        @endif
     </body>
 </html>

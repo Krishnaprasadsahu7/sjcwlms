@@ -5,8 +5,8 @@
     $count = count($banners);
 @endphp
 @if ($count)
-    {{-- Auto-advances every 6 s (resources/js/banner-slider.js); pauses on hover and focus, and not at all with reduced motion. --}}
-    <section x-data="bannerSlider({{ $count }})" @mouseenter="pause()" @mouseleave="resume()" @focusin="pause()" @focusout="resume()"
+    {{-- Auto-advances every 6 s (resources/js/banner-slider.js); pauses on hover and focus, stops with the Pause button, and not at all with reduced motion. --}}
+    <section x-data="bannerSlider({{ $count }})" @mouseenter="enter()" @mouseleave="leave()" @focusin="focusIn()" @focusout="focusOut($event)"
              aria-roledescription="carousel" aria-label="Highlights"
              {{ $attributes->merge(['class' => 'relative overflow-hidden rounded-3xl bg-slate-100 shadow-card']) }}>
         <div class="relative aspect-[16/9]">
@@ -23,6 +23,11 @@
             </button>
             <button type="button" @click="next()" class="absolute right-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/85 text-ink shadow hover:bg-white focus:outline-none focus-visible:ring-4 focus-visible:ring-primary/30" aria-label="Next slide">
                 <x-icon name="chevron-down" class="h-5 w-5 -rotate-90" />
+            </button>
+            <button type="button" @click="toggle()" :aria-pressed="stopped ? 'true' : 'false'" aria-pressed="false" aria-label="Pause slides"
+                    class="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-white/85 text-ink shadow hover:bg-white focus:outline-none focus-visible:ring-4 focus-visible:ring-primary/30">
+                <svg x-show="!stopped" class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg>
+                <svg x-show="stopped" style="display: none;" class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>
             </button>
             <div class="absolute inset-x-0 bottom-3 flex justify-center gap-2">
                 @foreach ($banners as $i => $banner)

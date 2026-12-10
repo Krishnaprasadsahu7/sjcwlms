@@ -21,6 +21,16 @@ function publishLook(array $changes): void
     app()->forgetInstance(SettingsStore::class);
 }
 
+/** The visible text of the first main nav on a page (whitespace collapsed). */
+function mainNavText(string $html): string
+{
+    $start = strpos($html, 'aria-label="Main"');
+    expect($start)->not->toBeFalse();
+    $nav = substr($html, $start, strpos($html, '</nav>', $start) - $start);
+
+    return trim(preg_replace('/\s+/', ' ', html_entity_decode(strip_tags('<x '.$nav))));
+}
+
 it('shows the welcome heading, text and banners on the landing page', function () {
     publishLook(['login' => [
         'welcome_heading' => '<b>x</b> Welcome to Our College',
@@ -121,22 +131,61 @@ it('renames menu labels', function () {
     $faculty = User::factory()->faculty($department)->create();
     $admin = User::factory()->superAdmin()->create();
 
-    // Blank labels use the defaults.
-    $this->actingAs($student)->get(route('student.dashboard'))->assertSee('My courses')->assertSee('My certificates');
-    $this->actingAs($faculty)->get(route('admin.dashboard'))->assertSee('Courses')->assertSee('Certificates');
+    // Nothing published: today's labels, inside the nav.
+    $nav = mainNavText($this->actingAs($student)->get(route('student.dashboard'))->getContent());
+    expect($nav)->toContain('Browse courses')->toContain('My courses')->toContain('My certificates')
+        ->not->toContain('Catalogue');
+    $nav = mainNavText($this->actingAs($faculty)->get(route('admin.dashboard'))->getContent());
+    expect($nav)->toContain('Courses')->toContain('Certificates');
 
     publishLook(['menu_labels' => ['my_courses' => 'My programs', 'courses' => 'Programs', 'catalogue' => 'Find a <program>', 'my_certificates' => '', 'certificates' => 'Awards']]);
 
-    $this->actingAs($student)->get(route('student.dashboard'))->assertOk()
-        ->assertSee('My programs')
-        ->assertSee('Find a &lt;program&gt;', false)
-        ->assertSee('My certificates');
-    $this->actingAs($faculty)->get(route('admin.dashboard'))->assertOk()->assertSee('Programs')->assertSee('Awards');
-    $this->actingAs($admin)->get(route('admin.dashboard'))->assertOk()->assertSee('Programs')->assertSee('Awards');
+    $html = $this->actingAs($student)->get(route('student.dashboard'))->assertOk()->getContent();
+    expect($html)->toContain('Find a &lt;program&gt;')->not->toContain('Find a <program>');
+    expect(mainNavText($html))->toContain('Find a <program>')->toContain('My programs')->toContain('My certificates')
+        ->not->toContain('Browse courses')->not->toContain('My courses');
+
+    foreach ([$faculty, $admin] as $staff) {
+        $nav = mainNavText($this->actingAs($staff)->get(route('admin.dashboard'))->assertOk()->getContent());
+        expect($nav)->toContain('Programs')->toContain('Awards')
+            ->not->toMatch('/\bCourses\b/')->not->toMatch('/\bCertificates\b/');
+    }
 
     expect(Appearance::label('my_certificates'))->toBe('My certificates')
         ->and(Appearance::label('courses'))->toBe('Programs')
+        ->and(Appearance::label('catalogue', AppearanceDefaults::defaults()))->toBe('Browse courses')
         ->and(Appearance::label('courses', AppearanceDefaults::defaults()))->toBe('Courses');
+});
+
+it('shows the login footer only when the footer has details', function () {
+    $html = $this->get('/login')->assertOk()->getContent();
+    expect($html)->not->toContain('<footer')
+        ->and(substr_count($html, '&copy;'))->toBe(1);
+
+    publishLook(['footer' => ['contact_email' => 'office@college.test']]);
+    $html = $this->get('/login')->assertOk()->getContent();
+    expect($html)->toContain('<footer')->toContain('office@college.test');
+
+    // The public footer stays, details or not.
+    publishLook([]);
+    expect($this->get('/')->getContent())->toContain('<footer');
+});
+
+it('lets visitors pause the banner slider', function () {
+    $data = array_replace_recursive(AppearanceDefaults::defaults(), ['login' => ['banners' => [BANNER_A, BANNER_B]]]);
+    $html = (string) $this->blade('<x-banner-slider :appearance="$a" />', ['a' => $data]);
+
+    expect($html)->toContain('aria-label="Pause slides"')->toContain(':aria-pressed="stopped')->toContain('@click="toggle()"');
+
+    $one = (string) $this->blade('<x-banner-slider :appearance="$a" />', ['a' => array_replace($data, ['login' => ['banners' => [BANNER_A]] + $data['login']])]);
+    expect($one)->not->toContain('Pause slides');
+});
+
+it('drops image names with a trailing newline', function () {
+    $data = AppearanceDefaults::normalise(['identity' => ['logo_light' => BANNER_A."\n"], 'login' => ['banners' => [BANNER_A."\n", BANNER_B]]]);
+
+    expect($data['identity']['logo_light'])->toBeNull()
+        ->and($data['login']['banners'])->toBe([BANNER_B]);
 });
 
 it('accepts an appearance array instead of the live data in the components', function () {
