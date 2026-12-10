@@ -33,7 +33,7 @@
         @if ($q['type'] === 'fill_blank')
             <p class="whitespace-pre-line text-base leading-relaxed text-ink">@foreach ($q['segments'] as $i => $segment){{ $segment }}@if (! $loop->last)<span class="mx-0.5 inline-flex min-w-[2.5rem] items-center justify-center border-b-2 border-secondary px-1 text-xs font-semibold text-secondary" aria-label="Blank {{ $i + 1 }}">{{ $circled($i) }}</span>@endif{{-- --}}@endforeach</p>
         @else
-            <p class="whitespace-pre-line text-base leading-relaxed text-ink">{{ $q['text'] }}</p>
+            <p class="whitespace-pre-line break-words text-base leading-relaxed text-ink">{{ $q['text'] }}</p>
         @endif
 
         @if ($showAnswers)

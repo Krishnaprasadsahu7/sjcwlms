@@ -22,7 +22,7 @@
             {{-- Top navbar --}}
             <header class="sticky top-0 z-40 border-b border-slate-100 bg-white/90 backdrop-blur">
                 <div class="mx-auto flex h-[72px] {{ $wide ? 'max-w-[1600px]' : 'max-w-7xl' }} items-center gap-4 px-4 sm:px-6 lg:px-8">
-                    <button type="button" @click="menu = true" class="-ms-1 rounded-lg p-2 text-slate-500 hover:bg-slate-100 {{ $wide ? '' : 'lg:hidden' }}" aria-label="Open menu">
+                    <button type="button" @click="menu = true" class="-ms-1 rounded-lg p-2 text-slate-500 hover:bg-slate-100 {{ $wide ? '' : 'lg:hidden' }}" aria-label="Open menu" aria-controls="app-mobile-menu" aria-expanded="false" :aria-expanded="menu.toString()">
                         <x-icon name="menu" class="h-6 w-6" />
                     </button>
 
@@ -62,7 +62,7 @@
             </header>
 
             {{-- Mobile menu drawer --}}
-            <div x-show="menu" class="relative z-50 {{ $wide ? '' : 'lg:hidden' }}" style="display: none;">
+            <div x-show="menu" id="app-mobile-menu" class="relative z-50 {{ $wide ? '' : 'lg:hidden' }}" style="display: none;">
                 <div x-show="menu" x-transition.opacity class="fixed inset-0 bg-ink/50" @click="menu = false"></div>
                 <div x-show="menu"
                      x-transition:enter="transition ease-out duration-200" x-transition:enter-start="-translate-x-full" x-transition:enter-end="translate-x-0"

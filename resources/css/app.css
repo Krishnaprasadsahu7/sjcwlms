@@ -79,7 +79,8 @@
     .form-check { @apply rounded border-slate-300 text-primary focus:ring-primary/20; }
 
     /* Tables */
-    .table-wrap { @apply bg-white rounded-2xl shadow-card border border-slate-100 overflow-x-auto; }
+    /* relative: the scroller is the containing block of sr-only (absolute) cells, so they can't widen the page. */
+    .table-wrap { @apply relative bg-white rounded-2xl shadow-card border border-slate-100 overflow-x-auto; }
     .data-table { @apply min-w-full text-sm; }
     .data-table thead { @apply bg-primary/[0.06]; }
     .data-table th { @apply px-5 py-3.5 text-left text-xs font-semibold uppercase tracking-wide text-ink/70 whitespace-nowrap; }

@@ -15,7 +15,7 @@
         <x-flash />
 
         <div class="grid gap-6 lg:grid-cols-3">
-            <div class="space-y-6 lg:col-span-2">
+            <div class="min-w-0 space-y-6 lg:col-span-2">
                 @if ($lesson->isVideoUnavailable())
                     <div class="alert-warning" role="status">
                         <span>This video is currently unavailable on YouTube. Your department has been told.</span>
@@ -95,7 +95,7 @@
                             </div>
                         </div>
                         <div class="card-body">
-                            <div class="flex items-center justify-between text-sm">
+                            <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm">
                                 <span class="font-medium text-slate-700"><span x-text="percent">{{ $percent }}</span>% watched</span>
                                 <span class="text-slate-500">{{ $required }}% needed to complete</span>
                             </div>
@@ -118,14 +118,14 @@
                 @endif
 
                 <div class="card">
-                    <div class="card-head flex items-center justify-between gap-3">
+                    <div class="card-head flex flex-wrap items-center justify-between gap-3">
                         <h2 class="section-title">Notes</h2>
                         @if ($lesson->notes_pdf_path)
                             <a href="{{ route('lessons.notes', $lesson) }}" class="btn-soft btn-sm"><x-icon name="download" class="h-4 w-4" /> Notes PDF</a>
                         @endif
                     </div>
                     @if ($notes)
-                        <div class="card-body space-y-3 text-sm leading-relaxed text-slate-700 [&_a]:text-primary [&_a]:underline [&_blockquote]:border-l-4 [&_blockquote]:border-slate-200 [&_blockquote]:ps-3 [&_blockquote]:text-slate-500 [&_code]:rounded [&_code]:bg-slate-100 [&_code]:px-1 [&_h1]:text-xl [&_h1]:font-semibold [&_h1]:text-slate-900 [&_h2]:text-lg [&_h2]:font-semibold [&_h2]:text-slate-900 [&_h3]:font-semibold [&_h3]:text-slate-900 [&_ol]:list-decimal [&_ol]:ps-5 [&_ul]:list-disc [&_ul]:ps-5">
+                        <div class="card-body space-y-3 break-words text-sm leading-relaxed text-slate-700 [&_img]:h-auto [&_img]:max-w-full [&_pre]:overflow-x-auto [&_table]:block [&_table]:max-w-full [&_table]:overflow-x-auto [&_a]:break-all [&_a]:text-primary [&_a]:underline [&_blockquote]:border-l-4 [&_blockquote]:border-slate-200 [&_blockquote]:ps-3 [&_blockquote]:text-slate-500 [&_code]:rounded [&_code]:bg-slate-100 [&_code]:px-1 [&_h1]:text-xl [&_h1]:font-semibold [&_h1]:text-slate-900 [&_h2]:text-lg [&_h2]:font-semibold [&_h2]:text-slate-900 [&_h3]:font-semibold [&_h3]:text-slate-900 [&_ol]:list-decimal [&_ol]:ps-5 [&_ul]:list-disc [&_ul]:ps-5">
                             {!! $notes !!}
                         </div>
                     @else
@@ -138,26 +138,26 @@
                             @else
                                 <form method="POST" action="{{ route('student.lessons.read', $lesson) }}">
                                     @csrf
-                                    <button type="submit" class="btn-primary"><x-icon name="check-circle" class="h-4 w-4" /> Mark as read</button>
+                                    <button type="submit" class="btn-primary w-full sm:w-auto"><x-icon name="check-circle" class="h-4 w-4" /> Mark as read</button>
                                 </form>
                             @endif
                         </div>
                     @endunless
                 </div>
 
-                <div class="flex items-center justify-between gap-3">
+                <div class="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
                     @if ($previous)
-                        <a href="{{ route('student.lessons.show', $previous) }}" class="btn-secondary btn-sm"><x-icon name="arrow-left" class="h-4 w-4" /> Previous</a>
+                        <a href="{{ route('student.lessons.show', $previous) }}" class="btn-secondary btn-sm w-full sm:w-auto"><x-icon name="arrow-left" class="h-4 w-4" /> Previous</a>
                     @else
-                        <span></span>
+                        <span class="hidden sm:block"></span>
                     @endif
                     @if ($next)
-                        <a href="{{ route('student.lessons.show', $next) }}" class="btn-primary btn-sm">Next lesson</a>
+                        <a href="{{ route('student.lessons.show', $next) }}" class="btn-primary btn-sm w-full sm:w-auto">Next lesson</a>
                     @endif
                 </div>
             </div>
 
-            <div>
+            <div class="min-w-0">
                 <div class="card">
                     <div class="card-head"><h2 class="section-title">Lessons</h2></div>
                     <ul class="divide-y divide-slate-100">
@@ -170,9 +170,9 @@
                                     <span class="text-slate-400"><x-icon name="clock" class="h-5 w-5" /></span>
                                 @endif
                                 @if ($item->id === $lesson->id)
-                                    <span class="min-w-0 flex-1 truncate text-sm font-semibold text-slate-900" aria-current="page">{{ $item->title }}</span>
+                                    <span class="min-w-0 flex-1 break-words text-sm font-semibold text-slate-900" aria-current="page">{{ $item->title }}</span>
                                 @else
-                                    <a href="{{ route('student.lessons.show', $item) }}" class="link-action min-w-0 flex-1 truncate text-sm">{{ $item->title }}</a>
+                                    <a href="{{ route('student.lessons.show', $item) }}" class="link-action min-w-0 flex-1 break-words text-sm">{{ $item->title }}</a>
                                 @endif
                             </li>
                         @endforeach

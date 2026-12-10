@@ -1,6 +1,8 @@
 @php
     $college = \App\Support\Settings::get('college_name');
     $signup = Route::has('register') && \App\Support\Settings::get('signup_enabled');
+    // Small screens: the nav links (and Sign up, which the bar hides below sm) move into a menu.
+    $mobileMenu = isset($nav) || ($signup && ! auth()->check());
 @endphp
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
@@ -21,7 +23,7 @@
         <x-announcement-bar />
 
         {{-- Navbar --}}
-        <header class="sticky top-0 z-40 border-b border-slate-100 bg-white/90 backdrop-blur">
+        <header class="sticky top-0 z-40 border-b border-slate-100 bg-white/90 backdrop-blur" x-data="{ open: false }" @keydown.escape.window="open = false">
             <div class="mx-auto flex h-[72px] max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
                 <a href="/" class="flex min-w-0 items-center gap-3 rounded-lg focus:outline-none focus-visible:ring-4 focus-visible:ring-primary/20">
                     <x-brand-logo class="shrink-0" />
@@ -37,8 +39,25 @@
                         <a href="{{ route('login') }}" class="btn-soft">Log in</a>
                         @if ($signup)<a href="{{ route('register') }}" class="btn-primary hidden sm:inline-flex">Sign up</a>@endif
                     @endauth
+                    @if ($mobileMenu)
+                        <button type="button" @click="open = ! open" class="-me-1 rounded-lg p-2 text-slate-500 hover:bg-slate-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-primary/20 md:hidden"
+                                aria-controls="public-mobile-menu" aria-expanded="false" :aria-expanded="open.toString()" :aria-label="open ? 'Close menu' : 'Open menu'" aria-label="Open menu">
+                            <x-icon name="menu" class="h-6 w-6" x-show="! open" />
+                            <x-icon name="x" class="h-6 w-6" x-show="open" style="display: none" />
+                        </button>
+                    @endif
                 </div>
             </div>
+            @if ($mobileMenu)
+                <div id="public-mobile-menu" x-show="open" x-transition.opacity style="display: none" class="border-t border-slate-100 bg-white md:hidden">
+                    <nav class="mx-auto flex max-w-7xl flex-col gap-1 px-4 py-3 text-sm font-medium text-slate-600 sm:px-6 [&>a]:rounded-lg [&>a]:px-3 [&>a]:py-2.5 [&>a:hover]:bg-slate-50" aria-label="Menu" @click="if ($event.target.closest('a')) open = false">
+                        @isset($nav){{ $nav }}@endisset
+                        @if ($signup && ! auth()->check())
+                            <a href="{{ route('register') }}" class="sm:hidden !bg-primary !text-primary-fg text-center font-semibold">Sign up</a>
+                        @endif
+                    </nav>
+                </div>
+            @endif
         </header>
 
         <main class="flex-1">

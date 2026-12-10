@@ -26,9 +26,9 @@
         </section>
 
         <div class="grid gap-6 xl:grid-cols-3">
-            <x-learners-by-department :items="$summary['by_department']" :total="$summary['total']" class="xl:col-span-1" />
+            <x-learners-by-department :items="$summary['by_department']" :total="$summary['total']" class="min-w-0 xl:col-span-1" />
 
-            <div class="space-y-4 xl:col-span-2">
+            <div class="min-w-0 space-y-4 xl:col-span-2">
                 <form method="GET" class="card flex flex-wrap items-end gap-3 p-4">
                     <div class="min-w-[12rem] flex-1">
                         <label class="form-label" for="q">Search</label>
