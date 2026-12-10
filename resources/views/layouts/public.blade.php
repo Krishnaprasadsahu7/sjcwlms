@@ -11,6 +11,7 @@
             <meta name="robots" content="noindex">
         @endif
         <title>{{ $title ? $title.' · '.$college : $college }}</title>
+        <x-favicon />
         <link rel="preconnect" href="https://fonts.bunny.net">
         <link href="{{ \App\Support\Appearance\Appearance::fontsUrl() }}" rel="stylesheet" />
         @vite(['resources/css/app.css', 'resources/js/app.js'])
@@ -21,7 +22,7 @@
         <header class="sticky top-0 z-40 border-b border-slate-100 bg-white/90 backdrop-blur">
             <div class="mx-auto flex h-[72px] max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
                 <a href="/" class="flex min-w-0 items-center gap-3 rounded-lg focus:outline-none focus-visible:ring-4 focus-visible:ring-primary/20">
-                    <x-application-logo class="h-10 w-10 shrink-0" />
+                    <x-brand-logo class="shrink-0" />
                     <span class="truncate font-display text-lg font-bold text-ink">{{ $college }}</span>
                 </a>
                 @isset($nav)

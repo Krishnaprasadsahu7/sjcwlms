@@ -9,24 +9,24 @@ use Illuminate\Support\Str;
 
 it('saves settings with normalised domains and audits', function () {
     $this->actingAs(User::factory()->superAdmin()->create())->put(route('admin.settings.update'), [
-        'college_name' => 'City College', 'signup_enabled' => '1', 'bulk_upload_enabled' => '1',
+        'signup_enabled' => '1', 'bulk_upload_enabled' => '1',
         'allowed_email_domains' => "@College.EDU\n student.college.edu \n",
     ])->assertRedirect();
     expect(Settings::get('allowed_email_domains'))->toBe(['college.edu', 'student.college.edu'])
-        ->and(Settings::get('college_name'))->toBe('City College')
+        ->and(Settings::get('signup_enabled'))->toBeTrue()
         ->and(AuditLog::where('action', 'settings.updated')->exists())->toBeTrue();
 });
 
-it('rejects invalid domains and missing college name', function () {
+it('rejects invalid domains', function () {
     $this->actingAs(User::factory()->superAdmin()->create())->put(route('admin.settings.update'), [
-        'college_name' => '', 'allowed_email_domains' => "not a domain\n",
-    ])->assertSessionHasErrors(['college_name', 'allowed_email_domains']);
+        'allowed_email_domains' => "not a domain\n",
+    ])->assertSessionHasErrors(['allowed_email_domains']);
 });
 
 it('restricts settings and audit log to super admin', function () {
     $admin = User::factory()->deptAdmin(Department::factory()->create())->create();
     $this->actingAs($admin)->get(route('admin.settings.edit'))->assertForbidden();
-    $this->actingAs($admin)->put(route('admin.settings.update'), ['college_name' => 'X'])->assertForbidden();
+    $this->actingAs($admin)->put(route('admin.settings.update'), ['signup_enabled' => '1'])->assertForbidden();
     $this->actingAs($admin)->get(route('admin.audit.index'))->assertForbidden();
 });
 

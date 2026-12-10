@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\Role;
+use App\Http\Controllers\Admin\AppearanceController;
 use App\Http\Controllers\Admin\ApprovalController;
 use App\Http\Controllers\Admin\AuditLogController;
 use App\Http\Controllers\Admin\CertificateController;
@@ -20,6 +21,7 @@ use App\Http\Controllers\Admin\StaffController;
 use App\Http\Controllers\Admin\StudentController;
 use App\Http\Controllers\Admin\StudentImportController;
 use App\Http\Controllers\Admin\TemplateAssetController;
+use App\Http\Controllers\BrandingAssetController;
 use App\Http\Controllers\LessonNotesController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\Student\CatalogueController;
@@ -37,6 +39,10 @@ Route::get('/', function () {
 
 // Live theme stylesheet: public, no session or cookies, outside every throttle; long-cached only for ?v=live version id&h=content hash.
 Route::get('/theme.css', ThemeCssController::class)->withoutMiddleware('web')->name('theme.css');
+
+// Appearance images (logos, favicon, login background, banners): public, no session or cookies, cached for a year (each upload is a new name).
+Route::get('/branding/{file}', [BrandingAssetController::class, 'show'])->withoutMiddleware('web')
+    ->where('file', BrandingAssetController::FILE_PATTERN)->name('branding.show');
 
 // Public certificate verification: no login, noindex pages, 30 checks a minute per IP.
 Route::middleware('throttle:verify')->group(function () {
@@ -89,6 +95,15 @@ Route::middleware(['auth', 'role:super_admin,dept_admin,faculty'])
         Route::put('settings', [SettingsController::class, 'update'])->name('settings.update');
         Route::post('settings/test-email', [SettingsController::class, 'testEmail'])->name('settings.test-email');
         Route::post('settings/retry-failed-emails', [SettingsController::class, 'retryFailedEmails'])->name('settings.retry-failed-emails');
+        // Appearance: super admin only (checked in the controllers and AppearanceRequest).
+        Route::get('appearance', [AppearanceController::class, 'edit'])->name('appearance.edit');
+        Route::put('appearance', [AppearanceController::class, 'update'])->name('appearance.update');
+        Route::post('appearance/publish', [AppearanceController::class, 'publish'])->name('appearance.publish');
+        Route::post('appearance/versions/{version}/restore', [AppearanceController::class, 'restore'])->name('appearance.restore');
+        Route::post('appearance/reset', [AppearanceController::class, 'reset'])->name('appearance.reset');
+        Route::post('appearance/presets', [AppearanceController::class, 'storePreset'])->name('appearance.presets.store');
+        Route::delete('appearance/presets/{name}', [AppearanceController::class, 'destroyPreset'])->where('name', '.+')->name('appearance.presets.destroy');
+        Route::post('appearance/assets', [BrandingAssetController::class, 'store'])->name('appearance.assets.store');
         Route::get('audit', [AuditLogController::class, 'index'])->name('audit.index');
         // Certificate design: authorised per department by CertificateTemplatePolicy.
         Route::get('certificates/templates', [CertificateTemplateController::class, 'index'])->name('templates.index');

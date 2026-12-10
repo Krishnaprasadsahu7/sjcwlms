@@ -10,6 +10,7 @@
             ['Staff', route('admin.staff.index'), 'admin.staff.*', 'users'],
             ['Students', route('admin.students.index'), 'admin.students.*', 'cap'],
             ['Approvals', route('admin.approvals.index'), 'admin.approvals.*', 'check-circle'],
+            ['Appearance', route('admin.appearance.edit'), 'admin.appearance.*', 'palette'],
             ['Settings', route('admin.settings.edit'), 'admin.settings.*', 'sliders'],
             ['Audit log', route('admin.audit.index'), 'admin.audit.*', 'clipboard'],
         ];

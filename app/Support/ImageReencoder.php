@@ -60,6 +60,78 @@ class ImageReencoder
         $image = self::fit($source, $background ? self::BACKGROUND_MAX_SIDE : self::IMAGE_MAX_SIDE, $background);
 
         $keepAlpha = ! $background && ! self::isJpeg($bytes) && self::hasTransparency($image);
+        $png = self::encodePng($image, $keepAlpha, $errorKey, $message);
+
+        $path = trim($dir, '/').'/'.Str::uuid().'.png';
+        Storage::disk('local')->put($path, $png);
+
+        return $path;
+    }
+
+    /** Longest side of a stored portal logo. */
+    public const BRANDING_LOGO_MAX_SIDE = 600;
+
+    /** Width and height of a stored favicon. */
+    public const FAVICON_SIDE = 64;
+
+    /** Longest side of a stored login background or landing-page banner. */
+    public const BRANDING_PICTURE_MAX_SIDE = 1920;
+
+    /** Appearance image kinds accepted by storeBrandingPng(). */
+    public const BRANDING_KINDS = ['logo_light', 'logo_dark', 'favicon', 'login_background', 'banner'];
+
+    /**
+     * Decode an Appearance image and store a fresh PNG on the private local disk under
+     * branding/; returns the bare file name ({uuid}.png). Logos fit in 600 px and keep real
+     * transparency; the favicon is a centre square scaled to 64x64; login backgrounds and
+     * banners fit in 1920 px and are flattened onto white (RGB, no alpha).
+     *
+     * @throws ValidationException keyed 'file' when the upload is not a readable image
+     */
+    public static function storeBrandingPng(UploadedFile $file, string $kind): string
+    {
+        if (! in_array($kind, self::BRANDING_KINDS, true)) {
+            throw new \InvalidArgumentException("Unknown branding image kind [{$kind}].");
+        }
+
+        $message = 'The image could not be read. Upload a valid PNG or JPG file.';
+        $bytes = (string) file_get_contents($file->getRealPath());
+        $source = self::decode($bytes, 'file', $message);
+
+        $flatten = in_array($kind, ['login_background', 'banner'], true);
+        $image = match ($kind) {
+            'favicon' => self::squareCrop($source, self::FAVICON_SIDE),
+            'login_background', 'banner' => self::fit($source, self::BRANDING_PICTURE_MAX_SIDE, true),
+            default => self::fit($source, self::BRANDING_LOGO_MAX_SIDE, false),
+        };
+
+        $keepAlpha = ! $flatten && ! self::isJpeg($bytes) && self::hasTransparency($image);
+        $png = self::encodePng($image, $keepAlpha, 'file', $message);
+
+        $name = Str::uuid().'.png';
+        Storage::disk('local')->put('branding/'.$name, $png);
+
+        return $name;
+    }
+
+    /** The centre square of the image, scaled to $side x $side (transparency kept). The source is destroyed. */
+    private static function squareCrop(GdImage $source, int $side): GdImage
+    {
+        [$w, $h] = [imagesx($source), imagesy($source)];
+        $square = min($w, $h);
+
+        $image = imagecreatetruecolor($side, $side);
+        imagealphablending($image, false);
+        imagefill($image, 0, 0, imagecolorallocatealpha($image, 0, 0, 0, 127));
+        imagecopyresampled($image, $source, 0, 0, intdiv($w - $square, 2), intdiv($h - $square, 2), $side, $side, $square, $square);
+        imagedestroy($source);
+
+        return $image;
+    }
+
+    /** PNG bytes of the image (alpha channel only when $keepAlpha). The image is destroyed. */
+    private static function encodePng(GdImage $image, bool $keepAlpha, string $errorKey, string $message): string
+    {
         imagesavealpha($image, $keepAlpha);
 
         ob_start();
@@ -70,10 +142,7 @@ class ImageReencoder
             throw ValidationException::withMessages([$errorKey => $message]);
         }
 
-        $path = trim($dir, '/').'/'.Str::uuid().'.png';
-        Storage::disk('local')->put($path, $png);
-
-        return $path;
+        return $png;
     }
 
     /**

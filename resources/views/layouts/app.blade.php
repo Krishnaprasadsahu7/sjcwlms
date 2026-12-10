@@ -6,6 +6,7 @@
         <meta name="csrf-token" content="{{ csrf_token() }}">
 
         <title>{{ \App\Support\Settings::get('college_name') }}</title>
+        <x-favicon />
 
         <link rel="preconnect" href="https://fonts.bunny.net">
         <link href="{{ \App\Support\Appearance\Appearance::fontsUrl() }}" rel="stylesheet" />
@@ -25,7 +26,7 @@
                     </button>
 
                     <a href="{{ route('dashboard') }}" class="flex items-center gap-3">
-                        <x-application-logo class="h-10 w-10" />
+                        <x-brand-logo />
                         <span class="hidden font-display text-lg font-bold text-ink sm:block">{{ $college }}</span>
                     </a>
 
@@ -67,7 +68,7 @@
                      x-transition:leave="transition ease-in duration-150" x-transition:leave-start="translate-x-0" x-transition:leave-end="-translate-x-full"
                      class="fixed inset-y-0 left-0 w-72 max-w-[85%] overflow-y-auto bg-white p-4">
                     <div class="mb-4 flex items-center justify-between">
-                        <span class="flex items-center gap-2"><x-application-logo class="h-9 w-9" /><span class="font-display font-bold text-ink">{{ $college }}</span></span>
+                        <span class="flex items-center gap-2"><x-brand-logo height="h-9" square="w-9" /><span class="font-display font-bold text-ink">{{ $college }}</span></span>
                         <button type="button" @click="menu = false" class="rounded-lg p-2 text-slate-500 hover:bg-slate-100" aria-label="Close menu"><x-icon name="x" /></button>
                     </div>
                     @include('layouts.navigation')

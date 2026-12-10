@@ -82,7 +82,7 @@ it('skips a department with no activity and no flagged videos', function () {
 });
 
 it('lets only the super admin switch it on', function () {
-    $payload = ['college_name' => 'City College', 'weekly_summary_enabled' => '1'];
+    $payload = ['weekly_summary_enabled' => '1'];
 
     $this->actingAs(User::factory()->superAdmin()->create())
         ->put(route('admin.settings.update'), $payload)->assertRedirect();

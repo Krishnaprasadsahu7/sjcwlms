@@ -21,7 +21,6 @@ class SettingsController extends Controller
         $this->ensureSuperAdmin($request);
 
         return view('admin.settings.edit', [
-            'college_name' => Settings::get('college_name'),
             'signup_enabled' => (bool) Settings::get('signup_enabled'),
             'bulk_upload_enabled' => (bool) Settings::get('bulk_upload_enabled'),
             'weekly_summary_enabled' => (bool) Settings::get('weekly_summary_enabled'),
@@ -40,7 +39,6 @@ class SettingsController extends Controller
         $this->ensureSuperAdmin($request);
 
         $data = $request->validate([
-            'college_name' => ['required', 'string', 'max:150'],
             'signup_enabled' => ['sometimes', 'boolean'],
             'bulk_upload_enabled' => ['sometimes', 'boolean'],
             'weekly_summary_enabled' => ['sometimes', 'boolean'],
@@ -56,7 +54,6 @@ class SettingsController extends Controller
         $domains = self::parseDomains((string) ($data['allowed_email_domains'] ?? ''));
 
         $new = [
-            'college_name' => trim($data['college_name']),
             'signup_enabled' => $request->boolean('signup_enabled'),
             'bulk_upload_enabled' => $request->boolean('bulk_upload_enabled'),
             'weekly_summary_enabled' => $request->boolean('weekly_summary_enabled'),

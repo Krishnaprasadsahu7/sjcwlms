@@ -6,6 +6,7 @@
         <meta name="csrf-token" content="{{ csrf_token() }}">
 
         <title>{{ \App\Support\Settings::get('college_name') }}</title>
+        <x-favicon />
 
         <link rel="preconnect" href="https://fonts.bunny.net">
         <link href="{{ \App\Support\Appearance\Appearance::fontsUrl() }}" rel="stylesheet" />
@@ -23,7 +24,7 @@
                 <span class="absolute -bottom-32 right-10 h-72 w-72 rounded-full bg-secondary/10"></span>
 
                 <a href="/" class="relative flex items-center gap-3">
-                    <x-application-logo class="h-11 w-11" />
+                    <x-brand-logo height="h-11" square="w-11" />
                     <span class="font-display text-xl font-bold text-ink">{{ $college }}</span>
                 </a>
 
@@ -40,7 +41,7 @@
             <div class="flex flex-1 flex-col justify-center px-6 py-12 lg:w-[34rem] lg:flex-none lg:px-16">
                 <div class="mx-auto w-full max-w-sm">
                     <a href="/" class="flex items-center gap-3 lg:hidden">
-                        <x-application-logo class="h-10 w-10" />
+                        <x-brand-logo />
                         <span class="font-display text-lg font-bold text-ink">{{ $college }}</span>
                     </a>
                     <div class="mt-8 lg:mt-0">
