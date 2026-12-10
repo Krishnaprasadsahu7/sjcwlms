@@ -2,6 +2,8 @@
 
 namespace App\Support\Appearance;
 
+use App\Support\Settings;
+
 /**
  * The appearance data shape, its defaults (identical to the look before Phase 5B),
  * the whitelists and normalise(), the single gate every draft and version passes through.
@@ -84,6 +86,7 @@ class AppearanceDefaults
 
     /** Maximum lengths for plain-text fields (also enforced, with messages, by the Task 2 request). */
     private const LIMITS = [
+        'identity.college_name' => 150,
         'identity.short_name' => 30,
         'identity.tagline' => 150,
         'login.welcome_heading' => 120,
@@ -102,10 +105,28 @@ class AppearanceDefaults
     /** Branding image file names as stored by the upload (served by /branding/{file}). */
     private const IMAGE_FILE = '/^[0-9a-f-]{36}\.png$/';
 
+    /**
+     * The college name a version or draft gets when it has none (rows from before the name
+     * moved into the appearance data): the current college_name setting, else the app name.
+     */
+    public static function collegeName(): string
+    {
+        try {
+            $name = Settings::get('college_name');
+        } catch (\Throwable $e) {
+            report($e);
+            $name = null;
+        }
+        $name = is_string($name) ? mb_substr(trim($name), 0, self::LIMITS['identity.college_name']) : '';
+
+        return $name !== '' ? $name : (string) config('app.name');
+    }
+
     public static function defaults(): array
     {
         return [
             'identity' => [
+                'college_name' => self::collegeName(),
                 'short_name' => '',
                 'tagline' => '',
                 'logo_light' => null,
@@ -155,6 +176,10 @@ class AppearanceDefaults
 
         $out = $d;
 
+        $out['identity']['college_name'] = self::text($identity['college_name'] ?? '', self::LIMITS['identity.college_name']);
+        if ($out['identity']['college_name'] === '') {
+            $out['identity']['college_name'] = $d['identity']['college_name'];
+        }
         $out['identity']['short_name'] = self::text($identity['short_name'] ?? '', self::LIMITS['identity.short_name']);
         $out['identity']['tagline'] = self::text($identity['tagline'] ?? '', self::LIMITS['identity.tagline']);
         foreach (['logo_light', 'logo_dark', 'favicon'] as $k) {

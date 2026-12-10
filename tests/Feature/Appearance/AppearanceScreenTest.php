@@ -3,6 +3,7 @@
 use App\Models\AppearanceVersion;
 use App\Models\AuditLog;
 use App\Models\Department;
+use App\Models\Setting;
 use App\Models\User;
 use App\Support\Appearance\AppearanceDefaults;
 use App\Support\Appearance\AppearanceStore;
@@ -229,4 +230,115 @@ it('no longer edits the college name on the Settings page', function () {
 
     $this->actingAs($admin)->put(route('admin.settings.update'), ['college_name' => 'Hacked'])->assertSessionHasNoErrors();
     expect(Settings::get('college_name'))->toBe('College LMS');
+});
+
+it('404s when deleting a built-in preset', function () {
+    $this->actingAs(User::factory()->superAdmin()->create())
+        ->delete(route('admin.appearance.presets.destroy', 'Maroon'))->assertNotFound();
+    expect(collect(appearanceStore()->presets())->firstWhere('name', 'Maroon'))->not->toBeNull();
+});
+
+it('limits preset names to plain characters and deletes any allowed name', function () {
+    $admin = User::factory()->superAdmin()->create();
+    foreach (['Bad/name', '...', '<b>x</b>', 'Semi;colon'] as $bad) {
+        $this->actingAs($admin)->post(route('admin.appearance.presets.store'), ['preset_name' => $bad])
+            ->assertSessionHasErrors('preset_name');
+    }
+    expect(collect(appearanceStore()->presets())->where('builtin', false))->toHaveCount(0);
+
+    $name = "Bob's (main)-1_x";
+    $this->actingAs($admin)->post(route('admin.appearance.presets.store'), ['preset_name' => $name])->assertSessionHasNoErrors();
+    expect(collect(appearanceStore()->presets())->firstWhere('name', $name))->not->toBeNull();
+
+    $this->actingAs($admin)->delete(route('admin.appearance.presets.destroy', $name))->assertRedirect(route('admin.appearance.edit'));
+    expect(collect(appearanceStore()->presets())->firstWhere('name', $name))->toBeNull();
+});
+
+it('escapes quotes and HTML in text fields on the edit page', function () {
+    $admin = User::factory()->superAdmin()->create();
+    $nasty = "\"><script>x</script>'";
+    $this->actingAs($admin)->put(route('admin.appearance.update'), appearanceForm([
+        'college_name' => 'A '.$nasty,
+        'identity' => ['tagline' => $nasty],
+        'footer' => ['links' => [['label' => 'L'.$nasty, 'url' => 'https://example.edu/?q=1&r=2']]],
+    ]))->assertSessionHasNoErrors();
+
+    $html = $this->actingAs($admin)->get(route('admin.appearance.edit'))->assertOk()
+        ->assertSee($nasty)->assertDontSee('<script>x</script>', false)->getContent();
+
+    // The Alpine state is one intact attribute: Js::from hex-escapes quotes and tags.
+    preg_match('/x-data="appearanceEditor\((.*?)\)"/s', $html, $m);
+    expect($m)->toHaveCount(2)
+        ->and($m[1])->not->toContain('"')->not->toContain('<')
+        ->and($m[1])->toContain('u003Cscript');
+});
+
+it('keeps the college name in each version and restores it', function () {
+    $admin = User::factory()->superAdmin()->create();
+    $this->actingAs($admin)->put(route('admin.appearance.update'), appearanceForm(['college_name' => 'First College']));
+    $this->actingAs($admin)->post(route('admin.appearance.publish'));
+    $first = AppearanceVersion::sole();
+    $this->actingAs($admin)->put(route('admin.appearance.update'), appearanceForm(['college_name' => 'Second College']));
+    $this->actingAs($admin)->post(route('admin.appearance.publish'));
+
+    expect($first->fresh()->data['identity']['college_name'])->toBe('First College')
+        ->and(Settings::get('college_name'))->toBe('Second College');
+
+    $this->actingAs($admin)->post(route('admin.appearance.restore', $first));
+    expect(appearanceStore()->live()['identity']['college_name'])->toBe('First College')
+        ->and(Settings::get('college_name'))->toBe('First College')
+        ->and(appearanceStore()->draft()['identity']['college_name'])->toBe('First College');
+});
+
+it('keeps the current college name when restoring a version saved without one', function () {
+    $admin = User::factory()->superAdmin()->create();
+    $old = AppearanceVersion::create(['data' => ['colours' => ['primary' => '#111111']], 'published_by' => $admin->id]);
+    Settings::set('college_name', 'Current College');
+
+    $this->actingAs($admin)->post(route('admin.appearance.restore', $old))->assertRedirect();
+    expect(Settings::get('college_name'))->toBe('Current College')
+        ->and(appearanceStore()->live()['colours']['primary'])->toBe('#111111');
+});
+
+it('puts the live college name back in the draft on reset', function () {
+    $admin = User::factory()->superAdmin()->create();
+    $this->actingAs($admin)->put(route('admin.appearance.update'), appearanceForm(['college_name' => 'Live College']));
+    $this->actingAs($admin)->post(route('admin.appearance.publish'));
+    $this->actingAs($admin)->put(route('admin.appearance.update'), appearanceForm(['college_name' => 'Draft College']));
+    expect(appearanceStore()->draft()['identity']['college_name'])->toBe('Draft College')
+        ->and(Settings::get('college_name'))->toBe('Live College');
+
+    $this->actingAs($admin)->post(route('admin.appearance.reset'));
+    expect(appearanceStore()->draft()['identity']['college_name'])->toBe('Live College');
+});
+
+it('rolls a publish back completely when part of it fails', function () {
+    $admin = User::factory()->superAdmin()->create();
+    $this->actingAs($admin)->put(route('admin.appearance.update'), appearanceForm(['college_name' => 'New College']));
+    AuditLog::creating(fn () => throw new RuntimeException('audit down'));
+
+    $this->actingAs($admin)->post(route('admin.appearance.publish'))->assertServerError();
+
+    expect(AppearanceVersion::count())->toBe(0)
+        ->and(appearanceStore()->liveVersionId())->toBeNull()
+        ->and(Settings::get('college_name'))->toBe('College LMS');
+});
+
+it('keeps the college name out of the theme stylesheet', function () {
+    $admin = User::factory()->superAdmin()->create();
+    $before = $this->get('/theme.css')->getContent();
+    $this->actingAs($admin)->put(route('admin.appearance.update'), appearanceForm(['college_name' => 'Renamed College']));
+    $this->actingAs($admin)->post(route('admin.appearance.publish'));
+    appearanceStore();
+
+    expect($this->get('/theme.css')->getContent())->toBe($before)->not->toContain('Renamed');
+});
+
+it('moves a pending college name from the old setting into the draft', function () {
+    Settings::set('appearance_draft_college_name', 'Pending College');
+    (require database_path('migrations/2026_12_10_000200_move_draft_college_name_into_appearance_draft.php'))->up();
+
+    expect(appearanceStore()->draft()['identity']['college_name'])->toBe('Pending College')
+        ->and(Settings::get('appearance_draft_college_name'))->toBeNull()
+        ->and(Setting::find('appearance_draft_college_name'))->toBeNull();
 });

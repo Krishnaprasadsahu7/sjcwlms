@@ -29,7 +29,9 @@
         'links' => array_values((array) $f['footer']['links']),
         'maxBanners' => AppearanceDefaults::MAX_BANNERS,
         'uploadUrl' => route('admin.appearance.assets.store'),
-        'brandingUrl' => route('branding.show', '00000000-0000-0000-0000-000000000000.png'),
+        // A real-looking name the route accepts; url() in appearance-editor.js swaps it for the file.
+        'brandingPlaceholder' => $placeholder = '00000000-0000-0000-0000-000000000000.png',
+        'brandingUrl' => route('branding.show', $placeholder),
     ];
 @endphp
 <x-app-layout>

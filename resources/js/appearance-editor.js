@@ -30,6 +30,7 @@ export default function appearanceEditor(initial) {
         maxBanners: initial.maxBanners,
         uploadUrl: initial.uploadUrl,
         brandingUrl: initial.brandingUrl,
+        brandingPlaceholder: initial.brandingPlaceholder,
         uploading: null,
         uploadError: '',
         dirty: false,
@@ -72,7 +73,7 @@ export default function appearanceEditor(initial) {
         },
 
         url(file) {
-            return file ? this.brandingUrl.replace('__FILE__', file) : '';
+            return file ? this.brandingUrl.replace(this.brandingPlaceholder, file) : '';
         },
 
         async upload(kind, event) {

@@ -20,6 +20,11 @@ class AppearanceStore
 
     public const PRESET_NAME_MAX = 40;
 
+    /** Letters, digits, spaces and - _ ( ) ' only (so never "." or "/"), with at least one letter or digit. */
+    public const PRESET_NAME_PATTERN = "/^(?=.*[\pL\pN])[\pL\pN _\-()']+$/uD";
+
+    public const PRESET_NAME_MESSAGE = "Preset names can use only letters, numbers, spaces and - _ ( ) '.";
+
     private ?AppearanceVersion $liveVersion = null;
 
     private bool $loaded = false;
@@ -64,32 +69,37 @@ class AppearanceStore
         Settings::set('appearance_draft', AppearanceDefaults::normalise($data));
     }
 
-    /** Publishes the draft as a new immutable version, which becomes live. */
+    /**
+     * Publishes the draft as a new immutable version, which becomes live, and sets the
+     * college_name setting from it. Safe inside a caller's transaction (see remember()).
+     */
     public function publish(User $by): AppearanceVersion
     {
-        return $this->remember($this->insertVersion($this->draft(), $by));
+        return DB::transaction(fn () => $this->remember($this->insertVersion($this->draft(), $by)));
     }
 
-    /** Publishes a copy of an older version (a new row) and makes it the draft too. */
+    /**
+     * Publishes a copy of an older version (a new row) and makes it the draft too. A version
+     * saved before the college name was part of the data keeps the current name.
+     */
     public function restore(AppearanceVersion $version, User $by): AppearanceVersion
     {
         $data = AppearanceDefaults::normalise($version->data);
 
-        $new = DB::transaction(function () use ($data, $by) {
+        return DB::transaction(function () use ($data, $by) {
             $new = $this->insertVersion($data, $by);
             Settings::set('appearance_draft', $data);
 
-            return $new;
+            return $this->remember($new);
         });
-
-        // Cached only after commit, so a rolled-back row never becomes this request's live version.
-        return $this->remember($new);
     }
 
-    /** The draft becomes the defaults; live is untouched until the next publish. */
+    /** The draft becomes the defaults, keeping the live college name; live is untouched until the next publish. */
     public function reset(): void
     {
-        Settings::set('appearance_draft', AppearanceDefaults::defaults());
+        $draft = AppearanceDefaults::defaults();
+        $draft['identity']['college_name'] = $this->live()['identity']['college_name'];
+        Settings::set('appearance_draft', $draft);
     }
 
     /**
@@ -119,6 +129,7 @@ class AppearanceStore
         $error = match (true) {
             $name === '' => 'Give the preset a name.',
             mb_strlen($name) > self::PRESET_NAME_MAX => 'Preset names can be at most '.self::PRESET_NAME_MAX.' characters.',
+            ! preg_match(self::PRESET_NAME_PATTERN, $name) => self::PRESET_NAME_MESSAGE,
             $this->isBuiltinName($name) => 'That name belongs to a built-in preset.',
             ! array_key_exists($name, $custom) && count($custom) >= self::MAX_CUSTOM_PRESETS => 'You can keep at most '.self::MAX_CUSTOM_PRESETS.' custom presets. Delete one first.',
             default => null,
@@ -163,18 +174,28 @@ class AppearanceStore
         return false;
     }
 
+    /** Inserts the version and keeps the college_name setting equal to the live name. Call inside a transaction. */
     private function insertVersion(array $data, User $by): AppearanceVersion
     {
-        return AppearanceVersion::create(['data' => $data, 'published_by' => $by->id]);
+        $version = AppearanceVersion::create(['data' => $data, 'published_by' => $by->id]);
+        Settings::set('college_name', $data['identity']['college_name']);
+
+        return $version;
     }
 
-    /** Makes a committed version this request's live one. */
+    /**
+     * Makes the version this request's live one once the outermost transaction commits (at once
+     * when there is none), so a rolled-back row is never cached, even when a caller wraps the
+     * publish in its own transaction.
+     */
     private function remember(AppearanceVersion $version): AppearanceVersion
     {
-        $this->liveVersion = $version;
-        $this->loaded = true;
-        $this->live = null;
-        $this->liveCss = null;
+        DB::afterCommit(function () use ($version) {
+            $this->liveVersion = $version;
+            $this->loaded = true;
+            $this->live = null;
+            $this->liveCss = null;
+        });
 
         return $version;
     }
