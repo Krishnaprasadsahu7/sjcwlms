@@ -15,33 +15,53 @@
 
         <link href="{{ \App\Support\Appearance\Appearance::themeUrl() }}" rel="stylesheet" />
     </head>
-    <body class="h-full bg-white font-sans antialiased">
-        @php($college = \App\Support\Settings::get('college_name'))
-        <div class="flex min-h-full">
+    <body class="flex min-h-full flex-col bg-white font-sans antialiased">
+        @php
+            $college = \App\Support\Settings::get('college_name');
+            $look = \App\Support\Appearance\Appearance::live();
+            // null = the built-in look; otherwise a validated colour or a /branding image.
+            $background = \App\Support\Appearance\Appearance::background($look);
+            $dark = $background['dark'] ?? false;
+            $heading = $look['login']['welcome_heading'];
+            $text = $look['login']['welcome_text'];
+        @endphp
+        <x-announcement-bar :appearance="$look" />
+
+        <div class="flex flex-1 bg-cover bg-center" @if ($background) style="{{ $background['style'] }}" @endif>
             {{-- Illustration panel --}}
-            <div class="relative hidden flex-1 flex-col justify-between overflow-hidden bg-primary/[0.06] p-12 lg:flex">
-                <span class="absolute -left-24 -top-24 h-80 w-80 rounded-full bg-primary/10"></span>
-                <span class="absolute -bottom-32 right-10 h-72 w-72 rounded-full bg-secondary/10"></span>
+            <div class="relative hidden flex-1 flex-col justify-between overflow-hidden p-12 lg:flex {{ $background ? '' : 'bg-primary/[0.06]' }}">
+                @if (! $background)
+                    <span class="absolute -left-24 -top-24 h-80 w-80 rounded-full bg-primary/10"></span>
+                    <span class="absolute -bottom-32 right-10 h-72 w-72 rounded-full bg-secondary/10"></span>
+                @elseif ($background['image'])
+                    <span class="absolute inset-0 bg-ink/55"></span>
+                @endif
 
                 <a href="/" class="relative flex items-center gap-3">
-                    <x-brand-logo height="h-11" square="w-11" />
-                    <span class="font-display text-xl font-bold text-ink">{{ $college }}</span>
+                    <x-brand-logo :appearance="$look" :surface="$dark ? '#000000' : '#FFFFFF'" height="h-11" square="w-11" />
+                    <span class="font-display text-xl font-bold {{ $dark ? 'text-white' : 'text-ink' }}">{{ $college }}</span>
                 </a>
 
                 <div class="relative mx-auto w-full max-w-lg">
-                    <h2 class="text-center text-4xl font-bold leading-tight">Learn something new <span class="highlight">every day</span></h2>
-                    <p class="mx-auto mt-4 max-w-md text-center text-slate-500">Watch lessons from your department, pass a short quiz and download your certificate.</p>
-                    <x-hero-illustration class="mt-14 max-w-sm" />
+                    @if ($heading !== '')
+                        <h2 class="break-words text-center text-4xl font-bold leading-tight {{ $dark ? 'text-white' : '' }}">{{ $heading }}</h2>
+                    @else
+                        <h2 class="text-center text-4xl font-bold leading-tight {{ $dark ? 'text-white' : '' }}">Learn something new <span class="highlight">every day</span></h2>
+                    @endif
+                    <p class="mx-auto mt-4 max-w-md whitespace-pre-line break-words text-center {{ $dark ? 'text-white/85' : 'text-slate-500' }}">{{ $text !== '' ? $text : 'Watch lessons from your department, pass a short quiz and download your certificate.' }}</p>
+                    @unless ($background['image'] ?? null)
+                        <x-hero-illustration class="mt-14 max-w-sm" />
+                    @endunless
                 </div>
 
-                <p class="relative text-center text-xs text-slate-400">&copy; {{ date('Y') }} {{ $college }}</p>
+                <p class="relative text-center text-xs {{ $dark ? 'text-white/70' : 'text-slate-400' }}">&copy; {{ date('Y') }} {{ $college }}</p>
             </div>
 
-            {{-- Form panel --}}
-            <div class="flex flex-1 flex-col justify-center px-6 py-12 lg:w-[34rem] lg:flex-none lg:px-16">
-                <div class="mx-auto w-full max-w-sm">
+            {{-- Form panel (a card over the background on small screens when one is set) --}}
+            <div class="flex flex-1 flex-col justify-center px-4 py-12 sm:px-6 lg:w-[34rem] lg:flex-none lg:bg-white lg:px-16 {{ $background ? '' : 'bg-white' }}">
+                <div class="mx-auto w-full max-w-sm {{ $background ? 'rounded-2xl bg-white p-6 shadow-card sm:p-8 lg:rounded-none lg:p-0 lg:shadow-none' : 'px-2 sm:px-0' }}">
                     <a href="/" class="flex items-center gap-3 lg:hidden">
-                        <x-brand-logo />
+                        <x-brand-logo :appearance="$look" surface="#FFFFFF" />
                         <span class="font-display text-lg font-bold text-ink">{{ $college }}</span>
                     </a>
                     <div class="mt-8 lg:mt-0">
@@ -50,5 +70,7 @@
                 </div>
             </div>
         </div>
+
+        <x-site-footer :appearance="$look" />
     </body>
 </html>

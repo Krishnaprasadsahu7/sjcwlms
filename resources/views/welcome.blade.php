@@ -2,6 +2,12 @@
     $college = \App\Support\Settings::get('college_name');
     $signup = Route::has('register') && \App\Support\Settings::get('signup_enabled');
     $deptCount = \App\Models\Department::where('active', true)->count();
+    $look = \App\Support\Appearance\Appearance::live();
+    // null = the built-in hero; otherwise a validated colour or a /branding image.
+    $background = \App\Support\Appearance\Appearance::background($look);
+    $dark = $background['dark'] ?? false;
+    $heading = $look['login']['welcome_heading'];
+    $text = $look['login']['welcome_text'];
 @endphp
 <x-public-layout>
     <x-slot name="nav">
@@ -10,27 +16,43 @@
     </x-slot>
 
     {{-- Hero --}}
-    <section class="relative overflow-hidden">
-        <span class="absolute -left-32 top-10 h-72 w-72 rounded-full bg-primary/[0.06]"></span>
-        <span class="dots absolute right-0 top-0 h-40 w-56 opacity-40"></span>
+    <section class="relative overflow-hidden bg-cover bg-center" @if ($background) style="{{ $background['style'] }}" @endif>
+        @if (! $background)
+            <span class="absolute -left-32 top-10 h-72 w-72 rounded-full bg-primary/[0.06]"></span>
+            <span class="dots absolute right-0 top-0 h-40 w-56 opacity-40"></span>
+        @elseif ($background['image'])
+            <span class="absolute inset-0 bg-ink/55"></span>
+        @endif
         <div class="relative mx-auto grid max-w-7xl items-center gap-16 px-4 py-16 sm:px-6 lg:grid-cols-2 lg:px-8 lg:py-24">
-            <div>
+            <div class="min-w-0">
                 <span class="badge-orange px-3 py-1.5 text-sm"><x-icon name="sparkles" class="h-4 w-4" /> Certificate courses by our departments</span>
-                <h1 class="mt-6 text-4xl font-bold leading-[1.1] sm:text-5xl lg:text-6xl">
-                    Learn online and earn a <span class="highlight text-primary">certificate</span> that counts
-                </h1>
-                <p class="mt-6 max-w-xl text-lg text-slate-500">Short video courses created by {{ $college }}'s own departments. Watch at your pace, pass a quick quiz and download a certificate with your score.</p>
-                <ul class="mt-6 space-y-2 text-sm font-medium text-ink">
+                @if ($heading !== '')
+                    <h1 class="mt-6 break-words text-4xl font-bold leading-[1.1] sm:text-5xl lg:text-6xl {{ $dark ? 'text-white' : '' }}">{{ $heading }}</h1>
+                @else
+                    <h1 class="mt-6 text-4xl font-bold leading-[1.1] sm:text-5xl lg:text-6xl {{ $dark ? 'text-white' : '' }}">
+                        Learn online and earn a <span class="highlight {{ $dark ? '' : 'text-primary' }}">certificate</span> that counts
+                    </h1>
+                @endif
+                @if ($text !== '')
+                    <p class="mt-6 max-w-xl whitespace-pre-line break-words text-lg {{ $dark ? 'text-white/85' : 'text-slate-500' }}">{{ $text }}</p>
+                @else
+                    <p class="mt-6 max-w-xl text-lg {{ $dark ? 'text-white/85' : 'text-slate-500' }}">Short video courses created by {{ $college }}'s own departments. Watch at your pace, pass a quick quiz and download a certificate with your score.</p>
+                @endif
+                <ul class="mt-6 space-y-2 text-sm font-medium {{ $dark ? 'text-white' : 'text-ink' }}">
                     @foreach (['Lessons from your department\'s own channel', 'Quizzes that check what you learned', 'A certificate printed with your name and score'] as $point)
-                        <li class="flex items-center gap-2"><span class="flex h-5 w-5 items-center justify-center rounded-full bg-success/15 text-success"><svg class="h-3 w-3" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M16.7 5.3a1 1 0 0 1 0 1.4l-8 8a1 1 0 0 1-1.4 0l-4-4a1 1 0 1 1 1.4-1.4L8 12.58l7.3-7.3a1 1 0 0 1 1.4 0Z" clip-rule="evenodd"/></svg></span>{{ $point }}</li>
+                        <li class="flex items-center gap-2"><span class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-success {{ $dark ? 'bg-white' : 'bg-success/15' }}"><svg class="h-3 w-3" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M16.7 5.3a1 1 0 0 1 0 1.4l-8 8a1 1 0 0 1-1.4 0l-4-4a1 1 0 1 1 1.4-1.4L8 12.58l7.3-7.3a1 1 0 0 1 1.4 0Z" clip-rule="evenodd"/></svg></span>{{ $point }}</li>
                     @endforeach
                 </ul>
                 <div class="mt-10 flex flex-wrap items-center gap-3">
                     <a href="{{ route('login') }}" class="btn-orange px-6 py-3 text-base">Start learning</a>
-                    <a href="#how" class="btn-soft px-6 py-3 text-base">How it works</a>
+                    <a href="#how" class="{{ $dark ? 'btn bg-white text-primary hover:bg-slate-100' : 'btn-soft' }} px-6 py-3 text-base">How it works</a>
                 </div>
             </div>
-            <x-hero-illustration class="lg:ms-auto" />
+            @if ($look['login']['banners'] !== [])
+                <x-banner-slider :appearance="$look" class="w-full min-w-0" />
+            @else
+                <x-hero-illustration class="lg:ms-auto" />
+            @endif
         </div>
     </section>
 

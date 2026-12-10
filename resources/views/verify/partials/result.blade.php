@@ -51,7 +51,7 @@
     @endif
 
     <div class="flex flex-col gap-3 border-t border-slate-100 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
-        <span class="flex items-center gap-2 text-sm font-semibold text-ink"><x-application-logo class="h-7 w-7" /> {{ $college }}</span>
+        <span class="flex items-center gap-2 text-sm font-semibold text-ink"><x-brand-logo surface="#FFFFFF" height="h-7" square="w-7" /> {{ $college }}</span>
         <p class="text-xs text-slate-500">This page shows only the details printed on the certificate.</p>
     </div>
 </section>

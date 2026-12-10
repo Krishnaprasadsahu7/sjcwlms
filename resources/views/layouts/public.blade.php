@@ -18,6 +18,8 @@
         <link href="{{ \App\Support\Appearance\Appearance::themeUrl() }}" rel="stylesheet" />
     </head>
     <body class="flex min-h-screen flex-col bg-white font-sans antialiased">
+        <x-announcement-bar />
+
         {{-- Navbar --}}
         <header class="sticky top-0 z-40 border-b border-slate-100 bg-white/90 backdrop-blur">
             <div class="mx-auto flex h-[72px] max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
@@ -43,12 +45,6 @@
             {{ $slot }}
         </main>
 
-        <footer class="border-t border-slate-100">
-            <div class="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-4 py-8 text-sm text-slate-500 sm:flex-row sm:px-6 lg:px-8">
-                <span class="flex items-center gap-2"><x-application-logo class="h-7 w-7" /> {{ $college }}</span>
-                <a href="{{ route('verify.index') }}" class="link-action inline-flex items-center gap-1.5 rounded focus:outline-none focus-visible:ring-4 focus-visible:ring-primary/20"><x-icon name="award" class="h-4 w-4" /> Verify a certificate</a>
-                <span>&copy; {{ date('Y') }} {{ $college }}. All rights reserved.</span>
-            </div>
-        </footer>
+        <x-site-footer />
     </body>
 </html>

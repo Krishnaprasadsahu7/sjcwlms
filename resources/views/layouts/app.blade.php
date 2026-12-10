@@ -17,6 +17,7 @@
     </head>
     <body class="min-h-full font-sans antialiased">
         @php($college = \App\Support\Settings::get('college_name'))
+        <x-announcement-bar />
         <div x-data="{ menu: false }" @keydown.escape.window="menu = false" class="min-h-full">
             {{-- Top navbar --}}
             <header class="sticky top-0 z-40 border-b border-slate-100 bg-white/90 backdrop-blur">
