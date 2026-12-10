@@ -45,6 +45,15 @@
                 @csrf
                 <button type="submit" class="btn-secondary">Send test email</button>
             </form>
+            @if ($failed_emails > 0)
+                <div class="mt-4 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                    <p><strong>{{ $failed_emails }} {{ Str::plural('email', $failed_emails) }} failed</strong> after all their tries. Retry them once the mail settings are fixed.</p>
+                    <form method="POST" action="{{ route('admin.settings.retry-failed-emails') }}" class="mt-2">
+                        @csrf
+                        <button type="submit" class="btn-secondary">Retry failed emails</button>
+                    </form>
+                </div>
+            @endif
         </div>
     </div>
 </x-app-layout>

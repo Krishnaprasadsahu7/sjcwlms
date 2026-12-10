@@ -69,7 +69,9 @@ class LessonController extends Controller
         $this->discard($files['old']);
         Audit::log('lesson.updated', $lesson, ['course_id' => $lesson->course_id, 'video_changed' => $videoChanged]);
 
-        return redirect()->route('admin.courses.edit', $lesson->course_id)->with('status', 'Lesson updated.');
+        $redirect = redirect()->route('admin.courses.edit', $lesson->course_id)->with('status', 'Lesson updated.');
+
+        return $request->videoWarning ? $redirect->with('warning', $request->videoWarning) : $redirect;
     }
 
     public function destroy(Lesson $lesson): RedirectResponse

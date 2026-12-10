@@ -88,6 +88,7 @@ Route::middleware(['auth', 'role:super_admin,dept_admin,faculty'])
         Route::get('settings', [SettingsController::class, 'edit'])->name('settings.edit');
         Route::put('settings', [SettingsController::class, 'update'])->name('settings.update');
         Route::post('settings/test-email', [SettingsController::class, 'testEmail'])->name('settings.test-email');
+        Route::post('settings/retry-failed-emails', [SettingsController::class, 'retryFailedEmails'])->name('settings.retry-failed-emails');
         Route::get('audit', [AuditLogController::class, 'index'])->name('audit.index');
         // Certificate design: authorised per department by CertificateTemplatePolicy.
         Route::get('certificates/templates', [CertificateTemplateController::class, 'index'])->name('templates.index');

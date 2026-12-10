@@ -4,6 +4,8 @@ use App\Models\AuditLog;
 use App\Models\Department;
 use App\Models\User;
 use App\Support\Settings;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 it('saves settings with normalised domains and audits', function () {
     $this->actingAs(User::factory()->superAdmin()->create())->put(route('admin.settings.update'), [
@@ -64,4 +66,24 @@ it('shows the APP_URL that emails use, and warns when it is not a public https a
 
     config(['app.url' => 'http://localhost']);
     $this->actingAs($admin)->get(route('admin.settings.edit'))->assertSee('http://localhost')->assertSee('check APP_URL');
+});
+
+it('shows failed emails and retries them', function () {
+    foreach ([1, 2] as $i) {
+        DB::table('failed_jobs')->insert(['uuid' => (string) Str::uuid(), 'connection' => 'database', 'queue' => 'default', 'payload' => '{"uuid":"x'.$i.'","displayName":"X","job":"Illuminate\\Queue\\CallQueuedHandler@call","data":{"commandName":"X","command":"x"}}', 'exception' => 'boom', 'failed_at' => now()]);
+    }
+    $super = User::factory()->superAdmin()->create();
+    $this->actingAs($super)->get(route('admin.settings.edit'))->assertSee('2 emails failed')->assertSee('Retry failed emails');
+
+    $this->actingAs($super)->post(route('admin.settings.retry-failed-emails'))->assertRedirect(route('admin.settings.edit'));
+    expect(DB::table('failed_jobs')->count())->toBe(0)
+        ->and(DB::table('jobs')->count())->toBe(2)
+        ->and(AuditLog::where('action', 'mail.retried')->exists())->toBeTrue();
+
+    $this->actingAs($super)->get(route('admin.settings.edit'))->assertDontSee('Retry failed emails');
+});
+
+it('keeps failed-email retry to super admins', function () {
+    $admin = User::factory()->deptAdmin(Department::factory()->create())->create();
+    $this->actingAs($admin)->post(route('admin.settings.retry-failed-emails'))->assertForbidden();
 });

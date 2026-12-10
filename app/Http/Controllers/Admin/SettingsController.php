@@ -8,7 +8,10 @@ use App\Support\Settings;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 
 class SettingsController extends Controller
@@ -27,6 +30,7 @@ class SettingsController extends Controller
             'app_url' => (string) config('app.url'),
             'app_url_warning' => str_starts_with((string) config('app.url'), 'http://localhost')
                 || (str_starts_with((string) config('app.url'), 'http://') && ! app()->environment('local')),
+            'failed_emails' => DB::table('failed_jobs')->count(),
             'domains' => implode("\n", (array) Settings::get('allowed_email_domains')),
         ]);
     }
@@ -89,6 +93,20 @@ class SettingsController extends Controller
         }
 
         return redirect()->route('admin.settings.edit')->with('status', "Test email sent to {$to}.");
+    }
+
+    public function retryFailedEmails(Request $request): RedirectResponse
+    {
+        $this->ensureSuperAdmin($request);
+
+        $count = DB::table('failed_jobs')->count();
+        if ($count > 0) {
+            Artisan::call('queue:retry', ['id' => ['all']]);
+            Audit::log('mail.retried', null, ['count' => $count]);
+        }
+
+        return redirect()->route('admin.settings.edit')
+            ->with('status', $count > 0 ? "Retrying {$count} failed ".Str::plural('email', $count).'.' : 'No failed emails to retry.');
     }
 
     /** @return Collection<int, string> */
