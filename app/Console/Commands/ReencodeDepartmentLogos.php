@@ -6,6 +6,7 @@ use App\Models\Department;
 use App\Support\Audit;
 use App\Support\ImageReencoder;
 use Illuminate\Console\Command;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
@@ -45,8 +46,9 @@ class ReencodeDepartmentLogos extends Command
 
             try {
                 $new = ImageReencoder::storePublicLogo((string) $disk->get($old));
-            } catch (ValidationException) {
-                $this->warn("{$department->code}: file unreadable, left as it was ({$old})");
+            } catch (ValidationException $e) {
+                $unwritable = in_array(ImageReencoder::LOGO_SAVE_ERROR, Arr::flatten($e->errors()), true);
+                $this->warn("{$department->code}: ".($unwritable ? 'new file could not be written' : 'file unreadable').", left as it was ({$old})");
 
                 continue;
             }

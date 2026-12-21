@@ -95,7 +95,22 @@ it('keeps the policy when the response set its own', function () {
 });
 
 it('renders the static error pages with the policy and no nonce needed', function () {
+    config(['app.debug' => false]);
     Route::get('/_test/boom-csp', fn () => throw new RuntimeException('boom'));
 
     $this->get('/_test/boom-csp')->assertStatus(500)->assertHeader('Content-Security-Policy');
+});
+
+it('leaves the framework debug error page without a CSP only when APP_DEBUG is on', function () {
+    Route::get('/_test/boom', fn () => throw new RuntimeException('boom'));
+
+    config(['app.debug' => true]);
+    $debug = $this->get('/_test/boom');
+    $debug->assertStatus(500);
+    expect($debug->headers->has('Content-Security-Policy'))->toBeFalse();
+
+    config(['app.debug' => false]);
+    $prod = $this->get('/_test/boom');
+    $prod->assertStatus(500);
+    expect($prod->headers->get('Content-Security-Policy'))->toContain("script-src 'self' 'nonce-");
 });

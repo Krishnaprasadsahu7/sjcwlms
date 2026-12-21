@@ -128,7 +128,8 @@ it('leaves the logo untouched when the new file cannot be written', function () 
     Storage::set('public', $disk);
 
     $this->artisan('lms:reencode-logos')
-        ->expectsOutputToContain("left as it was ({$old})")
+        ->expectsOutputToContain("new file could not be written, left as it was ({$old})")
+        ->doesntExpectOutputToContain('file unreadable')
         ->expectsOutputToContain('0 converted')
         ->assertSuccessful();
 

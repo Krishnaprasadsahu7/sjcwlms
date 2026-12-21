@@ -77,6 +77,9 @@ class ImageReencoder
      *
      * @throws ValidationException keyed $errorKey when the bytes are not a readable image
      */
+    /** Message of the error thrown when the finished logo could not be written to disk. */
+    public const LOGO_SAVE_ERROR = 'The logo could not be saved. Try again.';
+
     public static function storePublicLogo(string $bytes, string $errorKey = 'logo'): string
     {
         $message = 'The logo could not be read. Upload a valid PNG, JPG or WebP file.';
@@ -87,7 +90,7 @@ class ImageReencoder
 
         $path = 'departments/'.Str::uuid().'.png';
         if (! Storage::disk('public')->put($path, $png)) {
-            throw ValidationException::withMessages([$errorKey => 'The logo could not be saved. Try again.']);
+            throw ValidationException::withMessages([$errorKey => self::LOGO_SAVE_ERROR]);
         }
 
         return $path;

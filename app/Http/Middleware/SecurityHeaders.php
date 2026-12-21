@@ -55,11 +55,19 @@ class SecurityHeaders
         }
 
         $cspName = ContentSecurityPolicy::headerName($csp);
-        if ($nonce !== null && $cspName !== null && $this->isHtml($response) && ! $response->headers->has($cspName)) {
+        if ($nonce !== null && $cspName !== null && $this->isHtml($response) && ! $response->headers->has($cspName) && ! $this->isDebugErrorPage($response)) {
             $response->headers->set($cspName, ContentSecurityPolicy::header($nonce));
         }
 
         return $response;
+    }
+
+    /** Laravel's debug error page (APP_DEBUG=true) uses inline scripts and styles, so it is sent without a CSP. */
+    private function isDebugErrorPage(Response $response): bool
+    {
+        return config('app.debug') === true
+            && ($response->exception ?? null) instanceof \Throwable
+            && $response->getStatusCode() >= 500;
     }
 
     private function isHtml(Response $response): bool
