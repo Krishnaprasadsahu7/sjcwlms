@@ -25,7 +25,7 @@
                         <td class="whitespace-nowrap text-slate-500">{{ $u->created_at?->diffForHumans() }}</td>
                         <td>
                             <div class="flex items-center justify-end gap-2">
-                                <form method="POST" action="{{ route('admin.approvals.reject', $u) }}" onsubmit="return confirm('Reject and delete this sign-up?')">@csrf<button class="btn-secondary btn-sm text-danger">Reject</button></form>
+                                <form method="POST" action="{{ route('admin.approvals.reject', $u) }}" data-confirm="Reject and delete this sign-up?">@csrf<button class="btn-secondary btn-sm text-danger">Reject</button></form>
                                 <form method="POST" action="{{ route('admin.approvals.approve', $u) }}">@csrf<button class="btn-primary btn-sm">Approve</button></form>
                             </div>
                         </td>

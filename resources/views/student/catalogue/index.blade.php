@@ -5,7 +5,7 @@
 
         <form method="GET" class="flex flex-col gap-3 sm:flex-row sm:items-center">
             <input type="search" name="q" value="{{ request('q') }}" maxlength="100" placeholder="Search courses" class="form-input sm:max-w-xs" aria-label="Search courses">
-            <select name="department" class="form-input sm:max-w-xs" aria-label="Department" onchange="this.form.submit()">
+            <select name="department" class="form-input sm:max-w-xs" aria-label="Department" data-autosubmit>
                 <option value="">All departments</option>
                 @foreach ($departments as $d)
                     <option value="{{ $d->id }}" @selected(request('department') == $d->id)>{{ $d->name }}</option>

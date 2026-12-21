@@ -9,7 +9,7 @@
             @if ($departments->isNotEmpty())
                 <x-slot name="actions">
                     <label for="dept-switch" class="sr-only">Department</label>
-                    <select id="dept-switch" class="form-input max-w-xs" onchange="window.location = this.value">
+                    <select id="dept-switch" class="form-input max-w-xs" data-navigate>
                         @foreach ($departments as $d)
                             <option value="{{ route('admin.grade-bands.edit', $d) }}" @selected($d->id === $department->id)>{{ $d->name }}</option>
                         @endforeach

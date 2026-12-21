@@ -10,7 +10,6 @@ use App\Support\Certificates\TemplateElements;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
-use Mpdf\Config\ConfigVariables;
 use Mpdf\Config\FontVariables;
 use Mpdf\Mpdf;
 use Mpdf\Output\Destination;
@@ -59,7 +58,6 @@ class CertificateRenderer
         $tempDir = storage_path('app/mpdf');
         File::ensureDirectoryExists($tempDir);
 
-        $defaultFontDirs = (new ConfigVariables)->getDefaults()['fontDir'];
         $defaultFontData = (new FontVariables)->getDefaults()['fontdata'];
 
         $mpdf = new CertificateMpdf([
@@ -73,7 +71,7 @@ class CertificateRenderer
             'margin_header' => 0,
             'margin_footer' => 0,
             'tempDir' => $tempDir,
-            'fontDir' => [...$defaultFontDirs, resource_path('fonts')],
+            'fontDir' => CertificateLanguageToFont::fontDirs(),
             'fontdata' => $defaultFontData + config('certificates.font_files'),
             'default_font' => config('certificates.fonts.sans'),
             'autoScriptToLang' => true,

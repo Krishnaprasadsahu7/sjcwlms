@@ -22,6 +22,7 @@ it('serves course covers and department logos from the public disk', function (s
         ->and($response->streamedContent())->toBe('image-bytes');
 })->with([
     'cover' => fn () => ['courses/covers/'.Str::uuid().'.webp', 'image/webp'],
+    'uuid png logo' => fn () => ['departments/'.Str::uuid().'.png', 'image/png'],
     'png logo' => fn () => ['departments/'.Str::random(40).'.png', 'image/png'],
     'jpg logo' => fn () => ['departments/'.Str::random(40).'.jpg', 'image/jpeg'],
     'jpeg logo' => fn () => ['departments/'.Str::random(40).'.jpeg', 'image/jpeg'],
@@ -37,6 +38,7 @@ it('refuses anything that is not a stored cover or logo', function (string $url)
     Storage::disk('public')->put('courses/covers/1C1E8F3C-1D2A-4C55-9A7B-2F6E8D1C0A22.webp', 'webp');
     Storage::disk('public')->put('courses/covers/1c1e8f3c-1d2a-4c55-9a7b-2f6e8d1c0a33.WEBP', 'webp');
     Storage::disk('public')->put('departments/'.str_repeat('c', 40).'.PNG', 'png');
+    Storage::disk('public')->put('departments/1C1E8F3C-1D2A-4C55-9A7B-2F6E8D1C0A22.png', 'png');
 
     $this->get($url)->assertNotFound();
 })->with([
@@ -58,6 +60,7 @@ it('refuses anything that is not a stored cover or logo', function (string $url)
     'double slash inside' => '/media/courses//covers/0b0e8f3c-1d2a-4c55-9a7b-2f6e8d1c0a11.webp',
     'uppercase uuid' => '/media/courses/covers/1C1E8F3C-1D2A-4C55-9A7B-2F6E8D1C0A22.webp',
     'uppercase cover extension' => '/media/courses/covers/1c1e8f3c-1d2a-4c55-9a7b-2f6e8d1c0a33.WEBP',
+    'uppercase uuid logo' => '/media/departments/1C1E8F3C-1D2A-4C55-9A7B-2F6E8D1C0A22.png',
     'uppercase logo extension' => '/media/departments/'.str_repeat('c', 40).'.PNG',
 ]);
 
@@ -101,6 +104,6 @@ it('serves a logo uploaded through the department form', function () {
     ])->assertRedirect();
 
     $path = Department::firstWhere('code', 'OPT')->logo_path;
-    expect($path)->toMatch('/^departments\/[A-Za-z0-9]{40}\.jpe?g$/');
-    $this->get(PublicMedia::url($path))->assertOk()->assertHeader('Content-Type', 'image/jpeg');
+    expect($path)->toMatch('/^departments\/[0-9a-f-]{36}\.png$/');
+    $this->get(PublicMedia::url($path))->assertOk()->assertHeader('Content-Type', 'image/png');
 });

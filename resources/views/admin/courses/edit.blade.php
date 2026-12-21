@@ -96,7 +96,7 @@
                             @endif
                         @endforeach
                         <a href="{{ route('admin.lessons.edit', $lesson) }}" class="link-action">Edit</a>
-                        <form method="POST" action="{{ route('admin.lessons.destroy', $lesson) }}" onsubmit="return confirm('Delete this lesson and every student&#39;s progress on it?')">
+                        <form method="POST" action="{{ route('admin.lessons.destroy', $lesson) }}" data-confirm="Delete this lesson and every student&#39;s progress on it?">
                             @csrf
                             @method('DELETE')
                             <button class="link-danger">Delete</button>

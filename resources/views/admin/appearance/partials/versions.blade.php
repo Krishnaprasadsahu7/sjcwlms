@@ -14,7 +14,7 @@
                         <span class="badge-success">Live</span>
                     @else
                         <form method="POST" action="{{ route('admin.appearance.restore', $version) }}"
-                              onsubmit="return confirm('Publish version {{ $version->id }} again? Everyone sees it straight away, and the draft is replaced by it, so unsaved draft edits are discarded.')">
+                              data-confirm="Publish version {{ $version->id }} again? Everyone sees it straight away, and the draft is replaced by it, so unsaved draft edits are discarded.">
                             @csrf
                             <button type="submit" class="btn-secondary btn-sm">Restore</button>
                         </form>

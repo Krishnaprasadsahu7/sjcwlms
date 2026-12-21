@@ -5,8 +5,10 @@ use App\Models\TemplateAsset;
 use App\Services\Certificates\CertificateRenderer;
 use App\Services\Certificates\QrImage;
 use App\Support\Certificates\FieldValues;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Smalot\PdfParser\Parser;
 
 // mPDF writes subset-font text as glyph ids, so text is checked through a PDF parser.
@@ -115,3 +117,23 @@ it('prints mPDF page and date aliases in text and field values literally', funct
         ->toContain('Course: Pharma {nb} {PAGENO}')
         ->toContain('Asha {nbpg}');
 });
+
+it('renders Latin, Devanagari and Tamil names with only the slim font files available', function (string $name) {
+    $dir = sys_get_temp_dir().DIRECTORY_SEPARATOR.'lms-slim-fonts-'.Str::random(8);
+    File::ensureDirectoryExists($dir);
+    foreach (config('certificates.slim_font_files') as $file) {
+        File::copy(base_path('vendor/mpdf/mpdf/ttfonts/'.$file), $dir.'/'.$file);
+    }
+    config(['certificates.font_dirs' => [$dir, resource_path('fonts')]]);
+
+    try {
+        $v = CertificateTemplateVersion::factory()->create(['elements' => [
+            ['id' => '1', 'type' => 'field', 'field' => 'student_name', 'x' => 20, 'y' => 80, 'w' => 200, 'h' => 20, 'rotation' => 0, 'style' => ['font' => 'sans', 'size' => 28, 'color' => '#000000', 'bold' => false, 'italic' => false, 'align' => 'center']],
+        ]]);
+        $pdf = app(CertificateRenderer::class)->render($v, ['student_name' => $name] + FieldValues::sample(), null);
+    } finally {
+        File::deleteDirectory($dir);
+    }
+
+    expect($pdf)->toStartWith('%PDF');
+})->with(['latin' => 'Asha Verma', 'devanagari' => 'आशा वर्मा', 'tamil' => 'அனிதா']);
