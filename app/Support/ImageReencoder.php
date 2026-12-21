@@ -71,15 +71,15 @@ class ImageReencoder
     /** Longest side of a stored department logo. */
     public const DEPARTMENT_LOGO_MAX_SIDE = 600;
 
+    /** Message of the error thrown when the finished logo could not be written to disk. */
+    public const LOGO_SAVE_ERROR = 'The logo could not be saved. Try again.';
+
     /**
      * Decode image bytes and store a fresh PNG copy on the public disk under departments/;
      * returns its path. Fits in 600 px and keeps alpha only when a pixel is see-through.
      *
-     * @throws ValidationException keyed $errorKey when the bytes are not a readable image
+     * @throws ValidationException keyed $errorKey when the bytes are not a readable image or the file cannot be written
      */
-    /** Message of the error thrown when the finished logo could not be written to disk. */
-    public const LOGO_SAVE_ERROR = 'The logo could not be saved. Try again.';
-
     public static function storePublicLogo(string $bytes, string $errorKey = 'logo'): string
     {
         $message = 'The logo could not be read. Upload a valid PNG, JPG or WebP file.';
