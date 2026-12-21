@@ -86,7 +86,9 @@ class ImageReencoder
         $png = self::encodePng($image, $keepAlpha, $errorKey, $message);
 
         $path = 'departments/'.Str::uuid().'.png';
-        Storage::disk('public')->put($path, $png);
+        if (! Storage::disk('public')->put($path, $png)) {
+            throw ValidationException::withMessages([$errorKey => 'The logo could not be saved. Try again.']);
+        }
 
         return $path;
     }

@@ -51,7 +51,18 @@ class ReencodeDepartmentLogos extends Command
                 continue;
             }
 
-            $department->update(['logo_path' => $new]);
+            if (! $disk->exists($new)) {
+                $this->warn("{$department->code}: new file was not written, left as it was ({$old})");
+
+                continue;
+            }
+            // Only if the logo is still the one we read: an admin may have replaced it during the run.
+            if (Department::whereKey($department->getKey())->where('logo_path', $old)->update(['logo_path' => $new]) === 0) {
+                $disk->delete($new);
+                $this->warn("{$department->code}: changed meanwhile, skipped ({$old})");
+
+                continue;
+            }
             $disk->delete($old);
             Audit::log('department.logo_reencoded', $department, ['from' => $old, 'to' => $new]);
             $this->line("{$department->code}: converted {$old} -> {$new}");

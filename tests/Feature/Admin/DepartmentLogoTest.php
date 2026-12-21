@@ -3,6 +3,7 @@
 use App\Models\AuditLog;
 use App\Models\Department;
 use App\Models\User;
+use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -97,4 +98,62 @@ it('still copies a re-encoded logo into certificate assets', function () {
         'name' => 'Logo', 'code' => 'LGO', 'logo' => UploadedFile::fake()->createWithContent('l.png', pngBytes(300, 300)),
     ])->assertRedirect();
     expect(Department::firstWhere('code', 'LGO')->logo_path)->toMatch('/^departments\/[0-9a-f-]{36}\.png$/');
+});
+
+it('keeps the old logo and leaves no new file when the department save fails', function () {
+    $admin = User::factory()->superAdmin()->create();
+    $old = 'departments/'.Str::random(40).'.png';
+    Storage::disk('public')->put($old, 'old');
+    $d = Department::factory()->create(['logo_path' => $old]);
+    Department::saving(fn () => throw new RuntimeException('boom'));
+
+    $this->withoutExceptionHandling();
+    expect(fn () => $this->actingAs($admin)->put(route('admin.departments.update', $d), [
+        'name' => $d->name, 'code' => $d->code, 'logo' => UploadedFile::fake()->createWithContent('l.png', pngBytes(100, 100)),
+    ]))->toThrow(RuntimeException::class, 'boom');
+
+    expect(Department::withoutEvents(fn () => $d->fresh()->logo_path))->toBe($old)
+        ->and(Storage::disk('public')->allFiles())->toBe([$old]);
+});
+
+it('leaves the logo untouched when the new file cannot be written', function () {
+    $old = 'departments/'.Str::random(40).'.png';
+    $d = Department::factory()->create(['logo_path' => $old]);
+
+    $disk = Mockery::mock(Filesystem::class);
+    $disk->shouldReceive('exists')->with($old)->andReturn(true);
+    $disk->shouldReceive('get')->with($old)->andReturn(pngBytes(100, 100));
+    $disk->shouldReceive('put')->andReturn(false);
+    $disk->shouldNotReceive('delete');
+    Storage::set('public', $disk);
+
+    $this->artisan('lms:reencode-logos')
+        ->expectsOutputToContain("left as it was ({$old})")
+        ->expectsOutputToContain('0 converted')
+        ->assertSuccessful();
+
+    expect($d->fresh()->logo_path)->toBe($old);
+});
+
+it('does not overwrite a logo replaced during the run', function () {
+    $old = 'departments/'.Str::random(40).'.png';
+    $replacement = 'departments/'.Str::uuid().'.png';
+    Storage::disk('public')->put($old, pngBytes(100, 100));
+    $d = Department::factory()->create(['logo_path' => $old]);
+    // The admin replaces the logo right after the command read the department (the file read happens first).
+    $real = Storage::disk('public');
+    $disk = Mockery::mock(Filesystem::class);
+    $disk->shouldReceive('exists')->andReturnUsing(fn ($p) => $real->exists($p));
+    $disk->shouldReceive('get')->andReturnUsing(function ($p) use ($real, $d, $replacement) {
+        Department::whereKey($d->id)->update(['logo_path' => $replacement]);
+
+        return $real->get($p);
+    });
+    $disk->shouldReceive('put')->andReturnUsing(fn ($p, $c) => $real->put($p, $c));
+    $disk->shouldReceive('delete')->andReturnUsing(fn ($p) => $real->delete($p));
+    Storage::set('public', $disk);
+
+    $this->artisan('lms:reencode-logos')->expectsOutputToContain('changed meanwhile, skipped')->expectsOutputToContain('0 converted')->assertSuccessful();
+
+    expect($d->fresh()->logo_path)->toBe($replacement)->and($real->allFiles())->toBe([$old]);
 });

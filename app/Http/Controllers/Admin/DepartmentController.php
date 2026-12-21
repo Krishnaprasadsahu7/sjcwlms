@@ -54,16 +54,24 @@ class DepartmentController extends Controller
     public function update(DepartmentRequest $request, Department $department): RedirectResponse
     {
         $data = $request->safe()->except('logo');
+        $old = null;
         if ($request->hasFile('logo')) {
             $old = $department->logo_path;
             $data['logo_path'] = ImageReencoder::storePublicLogo((string) file_get_contents($request->file('logo')->getRealPath()));
-            if ($old) {
-                Storage::disk('public')->delete($old);
-            }
         }
         $department->fill($data);
         $changed = array_keys($department->getDirty());
-        $department->save();
+        try {
+            $department->save();
+        } catch (\Throwable $e) {
+            if (isset($data['logo_path'])) {
+                Storage::disk('public')->delete($data['logo_path']);
+            }
+            throw $e;
+        }
+        if ($old) {
+            Storage::disk('public')->delete($old);
+        }
         Audit::log('department.updated', $department, ['changed' => $changed]);
         if (in_array('default_template_id', $changed, true)) {
             Audit::log('template.default_set', $department, ['department_id' => $department->id, 'template_id' => $department->default_template_id]);
