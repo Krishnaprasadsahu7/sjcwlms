@@ -84,7 +84,7 @@ The build PC needs: the project's git checkout, PHP 8.3, `composer` on the PATH 
 
    It exports the committed code, installs the production PHP libraries, builds the CSS and
    JavaScript, and writes `dist/college-lms-<version>.zip`. It takes a few minutes. At the end it
-   prints the zip's path, its version and its size (around 60 MB, mostly the PDF fonts).
+   prints the zip's path, its version and its size (about 67 MB, mostly the PDF fonts; about 28 MB with `--slim-fonts`, below).
 3. Keep every zip you deploy. The previous one is your way back (section 10).
 
 Useful options: `--output=<folder>` writes the zip somewhere else. Don't use `--skip-build` for a
@@ -94,7 +94,7 @@ real release: the zip would have no CSS, JavaScript or PHP libraries.
 67 MB to about 28 MB; the command prints how many MB it left out). Use it **only when every
 student name is written in Latin or Devanagari script** (English and Hindi, for example): the
 kept fonts (DejaVu Sans/Serif and FreeSans) cover those, and a name in another script (Tamil,
-Arabic, Chinese and so on) would print as empty boxes. Without the option the zip keeps every
+Arabic, Chinese and so on) would print as blank boxes. Without the option the zip keeps every
 font. If a chosen certificate font is missing from the install, the certificate falls back to the
 sans font instead of failing.
 
@@ -529,7 +529,7 @@ site keeps using the old values.
   tell the developer which page and which console message. Set it back to `enforce` afterwards.
   `off` removes the header entirely and is only for diagnosing. The policy allows scripts and
   styles from the site itself plus YouTube (lesson videos) and the bunny.net fonts; images from the
-  site and YouTube thumbnails only, so **a picture linked from another website inside lesson notes
+  site, inline `data:`/`blob:` images and YouTube thumbnails only, so **a picture linked from another website inside lesson notes
   is not shown** (upload nothing external; notes may contain headings, lists, bold and links).
 - **`HSTS_MAX_AGE`**: leave as it is. A blank value also means one year (31536000 seconds), so
   blanking it does not switch HSTS off.
