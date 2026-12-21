@@ -68,6 +68,29 @@ class ImageReencoder
         return $path;
     }
 
+    /** Longest side of a stored department logo. */
+    public const DEPARTMENT_LOGO_MAX_SIDE = 600;
+
+    /**
+     * Decode image bytes and store a fresh PNG copy on the public disk under departments/;
+     * returns its path. Fits in 600 px and keeps alpha only when a pixel is see-through.
+     *
+     * @throws ValidationException keyed $errorKey when the bytes are not a readable image
+     */
+    public static function storePublicLogo(string $bytes, string $errorKey = 'logo'): string
+    {
+        $message = 'The logo could not be read. Upload a valid PNG, JPG or WebP file.';
+        $image = self::fit(self::decode($bytes, $errorKey, $message), self::DEPARTMENT_LOGO_MAX_SIDE, false);
+
+        $keepAlpha = ! self::isJpeg($bytes) && self::hasTransparency($image);
+        $png = self::encodePng($image, $keepAlpha, $errorKey, $message);
+
+        $path = 'departments/'.Str::uuid().'.png';
+        Storage::disk('public')->put($path, $png);
+
+        return $path;
+    }
+
     /** Longest side of a stored portal logo. */
     public const BRANDING_LOGO_MAX_SIDE = 600;
 

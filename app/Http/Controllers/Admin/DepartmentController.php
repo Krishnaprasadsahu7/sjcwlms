@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\DepartmentRequest;
 use App\Models\Department;
 use App\Support\Audit;
+use App\Support\ImageReencoder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Gate;
@@ -32,7 +33,7 @@ class DepartmentController extends Controller
     {
         $data = $request->safe()->except('logo');
         if ($request->hasFile('logo')) {
-            $data['logo_path'] = $request->file('logo')->store('departments', 'public');
+            $data['logo_path'] = ImageReencoder::storePublicLogo((string) file_get_contents($request->file('logo')->getRealPath()));
         }
         $department = Department::create($data);
         Audit::log('department.created', $department, ['code' => $department->code]);
@@ -55,7 +56,7 @@ class DepartmentController extends Controller
         $data = $request->safe()->except('logo');
         if ($request->hasFile('logo')) {
             $old = $department->logo_path;
-            $data['logo_path'] = $request->file('logo')->store('departments', 'public');
+            $data['logo_path'] = ImageReencoder::storePublicLogo((string) file_get_contents($request->file('logo')->getRealPath()));
             if ($old) {
                 Storage::disk('public')->delete($old);
             }

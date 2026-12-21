@@ -1,0 +1,65 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Models\Department;
+use App\Support\Audit;
+use App\Support\ImageReencoder;
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
+
+class ReencodeDepartmentLogos extends Command
+{
+    protected $signature = 'lms:reencode-logos {--dry-run : List what would be converted without changing anything}';
+
+    protected $description = 'Re-encode department logos uploaded before logos were re-encoded (strips metadata, caps size at 600 px)';
+
+    public function handle(): int
+    {
+        $dry = (bool) $this->option('dry-run');
+        $disk = Storage::disk('public');
+        $converted = 0;
+
+        foreach (Department::whereNotNull('logo_path')->orderBy('id')->get() as $department) {
+            $old = $department->logo_path;
+            if (preg_match('#^departments/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.png$#D', $old) === 1) {
+                continue; // already re-encoded
+            }
+            if (! $disk->exists($old)) {
+                $this->warn("{$department->code}: file missing, skipped ({$old})");
+
+                continue;
+            }
+            if ($dry) {
+                if (@getimagesizefromstring((string) $disk->get($old)) === false) {
+                    $this->warn("{$department->code}: file unreadable, left as it was ({$old})");
+
+                    continue;
+                }
+                $this->line("{$department->code}: would convert {$old}");
+                $converted++;
+
+                continue;
+            }
+
+            try {
+                $new = ImageReencoder::storePublicLogo((string) $disk->get($old));
+            } catch (ValidationException) {
+                $this->warn("{$department->code}: file unreadable, left as it was ({$old})");
+
+                continue;
+            }
+
+            $department->update(['logo_path' => $new]);
+            $disk->delete($old);
+            Audit::log('department.logo_reencoded', $department, ['from' => $old, 'to' => $new]);
+            $this->line("{$department->code}: converted {$old} -> {$new}");
+            $converted++;
+        }
+
+        $this->info($dry ? "{$converted} would be converted" : "{$converted} converted");
+
+        return self::SUCCESS;
+    }
+}
