@@ -193,4 +193,39 @@ final class MatrixWorld
             expect(in_array($status, [403, 404], true))->toBeTrue("{$label}: expected deny (403/404), got {$status}");
         }
     }
+
+    /**
+     * Run one request per actor against one world, each inside a savepoint that is rolled back, so an
+     * allowed write cannot change what the next actor sees. Returns the list of mismatches.
+     *
+     * @param  array<string, string>  $expectations  actor => allow|deny
+     * @param  list<string>  $watched  World property names whose rows must not change on a denied write
+     * @return list<string>
+     */
+    public function run(string $method, string $label, callable $url, array $expectations, array $payload, array $watched = []): array
+    {
+        $failures = [];
+        foreach ($expectations as $actor => $expected) {
+            DB::beginTransaction();
+            $before = $this->snapshot(...$watched);
+            $this->as($actor);
+            $response = MatrixWorld::send($method, $url(), $payload);
+            $status = $response->getStatusCode();
+            $location = (string) $response->headers->get('Location');
+            if ($expected === 'allow') {
+                // 422 after the gate: authorised, then refused for state or input (e.g. publishing a published course).
+                $ok = $status === 422 || ($status >= 200 && $status < 300) || ($status >= 300 && $status < 400 && ! str_contains($location, '/login'));
+            } else {
+                $ok = in_array($status, [403, 404], true);
+            }
+            $ok || $failures[] = "{$actor} {$method} {$label}: expected {$expected}, got {$status} {$location}";
+            if ($expected === 'deny' && $method !== 'GET' && $this->snapshot(...$watched) != $before) {
+                $failures[] = "{$actor} {$method} {$label}: denied but data changed";
+            }
+            DB::rollBack();
+            auth()->logout();
+        }
+
+        return $failures;
+    }
 }

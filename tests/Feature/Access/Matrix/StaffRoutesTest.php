@@ -1,6 +1,5 @@
 <?php
 
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Route;
 use Tests\Feature\Access\Matrix\MatrixWorld;
@@ -179,41 +178,6 @@ function matrixResolve(MatrixWorld $w, string $prop, string $side): mixed
     };
 }
 
-/**
- * Run one request per actor against one world, each inside a savepoint that is rolled back, so an
- * allowed write cannot change what the next actor sees. Returns the list of mismatches.
- *
- * @param  array<string, string>  $expectations  actor => allow|deny
- * @param  list<string>  $watched  World property names whose rows must not change on a denied write
- * @return list<string>
- */
-function matrixRun(MatrixWorld $w, string $method, string $label, callable $url, array $expectations, array $payload, array $watched = []): array
-{
-    $failures = [];
-    foreach ($expectations as $actor => $expected) {
-        DB::beginTransaction();
-        $before = $w->snapshot(...$watched);
-        $w->as($actor);
-        $response = MatrixWorld::send($method, $url(), $payload);
-        $status = $response->getStatusCode();
-        $location = (string) $response->headers->get('Location');
-        if ($expected === 'allow') {
-            // 422 after the gate: authorised, then refused for state or input (e.g. publishing a published course).
-            $ok = $status === 422 || ($status >= 200 && $status < 300) || ($status >= 300 && $status < 400 && ! str_contains($location, '/login'));
-        } else {
-            $ok = in_array($status, [403, 404], true);
-        }
-        $ok || $failures[] = "{$actor} {$method} {$label}: expected {$expected}, got {$status} {$location}";
-        if ($expected === 'deny' && $method !== 'GET' && $w->snapshot(...$watched) != $before) {
-            $failures[] = "{$actor} {$method} {$label}: denied but data changed";
-        }
-        DB::rollBack();
-        auth()->logout();
-    }
-
-    return $failures;
-}
-
 it('applies the permission matrix to object routes', function (string $route, string $method, array $params, string $kind, array $payload, array $watch, string $side) {
     Mail::fake();
     $w = MatrixWorld::build();
@@ -229,7 +193,7 @@ it('applies the permission matrix to object routes', function (string $route, st
     }
     $url = fn () => route($route, array_map(fn ($prop) => matrixResolve($w, $prop, $side), $params));
 
-    expect(matrixRun($w, $method, "{$route} on {$side}", $url, $expectations, $payload, $watched))->toBe([]);
+    expect($w->run($method, "{$route} on {$side}", $url, $expectations, $payload, $watched))->toBe([]);
 })->with(fn () => matrixObjectRows());
 
 it('applies the permission matrix to routes without a model', function (string $route, string $method, array $allowed, array $payload) {
@@ -240,7 +204,7 @@ it('applies the permission matrix to routes without a model', function (string $
         $expectations[$actor] = in_array($actor, $allowed, true) ? 'allow' : 'deny';
     }
 
-    expect(matrixRun($w, $method, $route, fn () => route($route), $expectations, $payload))->toBe([]);
+    expect($w->run($method, $route, fn () => route($route), $expectations, $payload))->toBe([]);
 })->with(function () {
     $rows = [];
     foreach (matrixPlainRoutes() as [$route, $method, $allowed, $payload]) {
