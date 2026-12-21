@@ -79,9 +79,9 @@ class AppearanceDefaults
     /** Built-in presets: full colour sets (keys not named in the plan come from Default). */
     public const PRESETS = [
         'Default' => self::DEFAULT_COLOURS,
-        'Ocean' => ['primary' => '#1D5A8A', 'secondary' => '#12B0C8', 'accent' => '#1C2563'] + self::DEFAULT_COLOURS,
-        'Maroon' => ['primary' => '#8C1C3A', 'secondary' => '#D9A441', 'accent' => '#3B2F63'] + self::DEFAULT_COLOURS,
-        'Forest' => ['primary' => '#1F6E43', 'secondary' => '#E3A008', 'accent' => '#2B4C7E'] + self::DEFAULT_COLOURS,
+        'Ocean' => ['primary' => '#1D5A8A', 'link' => '#1D5A8A', 'secondary' => '#12B0C8', 'accent' => '#1C2563'] + self::DEFAULT_COLOURS,
+        'Maroon' => ['primary' => '#8C1C3A', 'link' => '#8C1C3A', 'secondary' => '#D9A441', 'accent' => '#3B2F63'] + self::DEFAULT_COLOURS,
+        'Forest' => ['primary' => '#1F6E43', 'link' => '#1F6E43', 'secondary' => '#E3A008', 'accent' => '#2B4C7E'] + self::DEFAULT_COLOURS,
     ];
 
     /** Maximum lengths for plain-text fields (also enforced, with messages, by the Task 2 request). */

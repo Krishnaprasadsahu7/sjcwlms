@@ -209,3 +209,9 @@ it('caches a publish only once an outer transaction commits', function () {
     expect($store->liveVersionId())->toBe($second->id)
         ->and($store->live()['colours']['primary'])->toBe('#8C1C3A');
 });
+
+it('gives every built-in preset a link colour that matches its primary', function () {
+    foreach (AppearanceDefaults::PRESETS as $name => $colours) {
+        expect($colours['link'])->toBe($colours['primary'], "preset {$name}");
+    }
+});
