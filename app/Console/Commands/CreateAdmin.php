@@ -44,6 +44,12 @@ class CreateAdmin extends Command
         }
 
         $existing = User::where('email', $email)->first();
+        // Students (pending sign-ups included) are never promoted: staff and learner accounts stay separate.
+        if ($existing?->role === Role::Student) {
+            $this->error('This is a student account. Use a different email for the super admin.');
+
+            return self::FAILURE;
+        }
         if ($existing && ! $this->option('promote')) {
             $this->error('An account with this email already exists. Use --promote to make it a super admin.');
 
@@ -178,7 +184,7 @@ class CreateAdmin extends Command
             function (string $attribute, string $value, \Closure $fail) use ($local) {
                 if (strcasecmp($value, 'password') === 0) {
                     $fail('The sample password is not allowed.');
-                } elseif ($local !== '' && str_contains(strtolower($value), strtolower($local))) {
+                } elseif (mb_strlen($local) >= 3 && str_contains(strtolower($value), strtolower($local))) {
                     $fail('The password must not contain the email address name.');
                 }
             },

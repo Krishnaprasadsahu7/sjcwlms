@@ -3,11 +3,18 @@
 use App\Models\Department;
 use App\Models\Setting;
 use App\Models\User;
+use App\Providers\AppServiceProvider;
 use App\Support\Settings;
 use App\Support\SettingsStore;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+
+// The prohibit flag is static: start each test with it off (so only AppServiceProvider::boot() can turn it on)
+// and switch it off again afterwards so later tests can refresh the database.
+beforeEach(function () {
+    DB::prohibitDestructiveCommands(false);
+});
 
 afterEach(function () {
     DB::prohibitDestructiveCommands(false);
@@ -30,12 +37,22 @@ it('refuses to seed in production', function () {
 
 it('prohibits migrate:fresh and db:wipe in production', function (string $command) {
     app()->detectEnvironment(fn () => 'production');
-    DB::prohibitDestructiveCommands(app()->isProduction());
+    (new AppServiceProvider(app()))->boot(); // the real guard, booted as production
 
     $this->artisan($command, ['--force' => true])->assertFailed();
 
     expect(Schema::hasTable('users'))->toBeTrue();
 })->with(['migrate:fresh', 'migrate:reset', 'migrate:refresh', 'db:wipe']);
+
+it('still allows plain migrate in production', function () {
+    app()->detectEnvironment(fn () => 'production');
+    (new AppServiceProvider(app()))->boot();
+
+    $this->artisan('migrate:fresh', ['--force' => true])->assertFailed();
+    $this->artisan('migrate', ['--force' => true, '--pretend' => true])->assertSuccessful();
+
+    expect(Schema::hasTable('users'))->toBeTrue();
+});
 
 it('refuses only the production environment', function () {
     expect(DatabaseSeeder::refuses('production'))->toBeTrue()

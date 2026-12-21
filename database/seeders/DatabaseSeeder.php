@@ -22,6 +22,7 @@ use RuntimeException;
  * Manual/test-only sample data (a super admin and staff with the password "password", two departments,
  * ten students, courses): run with `php artisan migrate:fresh --seed`. It refuses to run in production,
  * with no override; a live install gets its first super admin from `php artisan lms:create-admin`.
+ * Any new seeder must call DatabaseSeeder::refuses(app()->environment()) first and stop when it is true.
  */
 class DatabaseSeeder extends Seeder
 {

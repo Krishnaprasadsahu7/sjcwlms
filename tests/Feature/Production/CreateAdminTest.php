@@ -229,3 +229,40 @@ it('works on an empty database and the new admin can sign in', function () {
     $this->get('/dashboard')->assertRedirect('/admin');
     $this->get('/admin')->assertOk();
 });
+
+it('refuses to promote a student account', function (UserStatus $status) {
+    $student = User::create([
+        'name' => 'Sam Student',
+        'email' => 'sam@college.test',
+        'password' => 'Old-Password-99',
+        'role' => Role::Student,
+        'status' => $status,
+    ]);
+    $hash = $student->password;
+
+    $this->artisan('lms:create-admin', [
+        '--email' => 'sam@college.test',
+        '--password' => GOOD_PASSWORD,
+        '--promote' => true,
+        '--no-interaction' => true,
+    ])
+        ->expectsOutputToContain('This is a student account. Use a different email for the super admin.')
+        ->assertFailed();
+
+    $student->refresh();
+    expect($student->role)->toBe(Role::Student)
+        ->and($student->status)->toBe($status)
+        ->and($student->password)->toBe($hash)
+        ->and(AuditLog::count())->toBe(0);
+})->with(['active student' => UserStatus::Active, 'pending sign-up' => UserStatus::Pending]);
+
+it('ignores an email name shorter than three characters in the password check', function () {
+    $this->artisan('lms:create-admin', [
+        '--name' => 'A Admin',
+        '--email' => 'a@x.edu',
+        '--password' => 'Strong-Pass-2026',
+        '--no-interaction' => true,
+    ])->assertSuccessful();
+
+    expect(User::firstWhere('email', 'a@x.edu')?->role)->toBe(Role::SuperAdmin);
+});
