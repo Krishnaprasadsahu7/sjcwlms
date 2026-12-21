@@ -29,3 +29,9 @@ Schedule::command('lms:weekly-summary')
     ->weeklyOn(1, '08:00')
     ->withoutOverlapping()
     ->timezone(config('lms.schedule_timezone'));
+
+// Daily backup: pure-PHP database dump plus a zip of stored files, keeping the newest config('backup.keep').
+Schedule::command('lms:backup')
+    ->dailyAt(config('backup.time'))
+    ->withoutOverlapping(180)
+    ->timezone(config('lms.schedule_timezone'));

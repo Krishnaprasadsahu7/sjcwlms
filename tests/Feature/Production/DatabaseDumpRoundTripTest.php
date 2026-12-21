@@ -1,0 +1,152 @@
+<?php
+
+use App\Models\AuditLog;
+use App\Models\User;
+use App\Services\Backup\DatabaseDumper;
+use App\Services\Backup\SqlStatementReader;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+/*
+ * The restore side runs on a separate connection (`restore_check`) and a scratch database that is created and
+ * dropped here. No DDL ever runs on the default connection, which holds the RefreshDatabase transaction.
+ */
+
+const RESTORE_DB = 'college_lms_test_restore';
+
+beforeEach(function () {
+    $this->gz = sys_get_temp_dir().DIRECTORY_SEPARATOR.'lms-dump-'.Str::random(8).'.sql.gz';
+
+    config(['database.connections.restore_check' => array_merge(config('database.connections.mysql'), ['database' => null])]);
+    try {
+        DB::connection('restore_check')->statement('DROP DATABASE IF EXISTS `'.RESTORE_DB.'`');
+        DB::connection('restore_check')->statement('CREATE DATABASE `'.RESTORE_DB.'` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
+    } catch (Throwable $e) {
+        $this->markTestSkipped('The test MySQL user cannot CREATE DATABASE: '.$e->getMessage());
+    }
+    DB::purge('restore_check');
+    config(['database.connections.restore_check.database' => RESTORE_DB]);
+});
+
+afterEach(function () {
+    @unlink($this->gz);
+    DB::purge('restore_check');
+    config(['database.connections.restore_check.database' => null]);
+    try {
+        DB::connection('restore_check')->statement('DROP DATABASE IF EXISTS `'.RESTORE_DB.'`');
+    } finally {
+        DB::purge('restore_check');
+    }
+});
+
+function gzText(string $path): string
+{
+    return (string) gzdecode((string) file_get_contents($path));
+}
+
+it('dumps the test database and restores it byte-identical into a scratch database', function () {
+    $tricky = "O'Brien \\ \"Back\"\n; DROP";
+    $hindi = 'आशा वर्मा';
+    $a = User::factory()->create(['name' => $tricky]);
+    $b = User::factory()->create(['name' => $hindi]);
+    DB::table('settings')->insert(['key' => 'backup_test', 'value' => json_encode(['a', "b'c", 1, null, ['x' => 'é']])]);
+    AuditLog::query()->forceCreate(['action' => 'backup.test', 'details' => null]);
+    DB::table('sessions')->insert(['id' => 'sess-backup-test', 'payload' => 'x', 'last_activity' => time()]);
+    DB::table('jobs')->insert(['queue' => 'default', 'payload' => '{}', 'attempts' => 0, 'available_at' => 1, 'created_at' => 1]);
+
+    $result = app(DatabaseDumper::class)->dump($this->gz);
+
+    $sql = gzText($this->gz);
+    expect($sql)->toContain('CREATE TABLE `users`')
+        ->toContain('CREATE TABLE `sessions`')
+        ->toContain('SET FOREIGN_KEY_CHECKS=0;')
+        ->not->toContain('INSERT INTO `sessions`')
+        ->toContain('INSERT INTO `jobs`');
+    expect(file_exists($this->gz.'.part'))->toBeFalse();
+
+    $restore = DB::connection('restore_check');
+    foreach (SqlStatementReader::fromGzip($this->gz) as $statement) {
+        $restore->getPdo()->exec($statement);
+    }
+    DB::purge('restore_check'); // the dump set this session's time zone and sql_mode; read back like the app does
+    $restore = DB::connection('restore_check');
+
+    $tables = fn ($c) => collect($c->select("SHOW FULL TABLES WHERE Table_type = 'BASE TABLE'"))
+        ->map(fn ($r) => array_values((array) $r)[0])->sort()->values()->all();
+    expect($tables($restore))->toBe($tables(DB::connection()));
+    expect($result['tables'])->toBe(count($tables(DB::connection())));
+
+    foreach ($tables(DB::connection()) as $table) {
+        $expected = in_array($table, config('backup.skip_data'), true) ? 0 : DB::table($table)->count();
+        expect($restore->table($table)->count())->toBe($expected, "row count of {$table}");
+    }
+
+    expect($restore->table('users')->where('id', $a->id)->value('name'))->toBe($tricky)
+        ->and($restore->table('users')->where('id', $b->id)->value('name'))->toBe($hindi)
+        ->and(json_decode($restore->table('settings')->where('key', 'backup_test')->value('value'), true))
+        ->toBe(['a', "b'c", 1, null, ['x' => 'é']])
+        ->and($restore->table('audit_logs')->where('action', 'backup.test')->value('details'))->toBeNull();
+    expect((string) $restore->table('users')->where('id', $a->id)->value('created_at'))
+        ->toBe((string) DB::table('users')->where('id', $a->id)->value('created_at'));
+});
+
+it('round-trips binary values and restores mutated rows with lms:restore', function () {
+    $scratch = DB::connection('restore_check');
+    $scratch->statement('CREATE TABLE `bin_check` (`id` INT PRIMARY KEY, `label` VARCHAR(100) NULL, `raw` VARBINARY(64) NULL, `blob_col` BLOB NULL)');
+    $bytes = "\x00\x01\xFF'\"\\;\n\x7F";
+    $scratch->table('bin_check')->insert([
+        ['id' => 1, 'label' => "it's", 'raw' => $bytes, 'blob_col' => random_bytes(300)],
+        ['id' => 2, 'label' => null, 'raw' => '', 'blob_col' => null],
+        ['id' => 3, 'label' => 'नमस्ते', 'raw' => null, 'blob_col' => ''],
+    ]);
+    $before = $scratch->table('bin_check')->orderBy('id')->get()->map(fn ($r) => (array) $r)->all();
+
+    app(DatabaseDumper::class)->dump($this->gz, 'restore_check');
+    expect(gzText($this->gz))->toContain('0x'.bin2hex($bytes));
+
+    $scratch->table('bin_check')->where('id', 1)->update(['label' => 'changed', 'raw' => 'x']);
+    $scratch->table('bin_check')->where('id', 3)->delete();
+
+    $this->artisan('lms:restore', ['file' => $this->gz, '--force' => true, '--database' => 'restore_check'])
+        ->expectsOutputToContain('Restored')
+        ->assertSuccessful();
+
+    $after = DB::connection('restore_check')->table('bin_check')->orderBy('id')->get()->map(fn ($r) => (array) $r)->all();
+    expect($after)->toBe($before);
+});
+
+it('refuses to restore without --force', function () {
+    $scratch = DB::connection('restore_check');
+    $scratch->statement('CREATE TABLE `keep_me` (`id` INT PRIMARY KEY)');
+    $scratch->table('keep_me')->insert(['id' => 1]);
+    app(DatabaseDumper::class)->dump($this->gz, 'restore_check');
+    $scratch->table('keep_me')->insert(['id' => 2]);
+
+    $this->artisan('lms:restore', ['file' => $this->gz, '--database' => 'restore_check'])
+        ->expectsOutputToContain('--force')
+        ->assertFailed();
+
+    expect(DB::connection('restore_check')->table('keep_me')->count())->toBe(2);
+});
+
+it('asks before restoring in production and stops on no', function () {
+    $scratch = DB::connection('restore_check');
+    $scratch->statement('CREATE TABLE `keep_me` (`id` INT PRIMARY KEY)');
+    app(DatabaseDumper::class)->dump($this->gz, 'restore_check');
+    $scratch->table('keep_me')->insert(['id' => 2]);
+    $this->app->detectEnvironment(fn () => 'production');
+
+    $this->artisan('lms:restore', ['file' => $this->gz, '--force' => true, '--database' => 'restore_check'])
+        ->expectsConfirmation('This is production. Replace the tables in "'.RESTORE_DB.'" with '.basename($this->gz).'?', 'no')
+        ->assertFailed();
+    expect(DB::connection('restore_check')->table('keep_me')->count())->toBe(1);
+
+    $this->artisan('lms:restore', ['file' => $this->gz, '--force' => true, '--no-interaction' => true, '--database' => 'restore_check'])
+        ->assertSuccessful();
+    expect(DB::connection('restore_check')->table('keep_me')->count())->toBe(0);
+});
+
+it('rejects a file that is not a .sql.gz backup', function () {
+    $this->artisan('lms:restore', ['file' => __FILE__, '--force' => true, '--database' => 'restore_check'])
+        ->assertFailed();
+});
