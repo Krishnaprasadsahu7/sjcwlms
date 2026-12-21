@@ -26,7 +26,6 @@ it('sends the security headers on html pages', function () {
 
     assertSecurityHeaders($response);
     $response->assertHeaderMissing('Strict-Transport-Security');
-    $response->assertHeaderMissing('Content-Security-Policy');
 });
 
 it('sends them on /theme.css, /branding 404s and error pages', function () {
@@ -84,7 +83,6 @@ it('still loads fonts and the theme', function () {
     $response = $this->get('/login')->assertOk();
 
     expect($response->getContent())->toContain('fonts.bunny.net')->toContain('theme.css');
-    $response->assertHeaderMissing('Content-Security-Policy');
 });
 
 it('reads HSTS_MAX_AGE, falling back to a year when it is unset or blank', function (?string $raw, int $expected) {

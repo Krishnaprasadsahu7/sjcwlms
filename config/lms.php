@@ -18,4 +18,7 @@ return [
 
     // Strict-Transport-Security max-age in seconds (sent only over HTTPS in production). Blank = one year.
     'hsts_max_age' => (static fn (mixed $raw): int => trim((string) $raw) === '' ? 31536000 : (int) $raw)(env('HSTS_MAX_AGE')),
+
+    // Content-Security-Policy: enforce (default) | report (Report-Only, for trying a change) | off.
+    'csp' => env('CSP_MODE', 'enforce'),
 ];
