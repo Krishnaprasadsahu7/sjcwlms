@@ -35,6 +35,11 @@ ctype, curl, dom, fileinfo, filter, gd, hash, iconv, json, libxml, mbstring, ope
 pdo_mysql, session, simplexml, tokenizer, xml, xmlreader, xmlwriter, zip, zlib.
 `intl` is recommended (the app warns if it is missing, but works without it).
 
+**`proc_open` must be allowed.** The cron job's scheduler starts each scheduled task (emails,
+backup, video re-check) as a separate PHP process, and PHP does that with `proc_open`. Some hosts
+switch it off in `disable_functions`; then nothing scheduled ever runs. `php artisan lms:doctor`
+checks it and says so. If it is disabled, ask your host to allow `proc_open` for your account.
+
 **PHP settings** (minimums for the web server's PHP):
 
 | Setting | At least | Why |
@@ -46,7 +51,10 @@ pdo_mysql, session, simplexml, tokenizer, xml, xmlreader, xmlwriter, zip, zlib.
 
 **Also:**
 
-- A **MySQL 8** database (or MariaDB 10.6 or newer), with its own user and password.
+- A **MySQL 8** database, with its own user and password. The LMS is tested on MySQL 8.
+  MariaDB 10.6 or newer will most likely work too, but the backup-and-restore round trip
+  (section 8) has only been tested on MySQL 8, so on MariaDB do one test restore into a spare
+  database before you rely on it.
 - **HTTPS** for the site's address (most panels give a free Let's Encrypt certificate).
 - An **SMTP mailbox** the LMS can send from (host, port, user name, password, from-address).
 - A **cron job that runs every minute** (one line, given below). This one line sends the emails,
@@ -93,7 +101,9 @@ The command refuses to run on a server with `APP_ENV=production`; it is for the 
 ## 3. Shared hosting (Hostinger-style hPanel)
 
 The menu names below are Hostinger's hPanel. cPanel and other panels have the same pieces under
-similar names.
+similar names. **Menu names and folder paths are as of December 2026: check your host's help
+pages**, because panels change. Hostinger's shared hosting runs the LiteSpeed web server, which
+reads Apache-style `.htaccess` files, so everything below that mentions `.htaccess` applies there.
 
 ### 3.1 Set PHP
 
@@ -118,12 +128,15 @@ folder. Decide on a layout now (it tells you where to put the app in 3.4); do it
 after the zip is extracted in 3.4. Pick the first layout your host allows:
 
 - **Layout A (best): the document root points at the app's `public/` folder.** Possible when you
-  can set the document root yourself, for example for a subdomain (`lms.example.edu`) or an
-  addon domain. Put the app in its own folder, for example `/home/<user>/college-lms`, and set the
-  domain's document root to `/home/<user>/college-lms/public`. Nothing else to copy.
+  can set the document root yourself. Many panels allow this only for a subdomain
+  (`lms.example.edu`) or an addon domain; Hostinger, for example, may let you choose the folder
+  for a subdomain but not for the account's main domain. Put the app in its own folder, for
+  example `/home/<user>/college-lms`, and set the domain's document root to
+  `/home/<user>/college-lms/public`. Nothing else to copy.
 - **Layout B: the document root is fixed to `public_html`; the app sits beside it.**
   1. Put the app in a folder called `college-lms` **in the same folder that holds `public_html`**.
-     On Hostinger that is often `/home/<user>/domains/lms.example.edu/`, so the app ends up in
+     On Hostinger that is often `/home/<user>/domains/lms.example.edu/` (check the path File
+     Manager shows you), so the app ends up in
      `/home/<user>/domains/lms.example.edu/college-lms`.
   2. Copy everything inside the app's `public/` folder into `public_html`: `index.php`,
      `.htaccess`, `build/`, `fonts/`, `favicon.ico` and `robots.txt`. (In File Manager, switch on
@@ -131,18 +144,31 @@ after the zip is extracted in 3.4. Pick the first layout your host allows:
   3. Replace `public_html/index.php` with `deploy/shared-hosting/public_html-index.php` from the
      app (copy it and rename it to `index.php`). If your app folder is not called `college-lms`,
      or is not next to `public_html`, edit the one `$appBase = ...` line at the top of that file.
-  4. Remember: **after every update, copy `public/build/` into `public_html` again** (the file
+  4. In `.env` set `BACKUP_WEB_ROOT` to the full path of `public_html` (for example
+     `/home/<user>/domains/lms.example.edu/public_html`). The backup then refuses any backup
+     folder inside it. Whatever you do, keep `BACKUP_PATH` outside `public_html` (the default,
+     `storage/app/backups` inside the app folder, already is).
+  5. Remember: **after every update, copy `public/build/` into `public_html` again** (the file
      names change with each release).
-- **Layout C (last resort): the whole app inside `public_html`.** Only if neither A nor B is
-  possible.
-  1. Put the app into `public_html` (or a subfolder of it, such as `public_html/lms`).
-  2. Copy `deploy/shared-hosting/root.htaccess` to the app folder (next to `artisan`) and rename
-     it to `.htaccess`. If the app is in a subfolder, open it and change the commented
-     `# RewriteBase /lms/` line to `RewriteBase /lms/` (with your folder name).
-  3. Set `APP_URL` to the public address with the subfolder and without `/public`, for example
-     `https://example.edu/lms`.
+
+  **Installing in a subfolder** (the LMS at `https://example.edu/lms` while another site uses
+  the domain's root): use layout B, but with the subfolder as the web folder. Create
+  `public_html/lms`, copy everything inside the app's `public/` folder into it (steps 2 and 3
+  above, into `public_html/lms` instead of `public_html`), and in its `index.php` set the
+  `$appBase = ...` line to the app folder, which stays **outside** `public_html` (for example
+  `$appBase = '/home/<user>/domains/example.edu/college-lms';`). Set `APP_URL` to
+  `https://example.edu/lms` and `BACKUP_WEB_ROOT` to the `public_html` path.
+- **Layout C (last resort): the whole app inside `public_html`, at the domain's root only.** Only
+  if neither A nor B is possible. **Layout C does not work in a subfolder** (the app cannot work
+  out its own address there and every page answers 404); for a subfolder use layout B as just
+  described.
+  1. Put the app directly into `public_html` (so `artisan` is in `public_html` itself).
+  2. Copy `deploy/shared-hosting/root.htaccess` to `public_html` (next to `artisan`) and rename
+     it to `.htaccess`.
+  3. Set `APP_URL` to the domain's address without `/public`, for example
+     `https://lms.example.edu`.
   4. Set `BACKUP_PATH` in `.env` to a folder outside `public_html`, for example
-     `/home/<user>/lms-backups` (see section 8).
+     `/home/<user>/lms-backups`, and `BACKUP_WEB_ROOT` to the `public_html` path (see section 8).
   5. After the first run (section 5), open these addresses in a browser. **Each one must show an
      error (403 Forbidden or 404 Not Found), never download a file or list a folder:**
      `https://lms.example.edu/.env`, `https://lms.example.edu/composer.json`,
@@ -150,7 +176,8 @@ after the zip is extracted in 3.4. Pick the first layout your host allows:
      If any of them downloads or lists files, take the site offline and ask your host to enable
      `.htaccess` rules (mod_rewrite) before going live.
 
-`deploy/shared-hosting/README.md` has the same three layouts in short form.
+`deploy/shared-hosting/README.md` has the same three layouts in short form. Where the two differ,
+follow this guide.
 
 ### 3.4 Upload and extract
 
@@ -161,8 +188,9 @@ after the zip is extracted in 3.4. Pick the first layout your host allows:
    folder you are in.
 3. Delete the uploaded zip from the server afterwards (keep your own copy on the PC).
 4. The folders `storage/` and `bootstrap/cache/` must be writable. File Manager's default
-   permissions (folders 755, owned by your user) are normally enough because PHP runs as your user.
-   If `php artisan lms:doctor` later says "not writable", set those folders to 775.
+   permissions (folders 755, owned by your user) are normally enough on hosts where PHP runs as
+   your own user (most shared hosts, Hostinger included, work that way; your host's help pages
+   say). If `php artisan lms:doctor` later says "not writable", set those folders to 775.
 
 ### 3.5 Create the `.env` file
 
@@ -176,7 +204,11 @@ The `.env` file holds the site's settings and passwords. It is never in the zip 
    - `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS` (and
      `MAIL_SCHEME`): from your mail provider (Hostinger mail: host `smtp.hostinger.com`, port 465
      with `MAIL_SCHEME=smtps`, or port 587 with `MAIL_SCHEME` blank).
-   - Leave `APP_KEY` blank: the first run fills it in.
+   - Layout B or C: `BACKUP_WEB_ROOT` (and for C also `BACKUP_PATH`), as described in 3.3.
+   - `APP_KEY`: with SSH, leave it blank: the first run fills it in (section 5). **Without SSH**,
+     make the key on the build PC instead: in the project folder there run
+     `php artisan key:generate --show`, and paste the line it prints (it starts with `base64:`)
+     after `APP_KEY=`. Do this once; never change the key of a running site.
 3. Every line in the file has a comment that explains it. Leave the other values as they are
    unless section 6 says otherwise.
 
@@ -194,20 +226,34 @@ php -v
 ```
 
 `php -v` must say 8.3 or newer. If it shows an older version, use the full path of PHP 8.3
-instead of `php` in every command, for example `/opt/alt/php83/usr/bin/php artisan lms:doctor`
-(your host's help pages list the exact path).
+instead of `php` in every command. On hosts that use CloudLinux (many do) that is usually
+`/opt/alt/php83/usr/bin/php`, for example `/opt/alt/php83/usr/bin/php artisan lms:doctor`, but
+this is only a common convention: your host's cron or SSH help page gives the exact path.
 
-**Without SSH: a one-off cron job.** hPanel → **Advanced → Cron Jobs** → create a **custom** job
-that runs every minute with a command such as:
+**Without SSH: a cron job that runs once.** Panels let you schedule a command, and you can use
+that to run a single command one time:
 
-```
-php /home/<user>/domains/lms.example.edu/college-lms/artisan key:generate --force
-```
+1. hPanel → **Advanced → Cron Jobs** → create a **custom** job for **one specific minute and
+   hour**, a few minutes from now (for example minute `40`, hour `14`, every day). **Never use
+   "every minute" for a one-off command**: it would run again and again.
+2. As the command, give the full path of `artisan`, for example:
 
-Wait one or two minutes, check that it worked (for example, `APP_KEY` is now filled in `.env`),
-then **delete that cron job**. Do the same for each command in section 5, one at a time and in
-order. To see a command's output, add `>> /home/<user>/lms-command.log 2>&1` to the end of the
-command and read that file in File Manager (delete the file afterwards).
+   ```
+   php /home/<user>/domains/lms.example.edu/college-lms/artisan migrate --force
+   ```
+
+3. Wait until that time has passed, check that it worked, then **delete the cron job**, so it
+   doesn't run again the next day.
+
+Do the same for each command in section 5, one at a time and in order. To see a command's
+output, add `>> /home/<user>/lms-command.log 2>&1` to the end of the command and read that file in
+File Manager (delete the file afterwards). This works for `migrate --force`, `optimize`,
+`lms:create-admin`, `lms:backup`, `down` and `up`. Two exceptions:
+
+- **`key:generate`:** don't run it on the server at all without SSH. Make the key on the build PC
+  with `php artisan key:generate --show` and paste it into `.env` (step 3.5).
+- **`lms:restore`:** never through a cron job. A restore replaces the whole database; it needs
+  SSH, or phpMyAdmin's Import (section 8).
 
 ### 3.7 The cron job (every minute, always on)
 
@@ -218,7 +264,8 @@ hPanel → **Advanced → Cron Jobs** → custom job, every minute (`* * * * *`)
 ```
 
 Use the full path to your app's `artisan`. If plain `php` is not PHP 8.3 on your host, use the
-full PHP path instead, for example `/usr/bin/php` or `/opt/alt/php83/usr/bin/php`:
+full PHP path instead, for example `/usr/bin/php` or, on CloudLinux hosts,
+`/opt/alt/php83/usr/bin/php` (check your host's cron help page for the right one):
 
 ```
 * * * * * /opt/alt/php83/usr/bin/php /home/<user>/domains/lms.example.edu/college-lms/artisan schedule:run >> /dev/null 2>&1
@@ -362,9 +409,9 @@ Now go to section 5, running each command as `sudo -u www-data php artisan ...` 
 
 ## 5. First run (both)
 
-Run these in order, from the app folder (on shared hosting through SSH or one-off cron jobs, see
-3.6; on a VPS as `www-data`, see 4.3). In a one-off cron job write the full path of `artisan`
-instead of `php artisan`, for example
+Run these in order, from the app folder (on shared hosting through SSH or cron jobs that run
+once, see 3.6; on a VPS as `www-data`, see 4.3). In a run-once cron job write the full path of
+`artisan` instead of `php artisan`, for example
 `php /home/<user>/domains/lms.example.edu/college-lms/artisan migrate --force`.
 
 1. Create the app's secret key (it is written into `.env`; never share it, and never change it on
@@ -373,6 +420,10 @@ instead of `php artisan`, for example
    ```
    php artisan key:generate --force
    ```
+
+   **Without SSH, skip this step:** you already pasted a key made on the build PC into `.env`
+   (step 3.5). Never put `key:generate` in a cron job: if it ran a second time it would replace
+   the key of the running site.
 
 2. Create the database tables:
 
@@ -458,11 +509,23 @@ site keeps using the old values.
   summary run) and `CERTIFICATE_TIMEZONE` (the date printed on certificates). Both default to
   `Asia/Kolkata`.
 - **`APP_DEBUG=false`** and **`APP_ENV=production`** on the live site, always.
-- **Backups**: `BACKUP_PATH` (blank = `storage/app/backups` inside the app) and `BACKUP_KEEP`
-  (default 7). See section 8.
+- **Backups**: `BACKUP_PATH` (blank = `storage/app/backups` inside the app), `BACKUP_KEEP`
+  (default 7) and, for layouts B and C, `BACKUP_WEB_ROOT` (the full path of `public_html`; the
+  backup then refuses any folder inside it). See section 8.
 - **`YOUTUBE_API_KEY`** (optional): lets the LMS read video titles and lengths and spot videos
   that became private. Leave it blank to skip.
 - **`HSTS_MAX_AGE`**: leave as it is.
+
+**Security headers (nothing to set).** The app adds browser security headers (`nosniff`,
+`X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, and HSTS over https) to every page
+it answers, including the "Down for maintenance" page and the "file too large" (413) answer.
+Two kinds of response don't pass through the app and so don't carry them: files the web server
+sends straight from disk (the CSS and JavaScript in `build/`, fonts, `favicon.ico`,
+`robots.txt`), and the maintenance page that `php artisan down --render=...` saves in advance.
+That is normal and harmless; add the headers in the web server's own settings only if a security
+scan insists. The `.htaccess` files' rule that removes a trailing slash (`/login/` to `/login`)
+also refuses addresses that start with two slashes or a backslash, so it can't be used to send
+visitors to another site.
 
 ---
 
@@ -486,7 +549,8 @@ Do these once, signed in as the super admin, before anyone else uses the site:
 4. Create the departments and staff accounts.
 5. Create a small test course with a YouTube lesson and a quiz. In a normal browser (Chrome or
    Edge, and a phone), check that **the video plays and full screen works**. Also open
-   **Appearance** again and check that **the preview panels show** the pages.
+   **Appearance** again and check that **the preview panels show** the pages. (These two are
+   still owed a check in a real browser before go-live; don't skip them.)
 6. **Certificate check before go-live:** issue test certificates for a Hindi name (for example
    आशा वर्मा) and for a very long name, download both PDFs and look at them: the name must be
    whole and readable. Then open the QR code link on one of them and check that it goes to
@@ -513,8 +577,9 @@ Only the newest 7 of each are kept (`BACKUP_KEEP`); older ones are deleted after
 The backup folder is `storage/app/backups` inside the app, or the folder in `BACKUP_PATH`. The
 backup refuses a folder inside `storage/app/private` or `storage/app/public`, a folder that
 contains them (such as `storage/` itself), or a folder inside `public/`, so backups can never be
-downloaded from the website or zipped into themselves. With layout C, set `BACKUP_PATH` to a
-folder outside `public_html` (3.3).
+downloaded from the website or zipped into themselves. When `BACKUP_WEB_ROOT` is set (layouts B
+and C), it also refuses any folder inside that web folder. With layout C, set `BACKUP_PATH` to a
+folder outside `public_html` (3.3); with any layout, never put backups inside `public_html`.
 
 You can also run it by hand, for example before an update:
 
@@ -537,7 +602,11 @@ pair of files somewhere else:
   `...-files.zip` → Download. Keep them on a college PC or drive that is itself backed up.
 - VPS: from another machine, for example
   `rsync -av <user>@lms.example.edu:/var/www/college-lms/storage/app/backups/ ./lms-backups/`
-  (or `scp`).
+  (or `scp`). The backup folder belongs to `www-data` and only its owner and group may read it
+  (0750), so your own login can't read it as it is. Either add your login to the `www-data` group
+  once (`sudo usermod -aG www-data <user>`, then log out and in again), or run rsync on the server
+  side with sudo: add `--rsync-path="sudo rsync"` to the command (your login then needs sudo
+  without a password for rsync).
 
 Treat backup files like the database itself: they contain every user's details.
 
@@ -557,11 +626,17 @@ php artisan lms:restore lms-backup-<date>-<time>-db.sql.gz --force
 
 You can give just the file name (it looks in the backup folder) or a full path. It replaces every
 table in the backup, so it always needs `--force`, and on the live site it also asks you to
-confirm. Tip: if today's data might still be needed, first run `php artisan lms:backup --db-only`.
+confirm. Tables that are in the database but **not** in the backup are left alone; add
+`--drop-others` to delete them too, so the database ends up exactly as in the backup (you need
+this when rolling back a release, section 10). Tip: if today's data might still be needed, first
+run `php artisan lms:backup --db-only`.
+
+Never run `lms:restore` through a cron job (3.6): without SSH, use phpMyAdmin as below.
 
 **Database, without a shell:** hPanel → **Databases → phpMyAdmin** → open the LMS database →
 **Import** → choose the `...-db.sql.gz` file → **Go**. If the file is larger than phpMyAdmin's
-upload limit, ask your host to import it. On a VPS you can also use:
+upload limit, ask your host to import it. Like `lms:restore` without `--drop-others`, an import
+leaves extra tables alone (see section 10 for when that matters). On a VPS you can also use:
 
 ```
 gunzip -c lms-backup-<date>-<time>-db.sql.gz | mysql -u college_lms -p college_lms
@@ -603,12 +678,40 @@ Build the new zip (section 2) and keep the previous zip. Then, on the server, fr
    php artisan lms:backup
    ```
 
-3. Upload the new zip into the app folder and extract it **over** the existing files (File Manager:
-   Extract, allow overwriting; VPS: `sudo unzip -o college-lms-<version>.zip -d /var/www/college-lms`
-   then `sudo chown -R www-data:www-data /var/www/college-lms`). Your `.env` and the uploaded files
-   in `storage/` stay: the zip contains neither. Do not delete `.env` or `storage/`.
-   **Layout B:** copy the new `public/build/` folder into `public_html` again (do not overwrite
-   `public_html/index.php`).
+3. Put the new code in place. Extracting the zip straight over the old files leaves behind every
+   file the new release deleted, and old leftover code can cause odd errors. So:
+
+   **Best: a fresh folder, then swap.** Extract the new zip into a new, empty folder next to the
+   app (for example `college-lms-new`). Move the old app's `.env` file and its whole `storage/`
+   folder into the new folder (replacing the new, empty `storage/`). Rename the old folder to
+   `college-lms-old` and the new one to `college-lms`. Keep `college-lms-old` until the new
+   release has run well for a few days, then delete it. On a VPS, for example:
+
+   ```
+   sudo unzip college-lms-<version>.zip -d /var/www/college-lms-new
+   sudo rm -rf /var/www/college-lms-new/storage
+   sudo mv /var/www/college-lms/.env /var/www/college-lms/storage /var/www/college-lms-new/
+   sudo mv /var/www/college-lms /var/www/college-lms-old
+   sudo mv /var/www/college-lms-new /var/www/college-lms
+   sudo chown -R www-data:www-data /var/www/college-lms
+   ```
+
+   (If your `BACKUP_PATH` is blank, the backups live in `storage/app/backups` and move with
+   `storage/`.)
+
+   **Layout C** can't use this (a new folder inside `public_html` would be open to the web, and
+   `public_html` itself can't be renamed): use the next way.
+
+   **At least:** if you must extract over the old folder, first delete everything in the app
+   folder **except `.env` and `storage/`**, then extract the zip there (File Manager: Extract;
+   VPS: `sudo unzip -o ...` then `sudo chown -R www-data:www-data /var/www/college-lms`). Never
+   delete `.env` or `storage/`: they hold the site's settings, uploaded files and backups, and the
+   zip contains neither.
+
+   **Layout B:** copy everything inside the new `public/` folder into `public_html` again
+   (including `build/` and `.htaccess`), but **do not overwrite `public_html/index.php`**, which
+   holds your `$appBase` line. Then delete the old files in `public_html/build/` that the new
+   release no longer uses (or empty `public_html/build/` before copying).
 4. Update the database tables:
 
    ```
@@ -635,9 +738,9 @@ Build the new zip (section 2) and keep the previous zip. Then, on the server, fr
    ```
 
    The `release` line shows the new version. The scheduler pauses while the site is in
-   maintenance mode, so right after `up` the `scheduler` line may say it last ran some
-   minutes ago (and fail if that was more than 5 minutes). That is expected: wait two minutes and
-   run it again.
+   maintenance mode (by design: no emails or backups run against a half-updated site), so right
+   after `up` the `scheduler` line may say it last ran some minutes ago (and fail if that was
+   more than 5 minutes). That is expected: wait two minutes and run it again.
 
 ---
 
@@ -646,11 +749,31 @@ Build the new zip (section 2) and keep the previous zip. Then, on the server, fr
 If the new release misbehaves:
 
 1. `php artisan down --render="errors::503" --retry=60`
-2. Extract the **previous** release zip over the app folder (as in step 9.3; for layout B copy its
-   `public/build/` into `public_html` again).
+2. Put the **previous** release back. If you kept `college-lms-old` (step 9.3), move `.env` and
+   `storage/` back into it and swap the folder names again. Otherwise put the previous zip in place
+   the same way as in step 9.3. For layout B copy its `public/` files into `public_html` again
+   (not `index.php`).
 3. If the new release changed the database (step 9.4 printed migrations it ran), restore the
-   database backup you took in step 9.2 (section 8, "Restoring"). Don't use
-   `migrate:rollback` unless a developer tells you to: it can drop data entered since the update.
+   database backup you took in step 9.2 (section 8, "Restoring"), **with `--drop-others`**:
+
+   ```
+   php artisan lms:restore lms-backup-<date>-<time>-db.sql.gz --force --drop-others
+   ```
+
+   Why: a plain restore puts back every table that is in the backup, but tables the new release
+   **created** are not in the backup and would stay. The old release doesn't expect them, and the
+   next update would trip over them. `--drop-others` deletes every table that is not in the
+   backup.
+
+   **Without SSH:** import the backup in phpMyAdmin (section 8), then delete the new release's
+   extra tables by hand. To find them, compare the table list in phpMyAdmin's left column with
+   the tables in the backup (open the unzipped `.sql` file in a text editor and search for
+   `CREATE TABLE`; or ask the developer which tables the new release's migrations added, the files
+   under `database/migrations/` that are in the new zip but not in the old one). Tick each table
+   that is not in the backup → **Drop**. If unsure, ask the developer before dropping anything.
+
+   Don't use `migrate:rollback` unless a developer tells you to: it can drop data entered since
+   the update.
 4. `php artisan optimize:clear`, then `php artisan optimize`
 5. `php artisan up`, then `php artisan lms:doctor`
 
@@ -665,7 +788,8 @@ First run `php artisan lms:doctor`: its "Fix:" lines solve most problems. Errors
 | --- | --- |
 | Changed `.env` but nothing happened | The settings are cached. Run `php artisan optimize`. |
 | Emails are not sent | Is the cron job running? `php artisan lms:doctor` → the `scheduler` and `queue` lines. Try **Settings → Email → Send test email** to see the mail server's error. Check the `MAIL_...` values, then `php artisan optimize`. Emails that failed five times: list them with `php artisan queue:failed`, resend with `php artisan queue:retry all` (or the "Retry failed emails" button in Settings → Email). |
-| Scheduler "never ran" or "last ran ... ago" | The cron line from 3.7 / 4.6: right path to `artisan`, PHP 8.3 (use the full PHP path), every minute. On a VPS it must be in `www-data`'s crontab. While the site is in maintenance mode the scheduler pauses; that is expected. |
+| Scheduler "never ran" or "last ran ... ago" | The cron line from 3.7 / 4.6: right path to `artisan`, PHP 8.3 (use the full PHP path), every minute. On a VPS it must be in `www-data`'s crontab. The host must allow `proc_open` (section 1; `lms:doctor` checks it). While the site is in maintenance mode the scheduler pauses; that is expected. |
+| Every page answers 404 with the app in a subfolder of `public_html` | Layout C doesn't work in a subfolder. Use layout B into the subfolder instead (3.3). |
 | "Page expired" (419) right after signing in | The site was opened over http, or a proxy hides https. Open it with `https://`; check that `APP_URL` is https; behind Cloudflare or a load balancer set `TRUSTED_PROXIES` (section 6), then `php artisan optimize`. Clear the browser's cookies for the site and try again. |
 | Pages show without styles (plain text, no colours) | `public/build/` is missing: layout B needs `public/build/` copied into `public_html` after every update; a zip built with `--skip-build` has no styles (rebuild without it). Also check `APP_URL` includes the subfolder, if any. |
 | Links in emails or QR codes point at `localhost` or the wrong address | Set `APP_URL` (section 6), then `php artisan optimize`. Certificates already issued keep their old QR code. |
@@ -674,6 +798,6 @@ First run `php artisan lms:doctor`: its "Fix:" lines solve most problems. Errors
 | Course covers or department logos missing after a move or restore | Copy the files back (section 8, "Uploaded files"). They are served by the app; `storage:link` is not needed. |
 | "Server error" page | Look at the newest file in `storage/logs/`. Run `php artisan lms:doctor` (folders not writable, database settings, missing `APP_KEY`). Never switch `APP_DEBUG` on for the live site. |
 | `.env` or `storage/` can be opened in a browser | Layout C without its `.htaccess`, or the host ignores `.htaccess`. Take the site down and fix it first (3.3, layout C). |
-| `lms:backup` refuses the backup folder | Choose a folder outside `storage/app/private`, `storage/app/public` and `public/`, and not one that contains them (section 8). |
+| `lms:backup` refuses the backup folder | Choose a folder outside `storage/app/private`, `storage/app/public`, `public/` and (when `BACKUP_WEB_ROOT` is set) `public_html`, and not one that contains them (section 8). |
 | `migrate:fresh`, `db:wipe` or `db:seed` refused | By design: they would wipe the live database or add sample accounts. To try things, use a separate test copy. |
 | Video in a lesson doesn't play | The video must be Public or Unlisted on YouTube. The nightly re-check marks private or deleted videos "Video unavailable" on the course's edit page and emails the department. |
