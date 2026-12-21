@@ -7,7 +7,7 @@
 <div {{ $attributes->merge(['class' => 'card flex flex-col overflow-hidden']) }}>
     <a href="{{ route('student.courses.show', $course) }}" class="relative flex aspect-video items-center justify-center overflow-hidden bg-gradient-to-br from-primary via-primary to-accent">
         @if ($course->cover_path)
-            <img src="{{ asset('storage/'.$course->cover_path) }}" alt="" class="absolute inset-0 h-full w-full object-cover" loading="lazy">
+            <img src="{{ \App\Support\PublicMedia::url($course->cover_path) }}" alt="" class="absolute inset-0 h-full w-full object-cover" loading="lazy">
         @else
             <span class="relative flex h-12 w-12 items-center justify-center rounded-full bg-white text-primary shadow-lg ring-8 ring-white/25">
                 <svg class="ms-1 h-5 w-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.14v13.72a1 1 0 0 0 1.52.85l11.03-6.86a1 1 0 0 0 0-1.7L9.52 4.29A1 1 0 0 0 8 5.14Z"/></svg>

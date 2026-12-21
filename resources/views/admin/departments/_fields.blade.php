@@ -61,7 +61,7 @@
     <label class="form-label" for="logo">Logo</label>
     <div class="mt-2 flex items-center gap-4">
         @if ($d?->logo_path)
-            <img src="{{ asset('storage/'.$d->logo_path) }}" alt="" class="h-14 w-14 rounded-xl object-contain ring-1 ring-slate-200">
+            <img src="{{ \App\Support\PublicMedia::url($d->logo_path) }}" alt="" class="h-14 w-14 rounded-xl object-contain ring-1 ring-slate-200">
         @else
             <span class="flex h-14 w-14 items-center justify-center rounded-xl bg-slate-100 text-slate-400"><x-icon name="building" class="h-6 w-6" /></span>
         @endif

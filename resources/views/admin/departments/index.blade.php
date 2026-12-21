@@ -18,7 +18,7 @@
                         <td>
                             <div class="flex items-center gap-3">
                                 @if ($d->logo_path)
-                                    <img src="{{ asset('storage/'.$d->logo_path) }}" alt="" class="h-9 w-9 rounded-lg object-contain ring-1 ring-slate-200">
+                                    <img src="{{ \App\Support\PublicMedia::url($d->logo_path) }}" alt="" class="h-9 w-9 rounded-lg object-contain ring-1 ring-slate-200">
                                 @else
                                     <span class="{{ ['tile-violet', 'tile-rose', 'tile-teal', 'tile-amber', 'tile-sky', 'tile-fuchsia'][$loop->index % 6] }} h-10 w-10"><x-icon name="building" class="h-5 w-5" /></span>
                                 @endif

@@ -50,7 +50,7 @@
     <label class="form-label" for="cover">Cover image</label>
     <div class="mt-2 flex items-center gap-4">
         @if ($c?->cover_path)
-            <img src="{{ asset('storage/'.$c->cover_path) }}" alt="" class="h-14 w-24 rounded-xl object-cover ring-1 ring-slate-200">
+            <img src="{{ \App\Support\PublicMedia::url($c->cover_path) }}" alt="" class="h-14 w-24 rounded-xl object-cover ring-1 ring-slate-200">
         @endif
         <input id="cover" type="file" name="cover" accept="image/png,image/jpeg,image/webp">
     </div>
