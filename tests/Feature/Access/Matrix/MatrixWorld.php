@@ -49,6 +49,15 @@ final class MatrixWorld
 
     public User $pendingStudent;
 
+    /** A classmate of studentA: home department A, enrolled in courseA with their own passed attempt and certificate. */
+    public User $studentA2;
+
+    public Enrollment $enrollmentA2;
+
+    public QuizAttempt $attemptA2;
+
+    public Certificate $certificateA2;
+
     public Department $deptA;
 
     public Course $courseA;
@@ -137,6 +146,19 @@ final class MatrixWorld
             $w->{"certificate{$k}"} = $certificate;
         }
 
+        $w->studentA2 = User::factory()->student()->create(['department_id' => $w->deptA->id, 'roll_number' => 'RA2']);
+        $w->enrollmentA2 = Enrollment::factory()->for($w->studentA2)->for($w->courseA)->create([
+            'enrolled_at' => now()->subDays(2), 'completed_lessons_at' => now()->subDay(), 'passed_at' => now(),
+        ]);
+        $w->attemptA2 = QuizAttempt::factory()->for($w->enrollmentA2)->create([
+            'started_at' => now()->subMinutes(20), 'submitted_at' => now(), 'marks_obtained' => 8, 'marks_total' => 10, 'percent' => 80, 'passed' => true,
+        ]);
+        $w->certificateA2 = Certificate::factory()->create([
+            'user_id' => $w->studentA2->id, 'course_id' => $w->courseA->id, 'quiz_attempt_id' => $w->attemptA2->id,
+            'template_version_id' => $w->templateA->latestVersion->id,
+        ]);
+        Storage::disk('local')->put($w->certificateA2->pdf_path, '%PDF-1.4 certificate A2');
+
         $w->appearanceVersion = AppearanceVersion::create(['data' => [], 'published_by' => $w->superAdmin->id]);
         AppearanceVersion::create(['data' => [], 'published_by' => $w->superAdmin->id]);
 
@@ -187,7 +209,7 @@ final class MatrixWorld
         if ($expected === 'allow') {
             $location = (string) $response->headers->get('Location');
             // 422 after the gate: authorised, then refused for state or input (e.g. publishing a published course).
-            $ok = $status === 422 || ($status >= 200 && $status < 300) || ($status >= 300 && $status < 400 && ! str_contains($location, '/login'));
+            $ok = $status === 422 || ($status >= 200 && $status < 300) || ($status >= 300 && $status < 400 && parse_url($location, PHP_URL_PATH) !== '/login');
             expect($ok)->toBeTrue("{$label}: expected allow, got {$status} {$location}");
         } else {
             expect(in_array($status, [403, 404], true))->toBeTrue("{$label}: expected deny (403/404), got {$status}");
@@ -207,19 +229,19 @@ final class MatrixWorld
         $failures = [];
         foreach ($expectations as $actor => $expected) {
             DB::beginTransaction();
-            $before = $this->snapshot(...$watched);
+            $before = $expected === 'deny' ? $this->snapshot(...$watched) : null;
             $this->as($actor);
             $response = MatrixWorld::send($method, $url(), $payload);
             $status = $response->getStatusCode();
             $location = (string) $response->headers->get('Location');
             if ($expected === 'allow') {
                 // 422 after the gate: authorised, then refused for state or input (e.g. publishing a published course).
-                $ok = $status === 422 || ($status >= 200 && $status < 300) || ($status >= 300 && $status < 400 && ! str_contains($location, '/login'));
+                $ok = $status === 422 || ($status >= 200 && $status < 300) || ($status >= 300 && $status < 400 && parse_url($location, PHP_URL_PATH) !== '/login');
             } else {
                 $ok = in_array($status, [403, 404], true);
             }
             $ok || $failures[] = "{$actor} {$method} {$label}: expected {$expected}, got {$status} {$location}";
-            if ($expected === 'deny' && $method !== 'GET' && $this->snapshot(...$watched) != $before) {
+            if ($expected === 'deny' && $this->snapshot(...$watched) != $before) {
                 $failures[] = "{$actor} {$method} {$label}: denied but data changed";
             }
             DB::rollBack();

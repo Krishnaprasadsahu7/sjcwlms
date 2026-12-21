@@ -1,8 +1,10 @@
 <?php
 
 /*
- * Every named route and where its permission rows live (a file in this folder), or an exemption with a reason.
- * RouteCoverageTest fails when a route is added without an entry here. pendingStudent login is covered in StudentRoutesTest (and Auth tests).
+ * Every named route and where its permission rows live (a file in this folder that names the route), or an exemption with a reason.
+ * 'sweep:admin' = an admin.* route covered by the all-routes sweep in StaffRoutesTest (student 403, guest to /login) without its own row.
+ * RouteCoverageTest fails when a route is added without an entry here. Unnamed routes (POST /login, /register, /confirm-password, /up) are outside the check by design.
+ * pendingStudent login is covered in StudentRoutesTest (and the Auth tests).
  *
  * @return array<string, string>
  */
@@ -97,20 +99,25 @@ return [
     'branding.show' => 'StudentRoutesTest.php',
     'certificates.download' => 'StaffRoutesTest.php',
     'dashboard' => 'exempt: role redirect only; no data',
+    'default.livewire.update' => 'exempt: vendor Livewire endpoint; Livewire is installed but no page of this app uses a component, and the endpoint only accepts a signed component snapshot',
     'home' => 'exempt: public landing view, no data',
     'lessons.notes' => 'StudentRoutesTest.php',
-    'login' => 'exempt: auth route',
-    'logout' => 'exempt: auth route',
+    'livewire.preview-file' => 'exempt: vendor Livewire upload preview; unused by this app, needs a signed URL',
+    'livewire.upload-file' => 'exempt: vendor Livewire upload; unused by this app, needs a signed URL',
+    'login' => 'exempt: authentication route (Auth tests cover it)',
+    'logout' => 'exempt: authentication route (Auth tests cover it)',
     'media.show' => 'StudentRoutesTest.php',
-    'password.confirm' => 'exempt: auth route',
-    'password.email' => 'exempt: auth route',
-    'password.request' => 'exempt: auth route',
-    'password.reset' => 'exempt: auth route',
-    'password.store' => 'exempt: auth route',
-    'password.update' => 'exempt: own password only, current user',
+    'password.confirm' => 'exempt: authentication route (Auth tests cover it)',
+    'password.email' => 'exempt: authentication route (Auth tests cover it)',
+    'password.request' => 'exempt: authentication route (Auth tests cover it)',
+    'password.reset' => 'exempt: authentication route (Auth tests cover it)',
+    'password.store' => 'exempt: authentication route (Auth tests cover it)',
+    'password.update' => 'exempt: own password only (current user)',
     'profile.edit' => 'exempt: edits only the signed-in user',
     'profile.update' => 'exempt: edits only the signed-in user',
-    'register' => 'exempt: auth route',
+    'register' => 'exempt: authentication route (Auth tests cover it)',
+    'storage.local' => 'StudentRoutesTest.php',
+    'storage.local.upload' => 'StudentRoutesTest.php',
     'student.catalogue' => 'StudentRoutesTest.php',
     'student.certificates.download' => 'StudentRoutesTest.php',
     'student.certificates.index' => 'StudentRoutesTest.php',
@@ -126,10 +133,10 @@ return [
     'student.quiz.save' => 'StudentRoutesTest.php',
     'student.quiz.start' => 'StudentRoutesTest.php',
     'student.quiz.submit' => 'StudentRoutesTest.php',
-    'theme.css' => 'exempt: public stylesheet; no-cookie check in StudentRoutesTest',
-    'verification.notice' => 'exempt: auth route',
-    'verification.send' => 'exempt: auth route',
-    'verification.verify' => 'exempt: auth route',
+    'theme.css' => 'StudentRoutesTest.php',
+    'verification.notice' => 'exempt: authentication route (Auth tests cover it)',
+    'verification.send' => 'exempt: authentication route (Auth tests cover it)',
+    'verification.verify' => 'exempt: authentication route (Auth tests cover it)',
     'verify.index' => 'StudentRoutesTest.php',
     'verify.show' => 'StudentRoutesTest.php',
 ];

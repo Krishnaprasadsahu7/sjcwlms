@@ -54,7 +54,7 @@ function matrixObjectRoutes(): array
         ['admin.courses.publish', 'POST', ['course' => 'course'], 'course', [], ['course']],
         ['admin.courses.archive', 'POST', ['course' => 'course'], 'course', [], ['course']],
         ['admin.courses.unarchive', 'POST', ['course' => 'course'], 'course', [], ['course']],
-        ['admin.courses.faculty', 'PUT', ['course' => 'course'], 'admin', ['faculty' => []], ['course']],
+        ['admin.courses.faculty', 'PUT', ['course' => 'course'], 'admin', ['faculty_ids' => []], ['course']],
         ['admin.courses.learners', 'GET', ['course' => 'course'], 'course', [], []],
         ['admin.courses.learners.export', 'GET', ['course' => 'course'], 'course', [], []],
         ['admin.courses.lessons.create', 'GET', ['course' => 'course'], 'course', [], []],
@@ -157,18 +157,6 @@ function matrixPlainRoutes(): array
     ];
 }
 
-function matrixObjectRows(): array
-{
-    $rows = [];
-    foreach (matrixObjectRoutes() as [$route, $method, $params, $kind, $payload, $watch]) {
-        foreach (['A', 'B'] as $side) {
-            $rows["{$method} {$route} on {$side}"] = [$route, $method, $params, $kind, $payload, $watch, $side];
-        }
-    }
-
-    return $rows;
-}
-
 function matrixResolve(MatrixWorld $w, string $prop, string $side): mixed
 {
     return match ($prop) {
@@ -178,82 +166,56 @@ function matrixResolve(MatrixWorld $w, string $prop, string $side): mixed
     };
 }
 
-it('applies the permission matrix to object routes', function (string $route, string $method, array $params, string $kind, array $payload, array $watch, string $side) {
-    Mail::fake();
-    $w = MatrixWorld::build();
-    $actors = matrixActors($kind, $side);
-    $expectations = array_merge(array_fill_keys($actors['allow'], 'allow'), array_fill_keys($actors['deny'], 'deny'));
-    $watched = [];
-    foreach ($watch as $prop) {
-        $watched[] = match ($prop) {
-            'staffTarget' => $side === 'A' ? 'facultyAUnassigned' : 'facultyB',
-            'studentTarget' => $side === 'A' ? 'studentA' : 'studentB',
-            default => $prop.$side,
-        };
-    }
-    $url = fn () => route($route, array_map(fn ($prop) => matrixResolve($w, $prop, $side), $params));
-
-    expect($w->run($method, "{$route} on {$side}", $url, $expectations, $payload, $watched))->toBe([]);
-})->with(fn () => matrixObjectRows());
-
-it('applies the permission matrix to routes without a model', function (string $route, string $method, array $allowed, array $payload) {
-    Mail::fake();
-    $w = MatrixWorld::build();
-    $expectations = [];
-    foreach (['superAdmin', 'deptAdminA', 'deptAdminB', 'facultyA', 'facultyAUnassigned', 'facultyB'] as $actor) {
-        $expectations[$actor] = in_array($actor, $allowed, true) ? 'allow' : 'deny';
-    }
-
-    expect($w->run($method, $route, fn () => route($route), $expectations, $payload))->toBe([]);
-})->with(function () {
-    $rows = [];
-    foreach (matrixPlainRoutes() as [$route, $method, $allowed, $payload]) {
-        $rows["{$method} {$route}"] = [$route, $method, $allowed, $payload];
-    }
-
-    return $rows;
-});
-
-it('hides the appearance preview from everyone but the super admin', function (string $actor, string $expected) {
-    $w = MatrixWorld::build();
-    $w->as($actor);
-    MatrixWorld::assertOutcome(MatrixWorld::send('GET', route('admin.appearance.preview', 'login')), $expected, "preview as {$actor}");
-})->with([
-    'super admin' => ['superAdmin', 'allow'],
-    'dept admin A' => ['deptAdminA', 'deny'],
-    'faculty A' => ['facultyA', 'deny'],
-]);
-
-it('lets only the super admin approve or reject pending sign-ups, and restore appearance versions', function (string $route, string $actor, string $expected) {
-    $w = MatrixWorld::build();
-    $before = $w->snapshot('pendingStudent');
-    $args = str_contains($route, 'approvals') ? ['user' => $w->pendingStudent] : ['version' => $w->appearanceVersion];
-    $w->as($actor);
-    MatrixWorld::assertOutcome(MatrixWorld::send('POST', route($route, $args)), $expected, "{$route} as {$actor}");
-    if ($expected === 'deny') {
-        expect($w->snapshot('pendingStudent'))->toEqual($before);
-    }
-})->with(function () {
-    $rows = [];
-    foreach (['admin.approvals.approve', 'admin.approvals.reject', 'admin.appearance.restore'] as $route) {
-        foreach (['superAdmin' => 'allow', 'deptAdminA' => 'deny', 'deptAdminB' => 'deny', 'facultyA' => 'deny', 'facultyB' => 'deny'] as $actor => $expected) {
-            $rows["{$route} as {$actor}"] = [$route, $actor, $expected];
+/** @return list<string> */
+function matrixObjectFailures(MatrixWorld $w): array
+{
+    $failures = [];
+    foreach (matrixObjectRoutes() as [$route, $method, $params, $kind, $payload, $watch]) {
+        foreach (['A', 'B'] as $side) {
+            $actors = matrixActors($kind, $side);
+            $expectations = array_merge(array_fill_keys($actors['allow'], 'allow'), array_fill_keys($actors['deny'], 'deny'));
+            $watched = array_map(fn ($prop) => match ($prop) {
+                'staffTarget' => $side === 'A' ? 'facultyAUnassigned' : 'facultyB',
+                'studentTarget' => $side === 'A' ? 'studentA' : 'studentB',
+                default => $prop.$side,
+            }, $watch);
+            $url = fn () => route($route, array_map(fn ($prop) => matrixResolve($w, $prop, $side), $params));
+            $failures = array_merge($failures, $w->run($method, "{$route} on {$side}", $url, $expectations, $payload, $watched));
         }
     }
 
-    return $rows;
-});
+    return $failures;
+}
 
-it('deletes the appearance preset only for the super admin', function (string $actor, string $expected) {
-    $w = MatrixWorld::build();
-    $w->as($actor);
-    MatrixWorld::assertOutcome(MatrixWorld::send('DELETE', route('admin.appearance.presets.destroy', 'nothing')), $expected, "preset delete as {$actor}");
-})->with([
-    'super admin (unknown preset is a 404)' => ['superAdmin', 'deny'],
-    'dept admin' => ['deptAdminA', 'deny'],
-    'faculty' => ['facultyA', 'deny'],
-]);
+/** @return list<string> */
+function matrixPlainFailures(MatrixWorld $w): array
+{
+    $failures = [];
+    foreach (matrixPlainRoutes() as [$route, $method, $allowed, $payload]) {
+        $expectations = [];
+        foreach (['superAdmin', 'deptAdminA', 'deptAdminB', 'facultyA', 'facultyAUnassigned', 'facultyB'] as $actor) {
+            $expectations[$actor] = in_array($actor, $allowed, true) ? 'allow' : 'deny';
+        }
+        $failures = array_merge($failures, $w->run($method, $route, fn () => route($route), $expectations, $payload));
+    }
 
+    return $failures;
+}
+
+/** @return list<string> */
+function matrixSpecialFailures(MatrixWorld $w): array
+{
+    $superOnly = ['superAdmin' => 'allow', 'deptAdminA' => 'deny', 'deptAdminB' => 'deny', 'facultyA' => 'deny', 'facultyB' => 'deny'];
+    $failures = $w->run('GET', 'admin.appearance.preview', fn () => route('admin.appearance.preview', 'dashboard'), $superOnly, []);
+    foreach (['admin.approvals.approve', 'admin.approvals.reject'] as $route) {
+        $failures = array_merge($failures, $w->run('POST', $route, fn () => route($route, $w->pendingStudent), $superOnly, [], ['pendingStudent']));
+    }
+    $failures = array_merge($failures, $w->run('POST', 'admin.appearance.restore', fn () => route('admin.appearance.restore', $w->appearanceVersion), $superOnly, []));
+    // Unknown preset: the super admin gets 404, everyone else 403/404; none may change data.
+    $failures = array_merge($failures, $w->run('DELETE', 'admin.appearance.presets.destroy', fn () => route('admin.appearance.presets.destroy', 'nothing'), array_fill_keys(array_keys($superOnly), 'deny'), []));
+
+    return $failures;
+}
 // Every admin.* route (and the staff certificate download), picked up from the route table so new ones are swept in automatically.
 function matrixAllStaffRouteNames(): array
 {
@@ -284,7 +246,7 @@ function matrixGenericArgs(MatrixWorld $w, string $routeName): array
             'department' => $w->deptA,
             'enrollment' => $w->enrollmentA,
             'version' => $w->appearanceVersion,
-            'screen' => 'login',
+            'screen' => 'dashboard',
             'name' => 'preset',
             'user' => str_contains($routeName, 'approvals') ? $w->pendingStudent : (str_contains($routeName, 'students') ? $w->studentA : $w->facultyAUnassigned),
         };
@@ -293,9 +255,9 @@ function matrixGenericArgs(MatrixWorld $w, string $routeName): array
     return $args;
 }
 
-it('answers 403 to a student and a redirect to /login to a guest on every staff route', function () {
-    $w = MatrixWorld::build();
-    $before = $w->snapshot();
+/** @return list<string> */
+function matrixSweepFailures(MatrixWorld $w): array
+{
     $failures = [];
     $count = 0;
     foreach (matrixAllStaffRouteNames() as $name) {
@@ -308,19 +270,43 @@ it('answers 403 to a student and a redirect to /login to a guest on every staff 
             $count++;
             $w->as('studentA');
             $status = MatrixWorld::send($method, $url)->getStatusCode();
-            $status === 403 || $failures[] = "student {$method} {$name} -> {$status}";
+            $status === 403 || $failures[] = "studentA {$method} {$name}: expected 403, got {$status}";
             auth()->logout();
             $guest = MatrixWorld::send($method, $url);
-            ($guest->getStatusCode() === 302 && str_contains((string) $guest->headers->get('Location'), '/login')) || $failures[] = "guest {$method} {$name} -> {$guest->getStatusCode()}";
+            ($guest->getStatusCode() === 302 && str_contains((string) $guest->headers->get('Location'), '/login')) || $failures[] = "guest {$method} {$name}: expected redirect to /login, got {$guest->getStatusCode()}";
         }
     }
-    expect($count)->toBeGreaterThan(90)->and($failures)->toBe([])->and($w->snapshot())->toEqual($before);
-});
-it('keeps a faculty member of another department out of a course they are not assigned to, even with a stale assignment', function () {
-    $w = MatrixWorld::build();
+    $count > 90 || $failures[] = "sweep only saw {$count} routes";
+
+    return $failures;
+}
+
+/** @return list<string> */
+function matrixStaleFailures(MatrixWorld $w): array
+{
     // facultyB moved to department A but still assigned to courseB (the stale assignment CoursePolicy::update ignores).
+    $original = $w->facultyB->department_id;
     $w->facultyB->update(['department_id' => $w->deptA->id]);
-    $w->as('facultyB');
-    MatrixWorld::assertOutcome(MatrixWorld::send('GET', route('admin.courses.edit', $w->courseB)), 'deny', 'stale faculty');
-    MatrixWorld::assertOutcome(MatrixWorld::send('GET', route('admin.certificates.show', $w->certificateB)), 'deny', 'stale faculty cert');
+    $failures = $w->run('GET', 'courses.edit (stale faculty)', fn () => route('admin.courses.edit', $w->courseB), ['facultyB' => 'deny'], []);
+    $failures = array_merge($failures, $w->run('GET', 'certificates.show (stale faculty)', fn () => route('admin.certificates.show', $w->certificateB), ['facultyB' => 'deny'], []));
+    $w->facultyB->forceFill(['department_id' => $original])->syncOriginal();
+
+    return $failures;
+}
+
+it('applies the permission matrix to the staff area (one world, a savepoint per actor)', function () {
+    Mail::fake();
+    config(['app.debug' => false]); // 422 aborts then render the plain error view instead of the slow debug page
+    $w = MatrixWorld::build();
+    $before = $w->snapshot();
+
+    $failures = [];
+    foreach (['matrixObjectFailures', 'matrixPlainFailures', 'matrixSpecialFailures', 'matrixStaleFailures', 'matrixSweepFailures'] as $section) {
+        DB::beginTransaction();
+        $failures = array_merge($failures, $section($w));
+        DB::rollBack();
+        auth()->logout();
+    }
+
+    expect($failures)->toBe([])->and($w->snapshot())->toEqual($before);
 });
