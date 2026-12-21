@@ -802,3 +802,20 @@ First run `php artisan lms:doctor`: its "Fix:" lines solve most problems. Errors
 | `lms:backup` refuses the backup folder | Choose a folder outside `storage/app/private`, `storage/app/public`, `public/` and (when `BACKUP_WEB_ROOT` is set) `public_html`, and not one that contains them (section 8). |
 | `migrate:fresh`, `db:wipe` or `db:seed` refused | By design: they would wipe the live database or add sample accounts. To try things, use a separate test copy. |
 | Video in a lesson doesn't play | The video must be Public or Unlisted on YouTube. The nightly re-check marks private or deleted videos "Video unavailable" on the course's edit page and emails the department. |
+
+## 12. Capacity
+
+Measured on a developer PC (Windows, `php artisan serve`, no OPcache, local MariaDB, 200 fixture students). `artisan serve` handles one request at a time, so read these as the **cost of one request**, not as throughput. A real host (PHP-FPM with OPcache and `php artisan optimize`) is considerably faster.
+
+| Request | Alone (1 student) | 10 students at once, p50 / p95 | 40 students at once, p50 / p95 |
+|---|---|---|---|
+| Heartbeat (`POST` lesson progress) | 0.37 s | 0.39 s / 0.60 s | 0.84 s / 2.6 s |
+| Quiz submit with certificate | 0.34 s | 2.2 s / 3.8 s | 14 s / 21 s |
+| Quiz start / autosave | 0.20 s each | 2.2 s / 2.3 s | 8.5 s / 9.9 s |
+
+With 10 and 40 at once the later requests wait in the single-process queue, so the large figures are queueing, not slow code. No request failed in any run.
+
+- **Watching:** each student sends one heartbeat every 15 s and a heartbeat takes 11 database queries (the budget test allows 13). At 0.37 s each, one single-process server keeps up with about 40 students watching at once. A normal PHP-FPM host with several workers handles several times that; measure it (below).
+- **Certificates:** one passing submit needs about 17 MB of extra memory and 0.4 s once warm. The first PDF a host ever makes takes about 2 s longer (mPDF builds its font cache in `storage/app/mpdf`). Keep `memory_limit` at 128 MB or more.
+- **Re-running on your host before the pilot:** on a staging copy of the real host, with its own empty database whose name ends in `_load` (never the live database), run `php artisan lms:load-fixture create --students=200`, then from any PC:
+  `php tools/loadtest/run.php --base=https://staging.example.edu --fixture=storage/app/loadtest.json --scenario=heartbeat --concurrency=40 --minutes=2` and the same with `--scenario=submit` (each fixture student can pass once, so use `--offset` for further runs). Finish with `php artisan lms:load-fixture remove`. The command refuses to run in production or in any other database.

@@ -21,4 +21,8 @@ return [
 
     // Content-Security-Policy: enforce (default) | report (Report-Only, for trying a change) | off.
     'csp' => env('CSP_MODE', 'enforce'),
+
+    // Load fixture (lms:load-fixture): normally only allowed in a database whose name ends in _load. A test sets this
+    // to also allow _test databases. Never set it outside tests.
+    'load_fixture_allow' => false,
 ];
