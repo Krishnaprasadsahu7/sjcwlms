@@ -70,11 +70,17 @@ it('shows the designer notice on small screens', function () {
     $html = $this->actingAs(User::factory()->deptAdmin($dept)->create())
         ->get(route('admin.templates.edit', $t))->assertOk()->getContent();
 
-    $notice = strpos($html, 'The certificate designer needs a larger screen (at least 1024 px wide).');
-    $small = strrpos(substr($html, 0, (int) $notice), 'lg:hidden');
-    $canvas = strpos($html, 'hidden space-y-4 lg:block');
+    // Parse the page: the notice must sit inside an element hidden from lg up, and not inside the canvas.
+    $dom = new DOMDocument;
+    libxml_use_internal_errors(true);
+    $dom->loadHTML($html);
+    libxml_clear_errors();
+    $xpath = new DOMXPath($dom);
+    $text = "contains(., 'The certificate designer needs a larger screen (at least 1024 px wide).')";
+    $hasClass = fn (string $c) => "contains(concat(' ', normalize-space(@class), ' '), ' {$c} ')";
 
-    expect($notice)->not->toBeFalse()
-        ->and($small)->not->toBeFalse()
-        ->and($canvas)->toBeGreaterThan($notice);
+    expect($xpath->query("//p[{$text}]")->length)->toBe(1)
+        ->and($xpath->query("//*[{$hasClass('lg:hidden')}]//p[{$text}]")->length)->toBe(1)
+        ->and($xpath->query("//*[{$hasClass('lg:block')}]//p[{$text}]")->length)->toBe(0)
+        ->and($xpath->query("//*[{$hasClass('hidden')} and {$hasClass('lg:block')}]")->length)->toBeGreaterThan(0);
 });

@@ -98,7 +98,15 @@ class SettingsController extends Controller
 
         $count = DB::table('failed_jobs')->count();
         if ($count > 0) {
-            Artisan::call('queue:retry', ['id' => ['all']]);
+            try {
+                Artisan::call('queue:retry', ['id' => ['all']]);
+            } catch (\Throwable $e) {
+                // E.g. the queue table is missing or a payload cannot be re-queued: tell the admin instead of a 500.
+                report($e);
+
+                return redirect()->route('admin.settings.edit')
+                    ->with('warning', 'The failed emails could not be retried. Please try again, or check the queue settings.');
+            }
             Audit::log('mail.retried', null, ['count' => $count]);
         }
 

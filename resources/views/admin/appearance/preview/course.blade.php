@@ -1,4 +1,4 @@
-{{-- Appearance preview: a student course page (student/courses/show.blade.php) with sample data only. --}}
+{{-- Appearance preview: a student course page with sample data only. Keep its layout classes in sync with student/courses/show.blade.php. --}}
 @php
     $total = $lessons->count();
     $done = $progress->filter(fn ($p) => $p->completed_at)->count();
@@ -16,7 +16,7 @@
         </x-page-header>
 
         <div class="grid gap-6 lg:grid-cols-3">
-            <div class="space-y-6 lg:col-span-2">
+            <div class="min-w-0 space-y-6 lg:col-span-2">
                 <div class="card"><div class="card-body whitespace-pre-line text-sm text-slate-600">{{ $course->description }}</div></div>
 
                 <div class="card">
@@ -30,7 +30,7 @@
                                 @else
                                     <span class="text-slate-400"><x-icon name="clock" class="h-5 w-5" /></span>
                                 @endif
-                                <div class="min-w-0 flex-1">
+                                <div class="min-w-0 flex-1 break-words">
                                     <a href="{{ route('student.courses.index') }}" class="link-action">{{ $lesson->title }}</a>
                                 </div>
                                 @if ($p?->completed_at)
@@ -46,7 +46,7 @@
                 </div>
             </div>
 
-            <div class="space-y-6">
+            <div class="min-w-0 space-y-6">
                 <div class="card">
                     <div class="card-body">
                         <h2 class="section-title">Your progress</h2>

@@ -46,8 +46,14 @@ export default (count) => ({
         this.sync();
     },
 
+    // Pressing Play is an explicit request to run: it overrides the hover and focus pauses
+    // (the Play button itself has focus, and the pointer is usually over the slider).
     toggle() {
         this.stopped = !this.stopped;
+        if (!this.stopped) {
+            this.focused = false;
+            this.hovered = false;
+        }
         this.sync();
     },
 

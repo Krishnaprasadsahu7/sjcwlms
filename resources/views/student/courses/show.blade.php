@@ -1,3 +1,4 @@
+{{-- Keep the layout classes in sync with the Appearance preview copy, admin/appearance/preview/course.blade.php. --}}
 @php
     $total = $lessons->count();
     $done = $progress->filter(fn ($p) => $p->completed_at)->count();

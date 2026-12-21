@@ -70,6 +70,7 @@ class AppearancePreviewController extends Controller
     {
         $admin = $request->user();
         $guard = Auth::guard('web');
+        // setUser() fires the Authenticated event with this unsaved user (id null); listeners must cope.
         $guard->setUser($this->sampleStudent());
         try {
             return $render();

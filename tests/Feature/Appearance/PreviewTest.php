@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\AppearancePreviewController;
 use App\Models\AuditLog;
 use App\Models\Course;
 use App\Models\Department;
@@ -9,6 +10,9 @@ use App\Support\Appearance\AppearanceDefaults;
 use App\Support\Appearance\AppearanceStore;
 use App\Support\Settings;
 use App\Support\SettingsStore;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\View;
 
 /** Saves a draft (the defaults with $changes merged in) and forgets the per-request caches. */
 function previewDraft(array $changes = []): void
@@ -172,4 +176,34 @@ it('puts the three screens and the device sizes on the edit page', function () {
         expect($html)->toContain(route('admin.appearance.preview', $screen));
     }
     expect($html)->toContain('1280')->toContain('768')->toContain('375');
+});
+
+it('puts the admin back when the sample student render throws', function () {
+    $admin = User::factory()->superAdmin()->create();
+    $this->actingAs($admin);
+    $request = Request::create('/admin/appearance/preview/dashboard');
+    $request->setUserResolver(fn () => Auth::user());
+
+    $swap = new ReflectionMethod(AppearancePreviewController::class, 'asSampleStudent');
+    $controller = app(AppearancePreviewController::class);
+
+    expect(fn () => $swap->invoke($controller, $request, function () {
+        expect(Auth::user()->name)->toBe('Asha Sample')->and(Auth::id())->toBeNull();
+
+        throw new RuntimeException('render failed');
+    }))->toThrow(RuntimeException::class, 'render failed');
+
+    expect(Auth::user()->is($admin))->toBeTrue();
+});
+
+it('shows the live look and the admin again after a preview render fails', function () {
+    previewDraft(['colours' => ['primary' => '#123456']]);
+    $admin = User::factory()->superAdmin()->create();
+    View::composer('admin.appearance.preview.dashboard', fn () => throw new RuntimeException('render failed'));
+
+    $this->actingAs($admin)->get(route('admin.appearance.preview', 'dashboard'))->assertServerError();
+
+    expect(auth()->id())->toBe($admin->id)
+        ->and(app(AppearanceStore::class)->previewing())->toBeNull();
+    $this->get('/admin')->assertOk()->assertDontSee('<style>:root', false)->assertDontSee('18 52 86');
 });

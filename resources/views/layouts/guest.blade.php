@@ -29,6 +29,8 @@
             $dark = $background['dark'] ?? false;
             $heading = $look['login']['welcome_heading'];
             $text = $look['login']['welcome_text'];
+            // The site footer (and its copyright line) shows only when it has details.
+            $siteFooter = \App\Support\Appearance\Appearance::footerHasDetails($look);
         @endphp
         <x-announcement-bar :appearance="$look" />
 
@@ -59,7 +61,12 @@
                     @endunless
                 </div>
 
-                <p class="relative text-center text-xs {{ $dark ? 'text-white/70' : 'text-slate-400' }}">&copy; {{ date('Y') }} {{ $college }}</p>
+                {{-- One copyright on the page: the site footer's when it shows, else this one. --}}
+                @unless ($siteFooter)
+                    <p class="relative text-center text-xs {{ $dark ? 'text-white/70' : 'text-slate-400' }}">&copy; {{ date('Y') }} {{ $college }}</p>
+                @else
+                    <span aria-hidden="true"></span>
+                @endunless
             </div>
 
             {{-- Form panel (a card over the background on small screens when one is set) --}}
@@ -77,7 +84,7 @@
         </div>
 
         {{-- Only with footer details: the built-in login page has no footer bar. --}}
-        @if (\App\Support\Appearance\Appearance::footerHasDetails($look))
+        @if ($siteFooter)
             <x-site-footer :appearance="$look" />
         @endif
     </body>

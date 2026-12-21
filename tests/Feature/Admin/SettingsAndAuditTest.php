@@ -4,6 +4,7 @@ use App\Models\AuditLog;
 use App\Models\Department;
 use App\Models\User;
 use App\Support\Settings;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -86,4 +87,17 @@ it('shows failed emails and retries them', function () {
 it('keeps failed-email retry to super admins', function () {
     $admin = User::factory()->deptAdmin(Department::factory()->create())->create();
     $this->actingAs($admin)->post(route('admin.settings.retry-failed-emails'))->assertForbidden();
+});
+
+it('shows a warning instead of failing when the retry command throws', function () {
+    DB::table('failed_jobs')->insert(['uuid' => (string) Str::uuid(), 'connection' => 'database', 'queue' => 'default', 'payload' => '{}', 'exception' => 'boom', 'failed_at' => now()]);
+    Artisan::shouldReceive('call')->once()->with('queue:retry', ['id' => ['all']])->andThrow(new RuntimeException('queue down'));
+    $super = User::factory()->superAdmin()->create();
+
+    $this->actingAs($super)->post(route('admin.settings.retry-failed-emails'))
+        ->assertRedirect(route('admin.settings.edit'))
+        ->assertSessionHas('warning', 'The failed emails could not be retried. Please try again, or check the queue settings.');
+
+    expect(DB::table('failed_jobs')->count())->toBe(1)
+        ->and(AuditLog::where('action', 'mail.retried')->exists())->toBeFalse();
 });

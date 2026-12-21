@@ -13,10 +13,10 @@ use Illuminate\Validation\Rule;
  */
 class AppearanceRequest extends FormRequest
 {
-    private const HEX = 'regex:/^#[0-9A-Fa-f]{6}$/';
+    private const HEX = 'regex:/^#[0-9A-Fa-f]{6}$/D';
 
-    /** Same rule as AppearanceDefaults (bare branding file names). */
-    private const IMAGE = 'regex:/^[0-9a-f-]{36}\.png$/';
+    /** Same rule as AppearanceDefaults::IMAGE_FILE (bare branding file names; /D: no trailing newline). */
+    private const IMAGE = 'regex:/^[0-9a-f-]{36}\.png$/D';
 
     public function authorize(): bool
     {

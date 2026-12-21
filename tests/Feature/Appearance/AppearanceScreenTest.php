@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Requests\Admin\AppearanceRequest;
 use App\Models\AppearanceVersion;
 use App\Models\AuditLog;
 use App\Models\Department;
@@ -10,6 +11,7 @@ use App\Support\Appearance\AppearanceStore;
 use App\Support\Appearance\Contrast;
 use App\Support\Settings;
 use App\Support\SettingsStore;
+use Illuminate\Support\Facades\Validator;
 
 /** A complete, valid Appearance form submission (the defaults), with $changes merged in. */
 function appearanceForm(array $changes = []): array
@@ -341,4 +343,40 @@ it('moves a pending college name from the old setting into the draft', function 
     expect(appearanceStore()->draft()['identity']['college_name'])->toBe('Pending College')
         ->and(Settings::get('appearance_draft_college_name'))->toBeNull()
         ->and(Setting::find('appearance_draft_college_name'))->toBeNull();
+});
+
+it('runs the college name migration safely twice and on a fresh install', function () {
+    $migration = fn () => (require database_path('migrations/2026_12_10_000200_move_draft_college_name_into_appearance_draft.php'))->up();
+
+    // Fresh install: no old setting, nothing to do, no draft created.
+    $migration();
+    expect(Setting::find('appearance_draft'))->toBeNull();
+
+    // No draft yet but a published version: the draft starts from it, with the pending name.
+    AppearanceVersion::create(['data' => array_replace_recursive(AppearanceDefaults::defaults(), ['colours' => ['primary' => '#8C1C3A']])]);
+    Settings::set('appearance_draft_college_name', '  Pending College  ');
+    $migration();
+    $migration();
+
+    $draft = appearanceStore()->draft();
+    expect($draft['identity']['college_name'])->toBe('Pending College')
+        ->and($draft['colours']['primary'])->toBe('#8C1C3A')
+        ->and(Setting::find('appearance_draft_college_name'))->toBeNull();
+
+    // A blank pending name only drops the old setting.
+    Settings::set('appearance_draft_college_name', ' ');
+    $migration();
+    expect(appearanceStore()->draft()['identity']['college_name'])->toBe('Pending College')
+        ->and(Setting::find('appearance_draft_college_name'))->toBeNull();
+});
+
+it('rejects image names and colours with a trailing newline', function () {
+    // TrimStrings strips a trailing newline from real requests, so check the rules themselves (/D).
+    $rules = (new AppearanceRequest)->rules();
+    $check = fn (array $changes) => Validator::make(appearanceForm($changes), $rules)->errors()->keys();
+
+    expect($check([]))->toBe([])
+        ->and($check(['identity' => ['logo_light' => "11111111-1111-4111-8111-111111111111.png\n"]]))->toBe(['identity.logo_light'])
+        ->and($check(['login' => ['banners' => ["22222222-2222-4222-8222-222222222222.png\n"]]]))->toBe(['login.banners.0'])
+        ->and($check(['colours' => ['primary' => "#8C1C3A\n"]]))->toBe(['colours.primary']);
 });

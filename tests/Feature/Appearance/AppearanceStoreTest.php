@@ -2,9 +2,11 @@
 
 use App\Models\AppearanceVersion;
 use App\Models\User;
+use App\Support\Appearance\Appearance;
 use App\Support\Appearance\AppearanceDefaults;
 use App\Support\Appearance\AppearanceStore;
 use App\Support\SettingsStore;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 function store(): AppearanceStore
@@ -164,4 +166,46 @@ it('keeps the cached live version when restore fails inside its transaction', fu
     expect(store()->liveVersionId())->toBe($second->id)
         ->and(store()->live()['colours']['primary'])->toBe('#1F6E43')
         ->and(AppearanceVersion::count())->toBe(2);
+});
+
+it('switches the preview back when the render throws', function () {
+    $store = store();
+    $draft = AppearanceDefaults::defaults();
+    $draft['colours']['primary'] = '#123456';
+
+    expect(fn () => $store->withPreview($draft, function () use ($store) {
+        expect($store->previewing()['colours']['primary'])->toBe('#123456');
+
+        throw new RuntimeException('render failed');
+    }))->toThrow(RuntimeException::class, 'render failed');
+
+    expect($store->previewing())->toBeNull()
+        ->and(Appearance::shown()['colours']['primary'])->toBe(AppearanceDefaults::DEFAULT_COLOURS['primary']);
+});
+
+it('caches a publish only once an outer transaction commits', function () {
+    $admin = User::factory()->superAdmin()->create();
+    $store = store();
+    $first = $store->publish($admin);
+    expect($store->liveVersionId())->toBe($first->id);
+
+    $draft = $store->draft();
+    $draft['colours']['primary'] = '#8C1C3A';
+    $store->saveDraft($draft);
+
+    // Rolled back by the caller: the same instance keeps the old live version.
+    expect(fn () => DB::transaction(function () use ($store, $admin) {
+        $store->publish($admin);
+
+        throw new RuntimeException('caller failed');
+    }))->toThrow(RuntimeException::class, 'caller failed');
+
+    expect($store->liveVersionId())->toBe($first->id)
+        ->and($store->live()['colours']['primary'])->toBe(AppearanceDefaults::DEFAULT_COLOURS['primary'])
+        ->and(AppearanceVersion::count())->toBe(1);
+
+    // Without a wrapper: live at once.
+    $second = $store->publish($admin);
+    expect($store->liveVersionId())->toBe($second->id)
+        ->and($store->live()['colours']['primary'])->toBe('#8C1C3A');
 });
