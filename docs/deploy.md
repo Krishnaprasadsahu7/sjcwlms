@@ -90,6 +90,14 @@ The build PC needs: the project's git checkout, PHP 8.3, `composer` on the PATH 
 Useful options: `--output=<folder>` writes the zip somewhere else. Don't use `--skip-build` for a
 real release: the zip would have no CSS, JavaScript or PHP libraries.
 
+`--slim-fonts` leaves out the PDF fonts a certificate does not need (the zip drops from about
+67 MB to about 28 MB; the command prints how many MB it left out). Use it **only when every
+student name is written in Latin or Devanagari script** (English and Hindi, for example): the
+kept fonts (DejaVu Sans/Serif and FreeSans) cover those, and a name in another script (Tamil,
+Arabic, Chinese and so on) would print as empty boxes. Without the option the zip keeps every
+font. If a chosen certificate font is missing from the install, the certificate falls back to the
+sans font instead of failing.
+
 The zip holds the app itself (`artisan`, `app/`, `vendor/`, `public/build/` and so on), a `VERSION`
 file, the two settings templates `.env.example` and `.env.production.example`, the `deploy/`
 templates and this guide. It never contains a `.env` file, uploaded files or backups.
@@ -514,6 +522,15 @@ site keeps using the old values.
   backup then refuses any folder inside it). See section 8.
 - **`YOUTUBE_API_KEY`** (optional): lets the LMS read video titles and lengths and spot videos
   that became private. Leave it blank to skip.
+- **`CSP_MODE`**: the browser Content-Security-Policy. Default (and in `.env.production.example`)
+  `enforce`: the browser blocks anything the policy does not allow. If a page misbehaves after an
+  update, set `CSP_MODE=report` (the browser then only logs what it would have blocked, in its
+  developer console, and nothing breaks), run `php artisan optimize`, use the site for a day, and
+  tell the developer which page and which console message. Set it back to `enforce` afterwards.
+  `off` removes the header entirely and is only for diagnosing. The policy allows scripts and
+  styles from the site itself plus YouTube (lesson videos) and the bunny.net fonts; images from the
+  site and YouTube thumbnails only, so **a picture linked from another website inside lesson notes
+  is not shown** (upload nothing external; notes may contain headings, lists, bold and links).
 - **`HSTS_MAX_AGE`**: leave as it is. A blank value also means one year (31536000 seconds), so
   blanking it does not switch HSTS off.
 
@@ -718,6 +735,17 @@ Build the new zip (section 2) and keep the previous zip. Then, on the server, fr
    ```
    php artisan migrate --force
    ```
+
+   **Once, when updating to the Phase 7 release** (the one that introduces the Content-Security-Policy),
+   also shrink the department logos uploaded earlier. New uploads are already resized (PNG, at most
+   600 px on the long side); this converts the old ones and is safe to repeat:
+
+   ```
+   php artisan lms:reencode-logos
+   ```
+
+   Add `--dry-run` first to see what it would change. A logo whose file is missing or unreadable is
+   reported and left as it was.
 
 5. Refresh the caches:
 

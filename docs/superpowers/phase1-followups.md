@@ -249,3 +249,12 @@ The operator guide is `docs/deploy.md`; these are the decisions behind it.
 - A load check of the lesson-player heartbeats and of certificate issue under many students at once (spec §17).
 - Extra permission tests across roles and departments (spec §17).
 - A Content-Security-Policy; re-encoding uploaded department logos (covers already are); pruning unused mPDF fonts from the release zip.
+
+## Phase 7 decisions (production hardening)
+
+- **Content-Security-Policy, enforced by default** (`CSP_MODE` = enforce | report | off). It keeps `'unsafe-eval'` in `script-src` because Alpine's standard build compiles the expressions in `x-data`/`x-on` with `new Function`; the CSP build of Alpine would need every expression rewritten as registered components. It keeps `'unsafe-inline'` in `style-src` for `style=""` attributes (progress bars, preview scaling) and the generated theme `<style>`. Both are accepted because every inline script needs the per-request nonce, inline event handlers are gone (delegated `data-confirm` / `data-autosubmit` / `data-navigate` in `data-actions.js`), `object-src 'none'`, `base-uri`/`form-action`/`frame-ancestors` are `'self'`, so injected script cannot run even if markup is injected. Browser pass on a scratch database found no violation on the checked screens (see the Task 8 report); the certificate designer's blob: PDF tab opens in Chrome under `object-src 'none'`.
+- **Known effect:** images linked from other sites in lesson notes are blocked by `img-src` (notes have no image upload; the hint lists headings, lists, bold and links).
+- **Department logos:** re-encoded to PNG, longest side 600 px, stored as `departments/<uuid>.png`; `php artisan lms:reencode-logos` converts older logos once after updating.
+- **Slim fonts:** `lms:package --slim-fonts` is opt-in, only when all student names are Latin or Devanagari; the default zip keeps every font.
+- **Load numbers** in `docs/deploy.md` section 12 were measured per request on Windows `artisan serve` (one request at a time, no OPcache); re-measure on the real host with `lms:load-fixture` and `tools/loadtest/run.php`.
+- **Still manual before go-live:** the browser pass was Chrome only; check the certificate preview tab and lesson full screen in Edge, Firefox and Safari on the real host.
