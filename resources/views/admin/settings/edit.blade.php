@@ -51,5 +51,8 @@
                 </div>
             @endif
         </div>
+        @if (isset($health) && auth()->user()?->isSuperAdmin())
+            @include('admin.settings._health')
+        @endif
     </div>
 </x-app-layout>

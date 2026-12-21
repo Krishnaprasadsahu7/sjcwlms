@@ -1,0 +1,57 @@
+# Layout C (last resort): the whole app sits in public_html, at the domain root only.
+# (For a subfolder install use layout B into public_html/<folder>; see docs/deploy.md.)
+# Copy this file to the app root (next to artisan) and name it .htaccess.
+# It refuses everything that is not meant for the web and sends the rest into public/.
+# Set APP_URL in .env to the public address (without /public).
+# Afterwards check that https://<site>/.env and https://<site>/storage/app/backups/ answer 403 or 404.
+# If the site answers 500 straight away, the host forbids "Options" here: delete the next line.
+
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Certificate checks (Let's Encrypt, AutoSSL) read .well-known from the app root.
+    RewriteRule ^\.well-known/ - [L]
+
+    # Dotfiles and dot-folders (.env, .env.*, .git, .htaccess ...).
+    RewriteRule (^|/)\.(?!well-known(/|$)) - [F,L]
+
+    # Code, data and tool folders: 403.
+    RewriteRule ^(app|bootstrap|config|database|deploy|docs|lang|resources|routes|storage|tests|vendor)(/|$) - [F,L]
+
+    # Root files that are not for the web: 403.
+    RewriteRule ^(artisan|VERSION|auth\.json|composer\.(json|lock)|package(-lock)?\.json|phpunit\.xml|vite\.config\.js|tailwind\.config\.js|postcss\.config\.js|README\.md)$ - [F,L]
+
+    # Drop trailing slashes here, before the rewrite into public/, so redirects never show /public.
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteCond %{REQUEST_URI} (.+)/$
+    # Never for //host/ or /\host/: the Location would be protocol-relative (an open redirect on some servers).
+    RewriteCond %{REQUEST_URI} !^/[/\\]
+    RewriteRule ^ %1 [L,R=301]
+
+    # Everything else is served from public/ (Laravel's own public/.htaccess takes over there).
+    RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>
+
+# Without mod_rewrite the rules above do nothing and the whole app would be readable: refuse everything.
+<IfModule !mod_rewrite.c>
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</IfModule>
+
+# Second line of defence, in every folder: dotfiles, dumps, logs, archives and tool files.
+<FilesMatch "(^\.|\.(sql|gz|log|sqlite|zip)$|^(artisan|VERSION|auth\.json|phpunit\.xml|composer\.(json|lock)|package(-lock)?\.json)$)">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>

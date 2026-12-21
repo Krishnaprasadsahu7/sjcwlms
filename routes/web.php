@@ -1,6 +1,5 @@
 <?php
 
-use App\Enums\Role;
 use App\Http\Controllers\Admin\AppearanceController;
 use App\Http\Controllers\Admin\AppearancePreviewController;
 use App\Http\Controllers\Admin\ApprovalController;
@@ -23,8 +22,10 @@ use App\Http\Controllers\Admin\StudentController;
 use App\Http\Controllers\Admin\StudentImportController;
 use App\Http\Controllers\Admin\TemplateAssetController;
 use App\Http\Controllers\BrandingAssetController;
+use App\Http\Controllers\DashboardRedirectController;
 use App\Http\Controllers\LessonNotesController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\PublicMediaController;
 use App\Http\Controllers\Student\CatalogueController;
 use App\Http\Controllers\Student\CertificateController as StudentCertificateController;
 use App\Http\Controllers\Student\EnrollmentController;
@@ -34,9 +35,7 @@ use App\Http\Controllers\ThemeCssController;
 use App\Http\Controllers\VerifyController;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', function () {
-    return view('welcome');
-});
+Route::view('/', 'welcome')->name('home');
 
 // Live theme stylesheet: public, no session or cookies, outside every throttle; long-cached only for ?v=live version id&h=content hash.
 Route::get('/theme.css', ThemeCssController::class)->withoutMiddleware('web')->name('theme.css');
@@ -45,6 +44,10 @@ Route::get('/theme.css', ThemeCssController::class)->withoutMiddleware('web')->n
 Route::get('/branding/{file}', [BrandingAssetController::class, 'show'])->withoutMiddleware('web')
     ->where('file', BrandingAssetController::FILE_PATTERN)->name('branding.show');
 
+// Course covers and department logos (public disk): no session or cookies, no storage:link; only the names the app writes.
+Route::get('/media/{path}', PublicMediaController::class)->withoutMiddleware('web')
+    ->where('path', '.*')->name('media.show');
+
 // Public certificate verification: no login, noindex pages, 30 checks a minute per IP.
 Route::middleware('throttle:verify')->group(function () {
     Route::get('/verify', [VerifyController::class, 'index'])->name('verify.index');
@@ -52,9 +55,7 @@ Route::middleware('throttle:verify')->group(function () {
     Route::get('/verify/{code}', [VerifyController::class, 'show'])->where('code', '.+')->name('verify.show');
 });
 
-Route::get('/dashboard', function () {
-    return redirect(auth()->user()->role === Role::Student ? '/student' : '/admin');
-})->middleware('auth')->name('dashboard');
+Route::get('/dashboard', DashboardRedirectController::class)->middleware('auth')->name('dashboard');
 
 Route::middleware(['auth', 'role:super_admin,dept_admin,faculty'])
     ->prefix('admin')->name('admin.')->group(function () {

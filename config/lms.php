@@ -3,4 +3,19 @@
 return [
     // Timezone for scheduled jobs (queue worker, video re-check, weekly summary).
     'schedule_timezone' => env('SCHEDULE_TIMEZONE', 'Asia/Kolkata'),
+
+    // Proxies whose X-Forwarded-* headers are believed: null = none (the default), '*' = the
+    // calling proxy whatever its IP (Cloudflare, a load balancer), or a list of IPs/CIDRs.
+    'trusted_proxies' => (static function (?string $raw): array|string|null {
+        $raw = trim((string) $raw);
+        if ($raw === '*') {
+            return '*';
+        }
+        $list = array_values(array_filter(array_map('trim', explode(',', $raw)), fn (string $ip) => $ip !== ''));
+
+        return $list === [] ? null : $list;
+    })(env('TRUSTED_PROXIES')),
+
+    // Strict-Transport-Security max-age in seconds (sent only over HTTPS in production). Blank = one year.
+    'hsts_max_age' => (static fn (mixed $raw): int => trim((string) $raw) === '' ? 31536000 : (int) $raw)(env('HSTS_MAX_AGE')),
 ];

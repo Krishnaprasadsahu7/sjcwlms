@@ -32,7 +32,7 @@
                         <td>
                             <div class="flex items-center gap-3">
                                 @if ($course->cover_path)
-                                    <img src="{{ asset('storage/'.$course->cover_path) }}" alt="" class="h-10 w-16 rounded-lg object-cover ring-1 ring-slate-200">
+                                    <img src="{{ \App\Support\PublicMedia::url($course->cover_path) }}" alt="" class="h-10 w-16 rounded-lg object-cover ring-1 ring-slate-200">
                                 @else
                                     <span class="tile-violet h-10 w-10"><x-icon name="book" class="h-5 w-5" /></span>
                                 @endif

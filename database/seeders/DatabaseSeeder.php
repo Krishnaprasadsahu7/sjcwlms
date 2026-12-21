@@ -16,12 +16,32 @@ use App\Models\User;
 use App\Support\Certificates\DefaultLayout;
 use App\Support\Settings;
 use Illuminate\Database\Seeder;
+use RuntimeException;
 
-/** Manual/test-only dataset: run with `php artisan migrate:fresh --seed`. */
+/**
+ * Manual/test-only sample data (a super admin and staff with the password "password", two departments,
+ * ten students, courses): run with `php artisan migrate:fresh --seed`. It refuses to run in production,
+ * with no override; a live install gets its first super admin from `php artisan lms:create-admin`.
+ * Any new seeder must call DatabaseSeeder::refuses(app()->environment()) first and stop when it is true.
+ */
 class DatabaseSeeder extends Seeder
 {
+    public const REFUSAL = 'Sample data is for development only. Refusing to seed a production database.';
+
+    /** True when sample data must not be written in this environment (only production). */
+    public static function refuses(string $environment): bool
+    {
+        return $environment === 'production';
+    }
+
     public function run(): void
     {
+        if (self::refuses(app()->environment())) {
+            $this->command?->error(self::REFUSAL);
+
+            throw new RuntimeException(self::REFUSAL);
+        }
+
         Settings::set('college_name', 'College LMS');
         Settings::set('signup_enabled', true);
         Settings::set('allowed_email_domains', ['college.test']);
@@ -111,13 +131,13 @@ class DatabaseSeeder extends Seeder
             'video_duration_seconds' => 672,
         ]);
         $this->lesson($pharmacology, 3, 'Routes of administration (notes)', [
-            'notes_text' => "## Routes of administration
+            'notes_text' => '## Routes of administration
 
 - **Oral**: convenient, but subject to first-pass metabolism.
 - **Intravenous**: 100% bioavailability, fastest onset.
 - **Topical**: local effect, minimal systemic exposure.
 
-Read the notes, then press **Mark as read**.",
+Read the notes, then press **Mark as read**.',
         ]);
         $pharmacology->faculty()->syncWithoutDetaching([User::where('email', 'pharm.faculty@college.test')->value('id')]);
 
@@ -126,9 +146,9 @@ Read the notes, then press **Mark as read**.",
             'status' => CourseStatus::Draft,
         ]);
         $this->lesson($anatomy, 1, 'Body systems overview', [
-            'notes_text' => "## Body systems
+            'notes_text' => '## Body systems
 
-The body is organised into systems such as the skeletal, muscular and nervous systems.",
+The body is organised into systems such as the skeletal, muscular and nervous systems.',
         ]);
 
         $pharmacology->update(['pass_percent' => 50, 'show_answers' => 'after_attempt']);
