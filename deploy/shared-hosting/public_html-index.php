@@ -18,6 +18,13 @@ define('LARAVEL_START', microtime(true));
 // The app folder (the one that holds artisan, vendor/ and storage/). Edit this line only.
 $appBase = dirname(__DIR__).'/college-lms';
 
+if (! is_file($appBase.'/vendor/autoload.php')) {
+    http_response_code(500);
+    header('Content-Type: text/plain; charset=utf-8');
+    echo "The app folder was not found. Edit the \$appBase line in public_html/index.php so it points at the folder that holds artisan and vendor/.\n";
+    exit(1);
+}
+
 // Determine if the application is in maintenance mode...
 if (file_exists($maintenance = $appBase.'/storage/framework/maintenance.php')) {
     require $maintenance;

@@ -4,7 +4,12 @@
 #   lms.example.edu          -> the site's domain (also APP_URL=https://lms.example.edu in .env)
 #   /var/www/college-lms     -> the app folder (the one that holds artisan)
 #   php8.3-fpm.sock          -> your PHP-FPM socket (or 127.0.0.1:9000)
-# Certificates: certbot certonly --webroot -w /var/www/college-lms/public -d lms.example.edu
+#
+# First run (nginx refuses to start while the certificate files below do not exist yet):
+#   1. Enable only the port 80 server block (comment out the 443 block), then: nginx -t && systemctl reload nginx
+#   2. certbot certonly --webroot -w /var/www/college-lms/public -d lms.example.edu
+#   3. Uncomment the 443 block, then: nginx -t && systemctl reload nginx
+#   Renewals (certbot renew) use the same webroot and need no change here.
 
 # HTTP: only certificate challenges, everything else goes to HTTPS.
 server {

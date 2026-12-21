@@ -63,8 +63,12 @@ class ReleaseManifest
         if ($path === '') {
             return false;
         }
-        // Any .env file anywhere, except the two committed templates.
-        if (($name === '.env' || str_starts_with($name, '.env.')) && ! in_array($path, ['.env.example', '.env.production.example'], true)) {
+        // Any .env* file anywhere (.env, .env.production, .envrc ...), except the two committed templates.
+        if (str_starts_with($name, '.env') && ! in_array($path, ['.env.example', '.env.production.example'], true)) {
+            return false;
+        }
+        // Composer credentials.
+        if ($name === 'auth.json') {
             return false;
         }
         if (str_ends_with($name, '.log') || in_array($name, ['.DS_Store', 'Thumbs.db'], true)) {

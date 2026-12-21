@@ -1,6 +1,8 @@
 <?php
 
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Str;
 
 /** @return list<string> the PCRE patterns of the RewriteRules that answer 403 */
 function rootHtaccessDenyPatterns(): array
@@ -71,6 +73,78 @@ it('rewrites everything else into public/', function () {
         ->toContain('.env');
 });
 
+function rootHtaccess(): string
+{
+    return (string) file_get_contents(base_path('deploy/shared-hosting/root.htaccess'));
+}
+
+it('fails closed when mod_rewrite is missing', function () {
+    expect(preg_match('/<IfModule !mod_rewrite\.c>(.*?)\n<\/IfModule>/s', rootHtaccess(), $m))->toBe(1)
+        ->and($m[1])->toContain('Require all denied')
+        ->toContain('Deny from all');
+});
+
+it('denies secret and data file names even without the rewrite rules', function (string $name, bool $denied) {
+    expect(preg_match('/<FilesMatch "([^"]+)">/', rootHtaccess(), $m))->toBe(1)
+        ->and(preg_match('#'.$m[1].'#', $name))->toBe($denied ? 1 : 0);
+})->with([
+    ['.env', true],
+    ['.env.production', true],
+    ['.git', true],
+    ['.htpasswd', true],
+    ['db-2026-12-21.sql.gz', true],
+    ['db.sql', true],
+    ['laravel.log', true],
+    ['database.sqlite', true],
+    ['storage-2026.zip', true],
+    ['phpunit.xml', true],
+    ['auth.json', true],
+    ['composer.json', true],
+    ['composer.lock', true],
+    ['package.json', true],
+    ['artisan', true],
+    ['VERSION', true],
+    ['index.php', false],
+    ['app-abc.js', false],
+    ['app-abc.css', false],
+    ['manifest.json', false],
+    ['GreatVibes-Regular.ttf', false],
+]);
+
+it('serves .well-known from the app root before the catch-all', function () {
+    $htaccess = rootHtaccess();
+    $wellKnown = strpos($htaccess, 'RewriteRule ^\.well-known/ - [L]');
+
+    expect($wellKnown)->not->toBeFalse()
+        ->and($wellKnown)->toBeLessThan(strpos($htaccess, 'RewriteRule ^(.*)$ public/$1 [L]'));
+});
+
+it('redirects trailing slashes at the root so /public never leaks', function () {
+    $htaccess = rootHtaccess();
+    $redirect = strpos($htaccess, 'RewriteRule ^ %1 [L,R=301]');
+
+    expect($htaccess)->toContain('RewriteCond %{REQUEST_FILENAME} !-d')
+        ->toContain('RewriteCond %{REQUEST_URI} (.+)/$')
+        ->and($redirect)->not->toBeFalse()
+        ->and($redirect)->toBeLessThan(strpos($htaccess, 'RewriteRule ^(.*)$ public/$1 [L]'));
+});
+
+it('tells the operator to fix $appBase when the app is not found, without printing paths', function () {
+    $dir = sys_get_temp_dir().DIRECTORY_SEPARATOR.'lms-shim-'.Str::random(8);
+    File::ensureDirectoryExists($dir.'/public_html');
+    copy(base_path('deploy/shared-hosting/public_html-index.php'), $dir.'/public_html/index.php');
+
+    try {
+        $result = Process::run([PHP_BINARY, $dir.'/public_html/index.php']);
+    } finally {
+        File::deleteDirectory($dir);
+    }
+
+    expect($result->output())->toContain('$appBase')
+        ->not->toContain(basename($dir))
+        ->not->toContain('college-lms/vendor');
+});
+
 it('ships a valid public_html index shim', function () {
     $file = base_path('deploy/shared-hosting/public_html-index.php');
     $php = (string) file_get_contents($file);
@@ -81,6 +155,7 @@ it('ships a valid public_html index shim', function () {
     expect($php)->toContain('$app->usePublicPath(__DIR__)')
         ->toContain("\$appBase = dirname(__DIR__).'/college-lms';")
         ->toContain("require \$appBase.'/vendor/autoload.php'")
+        ->toContain("is_file(\$appBase.'/vendor/autoload.php')")
         ->toContain("require_once \$appBase.'/bootstrap/app.php'")
         ->toContain("\$appBase.'/storage/framework/maintenance.php'")
         ->and(preg_match_all('/\$appBase\s*=(?!=)/', $php))->toBe(1)
@@ -98,5 +173,7 @@ it('ships an nginx example for Laravel', function () {
         ->toContain('deny all;')
         ->toContain('fastcgi_pass')
         ->toContain('listen 443 ssl')
-        ->toContain('return 301 https://');
+        ->toContain('return 301 https://')
+        ->toContain('certbot certonly --webroot')
+        ->and(strpos($conf, 'First run'))->toBeLessThan(strpos($conf, 'server {'));
 });
