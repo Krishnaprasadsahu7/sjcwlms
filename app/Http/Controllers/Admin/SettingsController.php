@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Support\Audit;
+use App\Support\Health\HealthCheck;
 use App\Support\Settings;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -31,6 +32,7 @@ class SettingsController extends Controller
                 || (str_starts_with((string) config('app.url'), 'http://') && ! app()->environment('local')),
             'failed_emails' => DB::table('failed_jobs')->count(),
             'domains' => implode("\n", (array) Settings::get('allowed_email_domains')),
+            'health' => app(HealthCheck::class)->run('web'),
         ]);
     }
 

@@ -8,6 +8,10 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
+// Scheduler heartbeat: first, so it runs before the queue worker below; lms:doctor and the
+// System health card read the file it writes to tell whether cron is running.
+Schedule::command('lms:heartbeat')->everyMinute();
+
 // One cron line (`schedule:run`) drives everything; the database queue is drained every minute.
 Schedule::command('queue:work --stop-when-empty --max-time=50 --tries=5 --backoff=60,300,900')
     ->everyMinute()
