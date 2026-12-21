@@ -9,6 +9,7 @@ use App\Support\SettingsStore;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
@@ -30,6 +31,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // migrate:fresh, migrate:refresh, migrate:reset and db:wipe refuse to run on a live database.
+        DB::prohibitDestructiveCommands($this->app->isProduction());
+
         // Lesson player heartbeats: one every few seconds is plenty; this stops floods.
         RateLimiter::for('heartbeat', fn (Request $r) => Limit::perMinute(30)->by($r->user()->id));
 
