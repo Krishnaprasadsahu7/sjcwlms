@@ -36,6 +36,31 @@ return [
     ],
 
     /*
+    | Folders mPDF reads font files from. null (the default) means mPDF's own ttfonts folder plus
+    | resources/fonts. Tests point it at a folder holding only 'slim_font_files'.
+    */
+    'font_dirs' => null,
+
+    /*
+    | The files of vendor/mpdf/mpdf/ttfonts a slim release zip (lms:package --slim-fonts) keeps.
+    | Written out in full: the fonts in 'fonts' (all four styles each) plus whatever mPDF itself loads.
+    */
+    'slim_font_files' => [
+        'DejaVuSans.ttf',
+        'DejaVuSans-Bold.ttf',
+        'DejaVuSans-Oblique.ttf',
+        'DejaVuSans-BoldOblique.ttf',
+        'DejaVuSerif.ttf',
+        'DejaVuSerif-Bold.ttf',
+        'DejaVuSerif-Italic.ttf',
+        'DejaVuSerif-BoldItalic.ttf',
+        'FreeSans.ttf',
+        'FreeSansBold.ttf',
+        'FreeSansOblique.ttf',
+        'FreeSansBoldOblique.ttf',
+    ],
+
+    /*
     | The sample student used for template previews (dates are always today's).
     */
     'sample' => [

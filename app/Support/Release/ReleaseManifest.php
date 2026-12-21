@@ -18,7 +18,7 @@ class ReleaseManifest
     /** Folders at the app root that never ship (developer tools, tests, VCS, IDEs, old builds). */
     private const EXCLUDED_DIRS = [
         '.git', '.github', 'node_modules', 'tests', '.superpowers', 'docs/superpowers', 'dist',
-        '.idea', '.vscode', '.fleet', '.nova', '.zed', '.phpunit.cache', 'public/storage',
+        'tools', '.idea', '.vscode', '.fleet', '.nova', '.zed', '.phpunit.cache', 'public/storage',
     ];
 
     /** Single files at the app root that never ship. */
@@ -55,7 +55,10 @@ class ReleaseManifest
         ];
     }
 
-    public static function includes(string $relativePath): bool
+    /** mPDF's bundled fonts; a slim zip keeps only config('certificates.slim_font_files') of them. */
+    private const MPDF_FONT_DIR = 'vendor/mpdf/mpdf/ttfonts/';
+
+    public static function includes(string $relativePath, bool $slimFonts = false): bool
     {
         $path = self::normalise($relativePath);
         $name = basename($path);
@@ -75,6 +78,9 @@ class ReleaseManifest
             return false;
         }
         if (in_array($path, self::EXCLUDED_FILES, true) || self::underExcludedDir($path)) {
+            return false;
+        }
+        if ($slimFonts && str_starts_with($path, self::MPDF_FONT_DIR) && ! in_array(substr($path, strlen(self::MPDF_FONT_DIR)), config('certificates.slim_font_files'), true)) {
             return false;
         }
         if (str_starts_with($path, 'storage/')) {
@@ -99,19 +105,19 @@ class ReleaseManifest
      *
      * @return array<string, string>
      */
-    public static function files(string $root): array
+    public static function files(string $root, bool $slimFonts = false): array
     {
         $root = rtrim(str_replace('\\', '/', $root), '/');
         $prefix = strlen($root) + 1;
         $relative = fn (SplFileInfo $file): string => substr(str_replace('\\', '/', $file->getPathname()), $prefix);
 
         $directories = new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS);
-        $filter = new RecursiveCallbackFilterIterator($directories, function (SplFileInfo $file) use ($relative) {
+        $filter = new RecursiveCallbackFilterIterator($directories, function (SplFileInfo $file) use ($relative, $slimFonts) {
             if ($file->isLink()) {
                 return false;
             }
 
-            return $file->isDir() ? self::descendsInto($relative($file)) : self::includes($relative($file));
+            return $file->isDir() ? self::descendsInto($relative($file)) : self::includes($relative($file), $slimFonts);
         });
 
         $files = [];

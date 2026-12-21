@@ -19,6 +19,7 @@ class PackageRelease extends Command
     protected $signature = 'lms:package
         {--output=dist : Folder for the zip (relative to the app root unless absolute)}
         {--skip-build : Do not run composer install and npm build in the export}
+        {--slim-fonts : Keep only the fonts certificates need (Latin and Devanagari); a much smaller zip}
         {--source= : Package this folder instead of a git export (tests only; implies --skip-build)}';
 
     protected $description = 'Build the release zip for upload to a server without Node or Composer';
@@ -127,7 +128,8 @@ class PackageRelease extends Command
 
     private function package(string $root, string $version): int
     {
-        $files = ReleaseManifest::files($root);
+        $slim = (bool) $this->option('slim-fonts');
+        $files = ReleaseManifest::files($root, $slim);
         $present = array_merge(array_keys($files), ['VERSION']);
         $missing = array_values(array_diff(ReleaseManifest::requiredEntries(), $present));
         if ($missing !== []) {
@@ -152,6 +154,11 @@ class PackageRelease extends Command
         $this->info("Package: {$zipPath}");
         $this->line('Version: '.$version);
         $this->line(sprintf('Size: %.1f MB, %d files', filesize($zipPath) / 1048576, count($entries)));
+        if ($slim) {
+            $saved = array_sum(array_map('filesize', array_diff_key(ReleaseManifest::files($root), $files)));
+            $this->line(sprintf('Slim fonts: %.1f MB of fonts left out.', $saved / 1048576));
+            $this->warn('Slim fonts: certificates show Latin and Devanagari text only; other scripts print as blank boxes.');
+        }
 
         return self::SUCCESS;
     }
