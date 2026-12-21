@@ -2,6 +2,7 @@
 
 namespace App\Services\Backup;
 
+use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 
 class BackupManager
@@ -16,6 +17,7 @@ class BackupManager
     public function run(?string $path = null, bool $dbOnly = false, bool $filesOnly = false, ?int $keep = null): array
     {
         $path = rtrim($path ?? (string) config('backup.path'), '/\\');
+        $this->refuseInsideDisks($path);
         if (! is_dir($path) && ! @mkdir($path, 0750, true) && ! is_dir($path)) {
             throw new RuntimeException('Could not create the backup folder.');
         }
@@ -46,21 +48,25 @@ class BackupManager
         return $result;
     }
 
-    /** Keeps the newest $keep stamps; deletes only files named like our own backups. Returns files deleted. */
+    /**
+     * Keeps the newest $keep database dumps and, counted separately, the newest $keep file archives, so
+     * a run of --files-only backups can never push out the last database dump. Deletes only files named like
+     * our own backups. Returns the number of files deleted.
+     */
     public function prune(string $path, int $keep): int
     {
         $keep = max(1, $keep);
-        $byStamp = [];
+        $byKind = [];
         foreach (scandir($path) ?: [] as $name) {
             if (preg_match(self::PATTERN, $name, $m) && is_file($path.DIRECTORY_SEPARATOR.$name)) {
-                $byStamp[$m[1]][] = $name;
+                $byKind[$m[2]][$m[1]] = $name;
             }
         }
-        krsort($byStamp, SORT_STRING);
 
         $deleted = 0;
-        foreach (array_slice($byStamp, $keep, null, true) as $names) {
-            foreach ($names as $name) {
+        foreach ($byKind as $names) {
+            krsort($names, SORT_STRING);
+            foreach (array_slice($names, $keep) as $name) {
                 if (@unlink($path.DIRECTORY_SEPARATOR.$name)) {
                     $deleted++;
                 }
@@ -93,5 +99,17 @@ class BackupManager
         $files = $path.DIRECTORY_SEPARATOR."lms-backup-{$stamp}-files.zip";
 
         return ['stamp' => $stamp, 'db' => $db, 'files' => is_file($files) ? $files : null, 'at' => (int) filemtime($db)];
+    }
+
+    /** A backup folder inside a storage disk would be served (public) or zipped into every later backup. */
+    private function refuseInsideDisks(string $path): void
+    {
+        $target = StorageArchiver::normalise($path);
+        foreach (['local', 'public'] as $disk) {
+            $root = StorageArchiver::normalise(Storage::disk($disk)->path(''));
+            if ($root !== '' && StorageArchiver::inside($target, $root)) {
+                throw new RuntimeException("The backup folder can't be inside the '{$disk}' storage disk (".$root.'); choose a folder outside storage/app/private and storage/app/public.');
+            }
+        }
     }
 }

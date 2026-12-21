@@ -17,7 +17,7 @@ class DatabaseDumper
 
     private const MAX_BYTES = 1_048_576;
 
-    private const BINARY_TYPES = ['binary', 'varbinary', 'tinyblob', 'blob', 'mediumblob', 'longblob', 'bit',
+    private const BINARY_TYPES = ['binary', 'varbinary', 'tinyblob', 'blob', 'mediumblob', 'longblob',
         'geometry', 'point', 'linestring', 'polygon', 'multipoint', 'multilinestring', 'multipolygon',
         'geometrycollection', 'geomcollection'];
 
@@ -32,21 +32,40 @@ class DatabaseDumper
         set_time_limit(0);
         $pdo = $db->getPdo();
         $part = $gzPath.'.part';
-        $fp = gzopen($part, 'wb6');
-        if ($fp === false) {
-            throw new RuntimeException('Could not write '.basename($part).'.');
-        }
-
-        // Read TIMESTAMP values in UTC, matching the `SET time_zone` the dump replays with.
-        $originalZone = $pdo->query('SELECT @@session.time_zone')->fetchColumn();
-        $pdo->exec("SET time_zone = '+00:00'");
+        $fp = null;
+        $originalZone = null;
+        $ownTransaction = false;
 
         try {
+            // PDO::quote() escapes with backslashes only while NO_BACKSLASH_ESCAPES is off; the dump replays with a
+            // sql_mode that has it off, so a dump taken with it on would corrupt every backslash. Refuse instead.
+            $sqlMode = (string) $pdo->query('SELECT @@session.sql_mode')->fetchColumn();
+            if (str_contains(strtoupper($sqlMode), 'NO_BACKSLASH_ESCAPES')) {
+                throw new RuntimeException('The database session uses NO_BACKSLASH_ESCAPES; remove it from sql_mode to back up.');
+            }
+
+            // Read TIMESTAMP values in UTC, matching the `SET time_zone` the dump replays with.
+            $originalZone = (string) $pdo->query('SELECT @@session.time_zone')->fetchColumn();
+            $pdo->exec("SET time_zone = '+00:00'");
+
+            // One consistent view of every table (InnoDB), unless the caller already holds a transaction.
+            if ($db->transactionLevel() === 0 && ! $pdo->inTransaction()) {
+                $pdo->exec('START TRANSACTION WITH CONSISTENT SNAPSHOT');
+                $ownTransaction = true;
+            }
+
+            $fp = gzopen($part, 'wb6');
+            if ($fp === false) {
+                $fp = null;
+                throw new RuntimeException('Could not write '.basename($part).'.');
+            }
+
             $result = $this->write($pdo, $fp);
-            if (gzclose($fp) === false) {
+            $handle = $fp;
+            $fp = null;
+            if (gzclose($handle) === false) {
                 throw new RuntimeException('Could not finish '.basename($part).'.');
             }
-            $fp = null;
             if (! rename($part, $gzPath)) {
                 throw new RuntimeException('Could not rename '.basename($part).'.');
             }
@@ -60,7 +79,12 @@ class DatabaseDumper
 
             throw $e;
         } finally {
-            $pdo->exec('SET time_zone = '.$pdo->quote((string) $originalZone));
+            if ($ownTransaction) {
+                $pdo->exec('COMMIT'); // read-only; just ends the snapshot
+            }
+            if ($originalZone !== null) {
+                $pdo->exec('SET time_zone = '.$pdo->quote($originalZone));
+            }
         }
     }
 
@@ -118,28 +142,38 @@ class DatabaseDumper
     {
         $columns = [];
         foreach ($pdo->query('SHOW COLUMNS FROM '.$this->id($table))->fetchAll(PDO::FETCH_ASSOC) as $column) {
-            $baseType = strtolower(preg_replace('/[\s(].*$/s', '', $column['Type']));
-            $columns[$column['Field']] = in_array($baseType, self::BINARY_TYPES, true);
+            if (str_contains(strtoupper((string) $column['Extra']), 'GENERATED')) {
+                continue; // generated columns are recomputed by the server and can't be inserted
+            }
+            $columns[$column['Field']] = strtolower((string) preg_replace('/[\s(].*$/s', '', $column['Type']));
         }
-        $binary = array_values($columns);
-        $prefix = 'INSERT INTO '.$this->id($table).' ('.implode(', ', array_map($this->id(...), array_keys($columns))).') VALUES ';
+        if ($columns === []) {
+            return 0;
+        }
+        $types = array_values($columns);
+        $list = implode(', ', array_map($this->id(...), array_keys($columns)));
+        $prefix = 'INSERT INTO '.$this->id($table).' ('.$list.') VALUES ';
 
-        $statement = $pdo->prepare('SELECT * FROM '.$this->id($table), [PDO::MYSQL_ATTR_USE_BUFFERED_QUERY => false]);
-        $statement->execute();
+        // Unbuffered, so rows stream from the server instead of being loaded into PHP memory all at once.
+        // pdo_mysql only honours this as a connection attribute (not as a prepare() option).
+        $wasBuffered = $pdo->getAttribute(PDO::MYSQL_ATTR_USE_BUFFERED_QUERY);
+        $pdo->setAttribute(PDO::MYSQL_ATTR_USE_BUFFERED_QUERY, false);
 
         $count = 0;
         $batch = [];
         $bytes = 0;
+        $statement = null;
         try {
+            $statement = $pdo->prepare('SELECT '.$list.' FROM '.$this->id($table));
+            $statement->execute();
+
             while (($row = $statement->fetch(PDO::FETCH_NUM)) !== false) {
+                if ($count === 0) {
+                    $this->streaming($pdo);
+                }
                 $values = [];
                 foreach ($row as $i => $value) {
-                    $values[] = match (true) {
-                        $value === null => 'NULL',
-                        $binary[$i] => $value === '' ? "''" : '0x'.bin2hex((string) $value),
-                        is_int($value) => (string) $value,
-                        default => $pdo->quote((string) $value),
-                    };
+                    $values[] = $this->literal($pdo, $types[$i], $value);
                 }
                 $tuple = '('.implode(',', $values).')';
                 $batch[] = $tuple;
@@ -153,7 +187,8 @@ class DatabaseDumper
                 }
             }
         } finally {
-            $statement->closeCursor();
+            $statement?->closeCursor();
+            $pdo->setAttribute(PDO::MYSQL_ATTR_USE_BUFFERED_QUERY, $wasBuffered);
         }
 
         if ($batch !== []) {
@@ -165,6 +200,35 @@ class DatabaseDumper
 
         return $count;
     }
+
+    private function literal(PDO $pdo, string $type, mixed $value): string
+    {
+        if ($value === null) {
+            return 'NULL';
+        }
+        if ($type === 'bit') {
+            // The binary protocol returns BIT as an integer, the text protocol as raw bytes.
+            return is_int($value) ? (string) $value : ($value === '' ? "''" : '0x'.bin2hex($value));
+        }
+        if (in_array($type, self::BINARY_TYPES, true)) {
+            return $value === '' ? "''" : '0x'.bin2hex((string) $value);
+        }
+        if (is_int($value)) {
+            return (string) $value;
+        }
+        if (is_float($value)) {
+            // 17 significant digits round-trip every double exactly, whatever `precision` is set to.
+            return sprintf('%.17G', $value);
+        }
+        if (is_bool($value)) {
+            return $value ? '1' : '0';
+        }
+
+        return $pdo->quote((string) $value);
+    }
+
+    /** Called once per table, while the unbuffered result is open (a seam for tests). */
+    protected function streaming(PDO $pdo): void {}
 
     private function id(string $name): string
     {

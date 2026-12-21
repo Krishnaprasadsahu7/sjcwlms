@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Services\Backup\BackupManager;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
@@ -44,8 +45,10 @@ class Backup extends Command
                 $keep === null ? null : (int) $keep,
             );
         } catch (Throwable $e) {
-            report($e);
-            $this->error('Backup failed: '.$this->safeMessage($e));
+            $message = $this->safeMessage($e);
+            // Log the masked text only: the raw exception could carry credentials from a driver message.
+            Log::error('lms:backup failed: '.$message, ['exception' => $e::class, 'at' => $e->getFile().':'.$e->getLine()]);
+            $this->error('Backup failed: '.$message);
 
             return self::FAILURE;
         }

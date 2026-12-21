@@ -13,7 +13,7 @@ use ZipArchive;
 
 /**
  * Zips the private (`local`) and `public` storage disks under `private/` and `public/` entry prefixes.
- * `.gitignore` files and anything inside the backup folder are left out.
+ * `.gitignore` files, the folder the archive is written to and config('backup.path') are left out.
  */
 class StorageArchiver
 {
@@ -31,7 +31,10 @@ class StorageArchiver
 
         set_time_limit(0);
         $part = $zipPath.'.part';
-        $backupRoot = $this->normalise((string) config('backup.path'));
+        $excluded = array_values(array_filter(array_unique([
+            self::normalise(dirname($zipPath)),
+            self::normalise((string) config('backup.path')),
+        ])));
         $zip = new ZipArchive;
         if ($zip->open($part, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
             throw new RuntimeException('Could not create '.basename($part).'.');
@@ -44,7 +47,7 @@ class StorageArchiver
                 if (! is_dir($root)) {
                     continue;
                 }
-                $rootNorm = rtrim($this->normalise($root), '/').'/';
+                $rootNorm = rtrim(self::normalise($root), '/').'/';
 
                 $iterator = new RecursiveIteratorIterator(
                     new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS),
@@ -54,9 +57,11 @@ class StorageArchiver
                     if (! $file->isFile() || $file->getFilename() === '.gitignore') {
                         continue;
                     }
-                    $full = $this->normalise($file->getPathname());
-                    if ($backupRoot !== '' && str_starts_with($full, rtrim($backupRoot, '/').'/')) {
-                        continue;
+                    $full = self::normalise($file->getPathname());
+                    foreach ($excluded as $folder) {
+                        if (self::inside($full, $folder)) {
+                            continue 2;
+                        }
                     }
                     if (! $zip->addFile($file->getPathname(), $prefix.'/'.substr($full, strlen($rootNorm)))) {
                         throw new RuntimeException('Could not add a file to the archive.');
@@ -89,10 +94,35 @@ class StorageArchiver
         return ['files' => $files, 'bytes' => $bytes];
     }
 
-    private function normalise(string $path): string
+    /** Absolute path with forward slashes; resolves through the deepest folder that exists. */
+    public static function normalise(string $path): string
     {
-        $real = realpath($path);
+        if ($path === '') {
+            return '';
+        }
+        $path = str_replace('\\', '/', $path);
+        $tail = '';
+        $probe = rtrim($path, '/');
+        while ($probe !== '' && ($real = realpath($probe)) === false) {
+            $parent = dirname($probe);
+            if ($parent === $probe) {
+                return rtrim($path, '/');
+            }
+            $tail = '/'.basename($probe).$tail;
+            $probe = $parent;
+        }
 
-        return str_replace('\\', '/', $real === false ? $path : $real);
+        return rtrim(str_replace('\\', '/', $real ?? $probe), '/').$tail;
+    }
+
+    /** Whether $path is $folder or inside it (case-insensitive on Windows). */
+    public static function inside(string $path, string $folder): bool
+    {
+        $path = rtrim($path, '/').'/';
+        $folder = rtrim($folder, '/').'/';
+
+        return PHP_OS_FAMILY === 'Windows'
+            ? str_starts_with(strtolower($path), strtolower($folder))
+            : str_starts_with($path, $folder);
     }
 }

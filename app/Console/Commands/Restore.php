@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Services\Backup\SqlStatementReader;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
+use PDOException;
 use Throwable;
 
 /**
@@ -49,23 +50,26 @@ class Restore extends Command
             return self::FAILURE;
         }
 
+        $this->line('Tip: if the current data might still be needed, run php artisan lms:backup --db-only first.');
+
         set_time_limit(0);
-        $pdo = DB::connection($connection)->getPdo();
+        $pdo = null;
         $count = 0;
         try {
+            $pdo = DB::connection($connection)->getPdo();
             foreach (SqlStatementReader::fromGzip($file) as $statement) {
                 $pdo->exec($statement);
                 $count++;
             }
         } catch (Throwable $e) {
-            $this->error(sprintf('Restore stopped at statement %d: %s', $count + 1, $e->getMessage()));
+            $this->error(sprintf('Restore stopped at statement %d: %s', $count + 1, $this->safeError($e)));
             $this->error('The database may be partly restored; fix the cause and run the restore again.');
 
             return self::FAILURE;
         } finally {
             try {
-                $pdo->exec('SET FOREIGN_KEY_CHECKS=1');
-                $pdo->exec('SET UNIQUE_CHECKS=1');
+                $pdo?->exec('SET FOREIGN_KEY_CHECKS=1');
+                $pdo?->exec('SET UNIQUE_CHECKS=1');
             } catch (Throwable) {
                 // the connection is being dropped below anyway
             }
@@ -76,5 +80,28 @@ class Restore extends Command
         $this->line('Next: php artisan migrate --force (for a backup from an older release), then php artisan optimize:clear.');
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Error code plus the message up to its first quoted value: MySQL messages quote row data
+     * ("Duplicate entry '…'"), which must not end up on screen or in logs. Passwords are masked too.
+     */
+    private function safeError(Throwable $e): string
+    {
+        $message = $e->getMessage();
+        $cut = strcspn($message, "'\"`");
+        $short = trim(substr($message, 0, min($cut, 120)));
+        if ($cut < strlen($message)) {
+            $short .= ' …';
+        }
+        foreach (config('database.connections') as $connection) {
+            $password = (string) ($connection['password'] ?? '');
+            if ($password !== '') {
+                $short = str_replace($password, '***', $short);
+            }
+        }
+        $code = $e instanceof PDOException ? ' (code '.($e->errorInfo[1] ?? $e->getCode()).')' : '';
+
+        return $short.$code;
     }
 }
