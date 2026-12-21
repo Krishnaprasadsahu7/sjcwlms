@@ -514,7 +514,8 @@ site keeps using the old values.
   backup then refuses any folder inside it). See section 8.
 - **`YOUTUBE_API_KEY`** (optional): lets the LMS read video titles and lengths and spot videos
   that became private. Leave it blank to skip.
-- **`HSTS_MAX_AGE`**: leave as it is.
+- **`HSTS_MAX_AGE`**: leave as it is. A blank value also means one year (31536000 seconds), so
+  blanking it does not switch HSTS off.
 
 **Security headers (nothing to set).** The app adds browser security headers (`nosniff`,
 `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, and HSTS over https) to every page
@@ -788,7 +789,7 @@ First run `php artisan lms:doctor`: its "Fix:" lines solve most problems. Errors
 | --- | --- |
 | Changed `.env` but nothing happened | The settings are cached. Run `php artisan optimize`. |
 | Emails are not sent | Is the cron job running? `php artisan lms:doctor` → the `scheduler` and `queue` lines. Try **Settings → Email → Send test email** to see the mail server's error. Check the `MAIL_...` values, then `php artisan optimize`. Emails that failed five times: list them with `php artisan queue:failed`, resend with `php artisan queue:retry all` (or the "Retry failed emails" button in Settings → Email). |
-| Scheduler "never ran" or "last ran ... ago" | The cron line from 3.7 / 4.6: right path to `artisan`, PHP 8.3 (use the full PHP path), every minute. On a VPS it must be in `www-data`'s crontab. The host must allow `proc_open` (section 1; `lms:doctor` checks it). While the site is in maintenance mode the scheduler pauses; that is expected. |
+| Scheduler "never ran" or "last ran ... ago" | The cron line from 3.7 / 4.6: right path to `artisan`, PHP 8.3 (use the full PHP path), every minute. On a VPS it must be in `www-data`'s crontab. The host must allow `proc_open` (section 1; `lms:doctor` checks it). While the site is in maintenance mode the scheduler pauses; that is expected. If it says "check the server clock", the last run is stamped in the future: ask the host to fix the server time. |
 | Every page answers 404 with the app in a subfolder of `public_html` | Layout C doesn't work in a subfolder. Use layout B into the subfolder instead (3.3). |
 | "Page expired" (419) right after signing in | The site was opened over http, or a proxy hides https. Open it with `https://`; check that `APP_URL` is https; behind Cloudflare or a load balancer set `TRUSTED_PROXIES` (section 6), then `php artisan optimize`. Clear the browser's cookies for the site and try again. |
 | Pages show without styles (plain text, no colours) | `public/build/` is missing: layout B needs `public/build/` copied into `public_html` after every update; a zip built with `--skip-build` has no styles (rebuild without it). Also check `APP_URL` includes the subfolder, if any. |
