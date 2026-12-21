@@ -1,8 +1,10 @@
 @php
     // Branded footer: the live footer text (plain text, escaped, line breaks kept), then the
-    // copyright line with the college name. The default slot (which names config('app.name')) is not used.
-    $footerText = (string) (\App\Support\Appearance\Appearance::live()['footer']['text'] ?? '');
-    $collegeName = (string) \App\Support\Settings::get('college_name');
+    // copyright line with the live college name (the same version as the logo, so queued mail never mixes them).
+    // The default slot (which names config('app.name')) is not used.
+    $appearance = \App\Support\Appearance\Appearance::live();
+    $footerText = (string) ($appearance['footer']['text'] ?? '');
+    $collegeName = (string) $appearance['identity']['college_name'];
 @endphp
 <tr>
 <td>

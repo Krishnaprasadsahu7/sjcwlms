@@ -2,8 +2,6 @@
 
 namespace App\Support\Appearance;
 
-use App\Support\Settings;
-
 /**
  * Static access to the live appearance for views and mail (same pattern as App\Support\Settings).
  * Layouts call Appearance::shown(), Appearance::themeCssInline() / themeUrl() and Appearance::fontsUrl().
@@ -48,12 +46,35 @@ class Appearance
         return $previewing === null ? null : str_replace('<', '', ThemeCss::compile($previewing));
     }
 
-    /** The college name to show: the previewed draft's inside a preview, else the college_name setting. */
+    /**
+     * The college name to show: shown()'s (the live name, or the previewed draft's). With nothing
+     * published the defaults take it from the college_name setting, which publish keeps in sync.
+     */
     public static function collegeName(): string
     {
-        $previewing = app(AppearanceStore::class)->previewing();
+        return (string) self::shown()['identity']['college_name'];
+    }
 
-        return (string) ($previewing === null ? Settings::get('college_name') : $previewing['identity']['college_name']);
+    /** The short name for narrow screens, falling back to the college name. */
+    public static function shortName(?array $appearance = null): string
+    {
+        $identity = ($appearance ?? self::shown())['identity'];
+        $short = trim((string) ($identity['short_name'] ?? ''));
+
+        return $short !== '' ? $short : (string) $identity['college_name'];
+    }
+
+    /**
+     * Whether the header colours differ from the defaults. With the defaults the headers keep
+     * today's grey icon and hover classes exactly; with custom colours those follow header_fg,
+     * so a dark header stays readable.
+     */
+    public static function customHeader(?array $appearance = null): bool
+    {
+        $colours = ($appearance ?? self::shown())['colours'];
+
+        return strcasecmp($colours['header_bg'], AppearanceDefaults::DEFAULT_COLOURS['header_bg']) !== 0
+            || strcasecmp($colours['header_fg'], AppearanceDefaults::DEFAULT_COLOURS['header_fg']) !== 0;
     }
 
     public static function liveVersionId(): ?int
@@ -137,7 +158,7 @@ class Appearance
     /** Whether the footer has anything beyond the name, Verify link and copyright. */
     public static function footerHasDetails(?array $appearance = null): bool
     {
-        $f = ($appearance ?? self::live())['footer'] ?? [];
+        $f = ($appearance ?? self::shown())['footer'] ?? [];
         foreach (['text', 'contact_email', 'contact_phone', 'address'] as $k) {
             if (trim((string) ($f[$k] ?? '')) !== '') {
                 return true;

@@ -69,7 +69,7 @@
     .btn-danger { @apply btn bg-danger text-white hover:bg-danger/90 focus-visible:ring-danger/25; }
     .btn-soft-danger { @apply btn bg-danger/10 text-danger hover:bg-danger hover:text-white focus-visible:ring-danger/25; }
     .btn-sm { @apply px-3 py-1.5 text-xs; }
-    .link-action { @apply text-sm font-semibold text-primary hover:text-secondary transition; }
+    .link-action { @apply text-sm font-semibold text-link hover:text-secondary transition; }
     .link-danger { @apply text-sm font-semibold text-danger hover:text-danger/80 transition; }
 
     /* Forms */

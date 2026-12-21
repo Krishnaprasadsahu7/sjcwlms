@@ -3,7 +3,8 @@
     // Branded header: the live light-background logo (emails are white), else the college name.
     // The colour is re-checked as #RRGGBB here; only a validated hex ever reaches the style attribute.
     $appearance = \App\Support\Appearance\Appearance::live();
-    $collegeName = (string) \App\Support\Settings::get('college_name');
+    // The live version's name, like the logo (never a stale college_name setting in a queue worker).
+    $collegeName = (string) $appearance['identity']['college_name'];
     $rule = \App\Support\Appearance\AppearanceDefaults::hex($appearance['colours']['primary'] ?? null)
         ?? \App\Support\Appearance\AppearanceDefaults::DEFAULT_COLOURS['primary'];
     $logo = $appearance['identity']['logo_light'] ?? null;

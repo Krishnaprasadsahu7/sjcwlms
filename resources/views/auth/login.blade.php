@@ -17,7 +17,7 @@
             <div class="flex items-center justify-between">
                 <x-input-label for="password" :value="__('Password')" />
                 @if (Route::has('password.request'))
-                    <a class="text-sm font-medium text-primary hover:text-primary/80" href="{{ route('password.request') }}">{{ __('Forgot your password?') }}</a>
+                    <a class="text-sm font-medium text-link hover:text-link/80" href="{{ route('password.request') }}">{{ __('Forgot your password?') }}</a>
                 @endif
             </div>
             <x-text-input id="password" class="mt-1 block w-full" type="password" name="password" required autocomplete="current-password" />
@@ -35,7 +35,7 @@
     @if (Route::has('register') && \App\Support\Settings::get('signup_enabled'))
         <p class="mt-8 text-center text-sm text-slate-500">
             New student?
-            <a href="{{ route('register') }}" class="font-semibold text-primary hover:text-primary/80">Create an account</a>
+            <a href="{{ route('register') }}" class="font-semibold text-link hover:text-link/80">Create an account</a>
         </p>
     @endif
 </x-guest-layout>

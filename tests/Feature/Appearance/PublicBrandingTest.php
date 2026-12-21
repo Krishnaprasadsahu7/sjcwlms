@@ -164,7 +164,8 @@ it('shows the login footer only when the footer has details', function () {
 
     publishLook(['footer' => ['contact_email' => 'office@college.test']]);
     $html = $this->get('/login')->assertOk()->getContent();
-    expect($html)->toContain('<footer')->toContain('office@college.test');
+    expect($html)->toContain('<footer')->toContain('office@college.test')
+        ->and(substr_count($html, '&copy;'))->toBe(1);
 
     // The public footer stays, details or not.
     publishLook([]);
@@ -212,4 +213,87 @@ it('uses the live logo on the verify result and in the public footer', function 
     $result = substr($html, strpos($html, 'aria-labelledby="verify-status"'));
     $result = substr($result, 0, strpos($result, '</section>'));
     expect($result)->toContain(route('branding.show', LOGIN_BG));
+});
+
+/** The first <header>…</header> of a page. */
+function headerHtml(string $html): string
+{
+    $start = strpos($html, '<header');
+    expect($start)->not->toBeFalse();
+
+    return substr($html, $start, strpos($html, '</header>', $start) - $start);
+}
+
+it('applies the header colours to both headers and shows logo_dark on a dark header', function () {
+    $student = User::factory()->student()->create();
+    publishLook([
+        'colours' => ['header_bg' => '#1C2563', 'header_fg' => '#F8FAFC', 'link' => '#12B0C8'],
+        'identity' => ['logo_light' => BANNER_A, 'logo_dark' => BANNER_B],
+    ]);
+
+    $css = $this->get('/theme.css')->getContent();
+    expect($css)->toContain('--c-header-bg: 28 37 99;')->toContain('--c-header-fg: 248 250 252;')->toContain('--c-link: 18 176 200;');
+
+    foreach ([$this->get('/')->getContent(), $this->actingAs($student)->get(route('student.dashboard'))->getContent()] as $html) {
+        $header = headerHtml($html);
+        expect($header)->toContain('bg-header-bg/90')
+            ->toContain('text-header-fg')
+            ->not->toContain('bg-white/90')
+            ->not->toContain('text-slate-500 hover:bg-slate-100')->toContain('text-header-fg/75')
+            ->toContain(route('branding.show', BANNER_B))
+            ->not->toContain(route('branding.show', BANNER_A));
+    }
+});
+
+it('keeps today\'s header classes with the default colours', function () {
+    $student = User::factory()->student()->create();
+
+    $header = headerHtml($this->actingAs($student)->get(route('student.dashboard'))->getContent());
+    expect($header)->toContain('bg-header-bg/90')->toContain('text-header-fg')
+        ->toContain('text-slate-500 hover:bg-slate-100')->not->toContain('text-header-fg/');
+
+    // The defaults equal today's values, so the header and links look the same.
+    $d = AppearanceDefaults::DEFAULT_COLOURS;
+    expect($d['header_bg'])->toBe('#FFFFFF')->and($d['header_fg'])->toBe($d['ink'])->and($d['link'])->toBe($d['primary']);
+});
+
+it('uses the link colour for text links', function () {
+    expect(file_get_contents(resource_path('css/app.css')))->toMatch('/\.link-action\s*\{\s*@apply[^}]*\btext-link\b/');
+    expect($this->get('/login')->getContent())->toContain('text-link hover:text-link/80');
+});
+
+it('shows the short name on small screens and the tagline on the landing page', function () {
+    $student = User::factory()->student()->create();
+    app(SettingsStore::class)->set('college_name', 'Government College of Arts');
+    app()->forgetInstance(AppearanceStore::class);
+
+    // Nothing set: the college name stands in for the short name, and no tagline.
+    $header = headerHtml($this->actingAs($student)->get(route('student.dashboard'))->getContent());
+    expect($header)->toMatch('#<span class="[^"]*sm:hidden[^"]*">Government College of Arts</span>#');
+    expect($this->get('/')->getContent())->not->toContain('data-tagline');
+
+    publishLook(['identity' => ['college_name' => 'Government College of Arts', 'short_name' => 'GCA', 'tagline' => 'Learning <for> life']]);
+    $header = headerHtml($this->actingAs($student)->get(route('student.dashboard'))->getContent());
+    expect($header)->toMatch('#<span class="[^"]*sm:hidden[^"]*">GCA</span>#');
+    expect($this->get('/')->getContent())->toContain('data-tagline')->toContain('Learning &lt;for&gt; life');
+});
+
+it('keeps the public logo narrow on phones', function () {
+    publishLook(['identity' => ['logo_light' => BANNER_A]]);
+
+    expect(headerHtml($this->get('/')->getContent()))->toContain('max-w-[8rem]')->toContain('sm:max-w-[12rem]');
+});
+
+it('hides the public menu toggle above phones when there are no nav links', function () {
+    // The verify page has no nav: the toggle only serves Sign up, which shows from sm up.
+    app(SettingsStore::class)->set('signup_enabled', true);
+    $header = headerHtml($this->get('/verify/ZZZZZZZZZZZZ')->getContent());
+    expect($header)->toMatch('#<button[^>]*class="[^"]*\bsm:hidden\b[^"]*"[^>]*aria-controls="public-mobile-menu"#s')
+        ->toMatch('#<div id="public-mobile-menu"[^>]*class="[^"]*\bsm:hidden\b#s');
+
+    // The landing page has nav links: the toggle stays up to md.
+    $header = headerHtml($this->get('/')->getContent());
+    expect($header)->toMatch('#<button[^>]*class="[^"]*\bmd:hidden\b[^"]*"[^>]*aria-controls="public-mobile-menu"#s')
+        ->not->toMatch('#<button[^>]*class="[^"]*\bsm:hidden\b[^"]*"[^>]*aria-controls="public-mobile-menu"#s')
+        ->toContain('x-ref="menuToggle"')->toContain('$refs.menuToggle.focus()');
 });

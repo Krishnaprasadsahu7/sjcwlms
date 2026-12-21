@@ -110,12 +110,16 @@ it('shows the published logo and favicon in the layouts', function () {
         ->assertSee(route('branding.show', $logo))->assertDontSee(route('branding.show', $dark));
     $this->get('/')->assertSee(route('branding.show', $logo));
 
-    // A dark header uses the dark logo.
+    // A dark header uses the dark logo; the white menu drawer keeps the light one.
     $store = app(AppearanceStore::class);
     $draft = $store->draft();
     $draft['colours']['header_bg'] = '#101828';
     $store->saveDraft($draft);
     $store->publish($this->admin);
     app()->forgetInstance(AppearanceStore::class);
-    $this->actingAs($this->admin)->get(route('admin.dashboard'))->assertSee(route('branding.show', $dark))->assertDontSee(route('branding.show', $logo));
+    $html = $this->actingAs($this->admin)->get(route('admin.dashboard'))->getContent();
+    $header = substr($html, strpos($html, '<header'), strpos($html, '</header>') - strpos($html, '<header'));
+    $drawer = substr($html, strpos($html, 'id="app-mobile-menu"'));
+    expect($header)->toContain(route('branding.show', $dark))->not->toContain(route('branding.show', $logo))
+        ->and(substr($drawer, 0, strpos($drawer, 'aria-label="Close menu"')))->toContain(route('branding.show', $logo));
 });

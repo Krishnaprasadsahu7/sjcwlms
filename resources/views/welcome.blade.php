@@ -33,6 +33,9 @@
                         Learn online and earn a <span class="highlight {{ $dark ? '' : 'text-primary' }}">certificate</span> that counts
                     </h1>
                 @endif
+                @if ($look['identity']['tagline'] !== '')
+                    <p data-tagline class="mt-4 max-w-xl break-words font-display text-xl font-semibold {{ $dark ? 'text-white/90' : 'text-slate-700' }}">{{ $look['identity']['tagline'] }}</p>
+                @endif
                 @if ($text !== '')
                     <p class="mt-6 max-w-xl whitespace-pre-line break-words text-lg {{ $dark ? 'text-white/85' : 'text-slate-500' }}">{{ $text }}</p>
                 @else

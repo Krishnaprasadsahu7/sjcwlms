@@ -86,3 +86,17 @@ it('uses the danger colour for error emails', function () {
 
     expect($html)->toMatch('/class="button button-error"[^>]*style="[^"]*background-color: ?#AA0011/i');
 });
+
+it('names the college in the mail header and footer from the live version, not the setting', function () {
+    publishBrandedAppearance(['identity' => ['college_name' => 'Live Name College']]);
+    // A stale setting (e.g. read by a long-running queue worker) must not mix with the live logo.
+    Settings::set('college_name', 'Stale Name College');
+
+    foreach (renderedMails() as $html) {
+        $header = substr($html, strpos($html, 'class="header"'));
+        $header = substr($header, 0, strpos($header, '</td>'));
+        expect($header)->toContain('Live Name College')->not->toContain('Stale Name College')
+            ->and($html)->toContain('© '.date('Y').' Live Name College.')
+            ->and($html)->not->toContain('© '.date('Y').' Stale Name College.');
+    }
+});
