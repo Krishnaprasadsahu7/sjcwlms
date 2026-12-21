@@ -4,11 +4,7 @@
         <x-page-header title="Settings" subtitle="Portal-wide options that apply to every department." />
         <div class="mt-6">
             <x-form-card :action="route('admin.settings.update')" method="PUT" submit="Save settings">
-                <div>
-                    <label class="form-label" for="college_name">College name</label>
-                    <input id="college_name" name="college_name" value="{{ old('college_name', $college_name) }}" required maxlength="150" class="form-input">
-                    <p class="form-hint">Shown in the sidebar, login page and emails.</p>
-                </div>
+                <p class="form-hint">The college name, logo and colours are on the <a href="{{ route('admin.appearance.edit') }}" class="link-action">Appearance</a> page.</p>
 
                 <div class="divide-y divide-slate-100 rounded-xl ring-1 ring-slate-200">
                     @foreach ([['signup_enabled', 'Allow student self sign-up', 'Students can register with an allowed college email and wait for approval.', $signup_enabled], ['bulk_upload_enabled', 'Allow bulk student upload', 'Super admins can import students from Excel or CSV.', $bulk_upload_enabled], ['weekly_summary_enabled', 'Email department admins a weekly summary', 'Every Monday morning: new enrolments, completions, quiz pass rate and flagged videos for their department. Off by default.', $weekly_summary_enabled]] as [$key, $label, $hint, $value])
@@ -45,6 +41,15 @@
                 @csrf
                 <button type="submit" class="btn-secondary">Send test email</button>
             </form>
+            @if ($failed_emails > 0)
+                <div class="mt-4 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                    <p><strong>{{ $failed_emails }} {{ Str::plural('email', $failed_emails) }} failed</strong> after all their tries. Retry them once the mail settings are fixed.</p>
+                    <form method="POST" action="{{ route('admin.settings.retry-failed-emails') }}" class="mt-2">
+                        @csrf
+                        <button type="submit" class="btn-secondary">Retry failed emails</button>
+                    </form>
+                </div>
+            @endif
         </div>
     </div>
 </x-app-layout>

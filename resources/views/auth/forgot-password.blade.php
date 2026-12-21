@@ -16,6 +16,6 @@
     </form>
 
     <p class="mt-8 text-center text-sm">
-        <a href="{{ route('login') }}" class="inline-flex items-center gap-1 font-semibold text-primary hover:text-primary/80"><x-icon name="arrow-left" class="h-4 w-4" /> Back to sign in</a>
+        <a href="{{ route('login') }}" class="inline-flex items-center gap-1 font-semibold text-link hover:text-link/80"><x-icon name="arrow-left" class="h-4 w-4" /> Back to sign in</a>
     </p>
 </x-guest-layout>

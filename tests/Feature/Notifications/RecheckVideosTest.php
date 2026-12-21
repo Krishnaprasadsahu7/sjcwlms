@@ -10,8 +10,10 @@ use App\Services\Video\VideoInfo;
 use App\Services\Video\VideoLookupException;
 use App\Services\Video\VideoMetadata;
 use App\Services\Video\VideoUnavailableException;
+use App\Services\Video\YouTubeVideoMetadata;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Support\Facades\Exceptions;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 
 /** Binds a stub lookup: each id maps to a VideoInfo or a Throwable; unmapped ids are fine. Returns the call log. */
@@ -21,6 +23,11 @@ function stubVideos(array $answers): ArrayObject
     app()->instance(VideoMetadata::class, new class($answers, $calls) implements VideoMetadata
     {
         public function __construct(private array $answers, private ArrayObject $calls) {}
+
+        public function status(string $videoId): VideoInfo
+        {
+            return $this->lookup($videoId);
+        }
 
         public function lookup(string $videoId): VideoInfo
         {
@@ -203,4 +210,20 @@ it('shows the flag to staff and a notice to students', function () {
     $notice = 'This video is currently unavailable on YouTube. Your department has been told.';
     $this->actingAs($student)->get(route('student.lessons.show', $lesson))->assertOk()->assertSee($notice);
     $this->actingAs($student)->get(route('student.lessons.show', $fine))->assertOk()->assertDontSee($notice);
+});
+
+it('re-checks status without the duration call', function () {
+    config(['services.youtube.key' => 'k']);
+    app()->forgetInstance(VideoMetadata::class);
+    app()->bind(VideoMetadata::class, YouTubeVideoMetadata::class);
+    Lesson::factory()->for($this->course)->create(['youtube_video_id' => 'dQw4w9WgXcQ']);
+    Http::fake([
+        'www.youtube.com/oembed*' => Http::response(['title' => 'T', 'thumbnail_url' => 'https://i.ytimg.com/t.jpg']),
+        'www.googleapis.com/*' => Http::response(['items' => [['contentDetails' => ['duration' => 'PT1M']]]]),
+    ]);
+
+    $this->artisan('lms:recheck-videos')->assertSuccessful();
+
+    Http::assertSent(fn ($r) => str_contains($r->url(), 'youtube.com/oembed'));
+    Http::assertNotSent(fn ($r) => str_contains($r->url(), 'googleapis.com'));
 });

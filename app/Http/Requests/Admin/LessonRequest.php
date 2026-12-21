@@ -7,6 +7,7 @@ use App\Models\Lesson;
 use App\Services\Video\VideoInfo;
 use App\Services\Video\VideoLookupException;
 use App\Services\Video\VideoMetadata;
+use App\Services\Video\VideoUnavailableException;
 use App\Support\YouTubeUrl;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
@@ -20,6 +21,9 @@ class LessonRequest extends FormRequest
     public ?VideoInfo $videoInfo = null;
 
     public ?int $videoDuration = null;
+
+    /** Set when an unchanged, flagged video could not be re-checked: the lesson still saves, with this warning. */
+    public ?string $videoWarning = null;
 
     private function lesson(): ?Lesson
     {
@@ -85,10 +89,18 @@ class LessonRequest extends FormRequest
                 try {
                     $this->videoInfo = app(VideoMetadata::class)->lookup($id);
                 } catch (VideoLookupException $e) {
-                    $validator->errors()->add('youtube_url', $e->getMessage());
+                    if (! $unchanged) {
+                        $validator->errors()->add('youtube_url', $e->getMessage());
 
-                    return;
+                        return;
+                    }
+                    // Same link, already flagged: the other edits still save and the flag stays.
+                    $this->videoWarning = $e instanceof VideoUnavailableException
+                        ? 'The video is still unavailable on YouTube.'
+                        : "Couldn't reach YouTube to re-check the video; it stays flagged.";
                 }
+            }
+            if ($this->videoInfo) {
                 $api = $this->videoInfo->durationSeconds;
                 // Anything outside 1..86400 counts as absent, so the form value is used and validated.
                 $apiDuration = $api !== null && $api >= 1 && $api <= 86400 ? $api : null;

@@ -34,7 +34,7 @@
                 <span class="tile-sky h-12 w-12"><x-icon name="monitor" class="h-6 w-6" /></span>
                 <div>
                     <h1 class="section-title">{{ $template->name }}</h1>
-                    <p class="mt-1 text-sm text-slate-500">The certificate designer needs a larger screen. Open it on a laptop or desktop.</p>
+                    <p class="mt-1 text-sm text-slate-500">The certificate designer needs a larger screen (at least 1024 px wide). Open it on a laptop or desktop.</p>
                 </div>
                 <button type="button" class="btn-secondary" @click="preview()" :disabled="previewing">
                     <span x-show="previewing" style="display: none">{!! $spinner !!}</span>

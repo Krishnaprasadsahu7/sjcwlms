@@ -16,13 +16,17 @@ export default {
     theme: {
         extend: {
             fontFamily: {
-                sans: ['"DM Sans"', ...defaultTheme.fontFamily.sans],
-                display: ['Outfit', ...defaultTheme.fontFamily.sans],
+                // --font-sans / --font-display default to DM Sans / Outfit (app.css :root) and /theme.css overrides them.
+                sans: ['var(--font-sans)', '"DM Sans"', ...defaultTheme.fontFamily.sans],
+                display: ['var(--font-display)', 'Outfit', ...defaultTheme.fontFamily.sans],
             },
             colors: {
                 primary: { DEFAULT: token('primary'), fg: token('primary-fg') },
                 secondary: token('secondary'),
                 accent: token('accent'),
+                'header-bg': token('header-bg'),
+                'header-fg': token('header-fg'),
+                link: token('link'),
                 ink: token('ink'),
                 page: token('page'),
                 success: token('success'),

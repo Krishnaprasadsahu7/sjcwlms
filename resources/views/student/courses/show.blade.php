@@ -1,3 +1,4 @@
+{{-- Keep the layout classes in sync with the Appearance preview copy, admin/appearance/preview/course.blade.php. --}}
 @php
     $total = $lessons->count();
     $done = $progress->filter(fn ($p) => $p->completed_at)->count();
@@ -24,7 +25,7 @@
         <x-flash class="!mb-0" />
 
         <div class="grid gap-6 lg:grid-cols-3">
-            <div class="space-y-6 lg:col-span-2">
+            <div class="min-w-0 space-y-6 lg:col-span-2">
                 @if ($course->description)
                     <div class="card"><div class="card-body whitespace-pre-line text-sm text-slate-600">{{ $course->description }}</div></div>
                 @endif
@@ -43,7 +44,7 @@
                                     @else
                                         <span class="text-slate-400"><x-icon name="clock" class="h-5 w-5" /></span>
                                     @endif
-                                    <div class="min-w-0 flex-1">
+                                    <div class="min-w-0 flex-1 break-words">
                                         @if ($enrollment)
                                             <a href="{{ route('student.lessons.show', $lesson) }}" class="link-action">{{ $lesson->title }}</a>
                                         @else
@@ -66,7 +67,7 @@
                 </div>
             </div>
 
-            <div class="space-y-6">
+            <div class="min-w-0 space-y-6">
                 @if ($enrollment)
                     <div class="card">
                         <div class="card-body">

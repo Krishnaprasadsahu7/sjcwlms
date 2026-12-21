@@ -9,9 +9,6 @@
 
         <div class="mt-6">
             <x-flash />
-            @if (session('warning'))
-                <div class="alert-warning mb-6" role="status"><span>{{ session('warning') }}</span></div>
-            @endif
         </div>
 
         @if ($departments->isNotEmpty())

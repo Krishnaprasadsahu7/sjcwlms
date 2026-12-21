@@ -53,6 +53,6 @@
 
     <p class="mt-8 text-center text-sm text-slate-500">
         {{ __('Already registered?') }}
-        <a href="{{ route('login') }}" class="font-semibold text-primary hover:text-primary/80">{{ __('Log in') }}</a>
+        <a href="{{ route('login') }}" class="font-semibold text-link hover:text-link/80">{{ __('Log in') }}</a>
     </p>
 </x-guest-layout>

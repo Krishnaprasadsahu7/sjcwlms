@@ -109,9 +109,9 @@
                             <div class="space-y-4 p-5 sm:p-6">
                                 @if ($q['type'] === 'fill_blank')
                                     {{-- One line on purpose: the paragraph keeps the question's line breaks. --}}
-                                    <p class="whitespace-pre-line text-base leading-loose text-ink">@foreach ($q['segments'] as $i => $segment){{ $segment }}@if ($i < $q['blankCount'])<input type="text" name="answers[{{ $q['id'] }}][{{ $i }}]" value="{{ $q['texts'][$i] ?? '' }}" data-blank aria-label="Blank {{ $i + 1 }}" maxlength="255" autocapitalize="off" spellcheck="false" class="mx-1 inline-block w-40 max-w-full !rounded-none !border-0 !border-b-2 !border-slate-300 !bg-transparent px-1 py-0.5 text-center !text-base text-ink focus:!border-primary focus:!ring-0 focus-visible:!bg-primary/5">@endif{{-- --}}@endforeach</p>
+                                    <p class="whitespace-pre-line break-words text-base leading-loose text-ink">@foreach ($q['segments'] as $i => $segment){{ $segment }}@if ($i < $q['blankCount'])<input type="text" name="answers[{{ $q['id'] }}][{{ $i }}]" value="{{ $q['texts'][$i] ?? '' }}" data-blank aria-label="Blank {{ $i + 1 }}" maxlength="255" autocapitalize="off" spellcheck="false" class="mx-1 inline-block w-40 max-w-full !rounded-none !border-0 !border-b-2 !border-slate-300 !bg-transparent px-1 py-0.5 text-center !text-base text-ink focus:!border-primary focus:!ring-0 focus-visible:!bg-primary/5">@endif{{-- --}}@endforeach</p>
                                 @else
-                                    <p class="whitespace-pre-line text-base leading-relaxed text-ink">{{ $q['text'] }}</p>
+                                    <p class="whitespace-pre-line break-words text-base leading-relaxed text-ink">{{ $q['text'] }}</p>
                                     @if ($q['multiple'])
                                         <span class="badge-neutral"><x-icon name="check-circle" class="h-4 w-4" /> Select all that apply</span>
                                     @endif

@@ -11,6 +11,16 @@ class YouTubeVideoMetadata implements VideoMetadata
 {
     public function lookup(string $videoId): VideoInfo
     {
+        return $this->oembed($videoId, withDuration: true);
+    }
+
+    public function status(string $videoId): VideoInfo
+    {
+        return $this->oembed($videoId, withDuration: false);
+    }
+
+    private function oembed(string $videoId, bool $withDuration): VideoInfo
+    {
         try {
             $response = Http::timeout(8)->get('https://www.youtube.com/oembed', [
                 'url' => 'https://www.youtube.com/watch?v='.$videoId,
@@ -33,7 +43,7 @@ class YouTubeVideoMetadata implements VideoMetadata
         return new VideoInfo(
             title: (string) $response->json('title', ''),
             thumbnailUrl: (string) $response->json('thumbnail_url', ''),
-            durationSeconds: $this->duration($videoId),
+            durationSeconds: $withDuration ? $this->duration($videoId) : null,
         );
     }
 

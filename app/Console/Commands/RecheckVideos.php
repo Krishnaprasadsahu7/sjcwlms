@@ -45,7 +45,7 @@ class RecheckVideos extends Command
             $first = false;
 
             try {
-                $videos->lookup($videoId);
+                $videos->status($videoId);
                 $decisions[$videoId] = 'ok';
                 $consecutiveFailures = 0;
             } catch (VideoUnavailableException) {
