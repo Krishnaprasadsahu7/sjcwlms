@@ -37,6 +37,8 @@ class Restore extends Command
         $connection = $this->option('database') ?: config('database.default');
         $database = (string) config("database.connections.{$connection}.database");
 
+        $this->line('Tip: if the current data might still be needed, run php artisan lms:backup --db-only first.');
+
         if (! $this->option('force')) {
             $this->error("Restoring drops and recreates every table in the backup in the \"{$database}\" database. Re-run with --force to go ahead.");
 
@@ -49,8 +51,6 @@ class Restore extends Command
 
             return self::FAILURE;
         }
-
-        $this->line('Tip: if the current data might still be needed, run php artisan lms:backup --db-only first.');
 
         set_time_limit(0);
         $pdo = null;

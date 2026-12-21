@@ -123,7 +123,8 @@ it('refuses to restore without --force', function () {
     $scratch->table('keep_me')->insert(['id' => 2]);
 
     $this->artisan('lms:restore', ['file' => $this->gz, '--database' => 'restore_check'])
-        ->expectsOutputToContain('--force')
+        ->expectsOutputToContain('lms:backup --db-only')
+        ->expectsOutputToContain('Re-run with --force')
         ->assertFailed();
 
     expect(DB::connection('restore_check')->table('keep_me')->count())->toBe(2);
@@ -151,7 +152,7 @@ it('rejects a file that is not a .sql.gz backup', function () {
         ->assertFailed();
 });
 
-it('streams rows unbuffered inside its own consistent snapshot, then restores both', function () {
+it('streams rows unbuffered inside its own consistent snapshot, then resets the connection settings', function () {
     $scratch = DB::connection('restore_check');
     $scratch->statement('CREATE TABLE `stream_check` (`id` INT PRIMARY KEY)');
     $scratch->table('stream_check')->insert([['id' => 1], ['id' => 2]]);
@@ -246,4 +247,26 @@ it('reports a failed restore statement without echoing row data', function () {
         ->expectsOutputToContain('Restore stopped at statement 3: SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry … (code 1062)')
         ->doesntExpectOutputToContain('top-secret-row')
         ->assertFailed();
+});
+
+it('keeps columns whose default is an expression (useCurrent), like audit_logs.created_at', function () {
+    $yearAgo = now()->subYear()->startOfSecond()->format('Y-m-d H:i:s');
+    DB::table('audit_logs')->insert(['action' => 'backup.old', 'created_at' => $yearAgo]);
+    DB::table('failed_jobs')->insert([
+        'uuid' => (string) Str::uuid(), 'connection' => 'database', 'queue' => 'default',
+        'payload' => '{}', 'exception' => 'x', 'failed_at' => $yearAgo,
+    ]);
+
+    app(DatabaseDumper::class)->dump($this->gz);
+    expect(gzText($this->gz))->toContain('INSERT INTO `audit_logs` (`id`, `user_id`, `action`, `subject_type`, `subject_id`, `details`, `ip`, `created_at`)');
+
+    $restore = DB::connection('restore_check');
+    foreach (SqlStatementReader::fromGzip($this->gz) as $statement) {
+        $restore->getPdo()->exec($statement);
+    }
+    DB::purge('restore_check');
+    $restore = DB::connection('restore_check');
+
+    expect((string) $restore->table('audit_logs')->where('action', 'backup.old')->value('created_at'))->toBe($yearAgo)
+        ->and((string) $restore->table('failed_jobs')->value('failed_at'))->toBe($yearAgo);
 });

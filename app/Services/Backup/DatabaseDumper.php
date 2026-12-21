@@ -79,11 +79,12 @@ class DatabaseDumper
 
             throw $e;
         } finally {
+            // Each cleanup step is guarded, so a failing one never hides the error that got us here.
             if ($ownTransaction) {
-                $pdo->exec('COMMIT'); // read-only; just ends the snapshot
+                $this->quietly(fn () => $pdo->exec('COMMIT')); // read-only; just ends the snapshot
             }
             if ($originalZone !== null) {
-                $pdo->exec('SET time_zone = '.$pdo->quote($originalZone));
+                $this->quietly(fn () => $pdo->exec('SET time_zone = '.$pdo->quote($originalZone)));
             }
         }
     }
@@ -142,8 +143,11 @@ class DatabaseDumper
     {
         $columns = [];
         foreach ($pdo->query('SHOW COLUMNS FROM '.$this->id($table))->fetchAll(PDO::FETCH_ASSOC) as $column) {
-            if (str_contains(strtoupper((string) $column['Extra']), 'GENERATED')) {
-                continue; // generated columns are recomputed by the server and can't be inserted
+            // Only VIRTUAL/STORED (MariaDB: PERSISTENT) generated columns are skipped: the server recomputes them
+            // and refuses inserts. MySQL 8 also reports DEFAULT_GENERATED for expression defaults such as
+            // useCurrent() columns; those hold real data and must be kept.
+            if (preg_match('/\b(VIRTUAL|STORED|PERSISTENT) GENERATED\b/i', (string) $column['Extra'])) {
+                continue;
             }
             $columns[$column['Field']] = strtolower((string) preg_replace('/[\s(].*$/s', '', $column['Type']));
         }
@@ -187,8 +191,8 @@ class DatabaseDumper
                 }
             }
         } finally {
-            $statement?->closeCursor();
-            $pdo->setAttribute(PDO::MYSQL_ATTR_USE_BUFFERED_QUERY, $wasBuffered);
+            $this->quietly(fn () => $statement?->closeCursor());
+            $this->quietly(fn () => $pdo->setAttribute(PDO::MYSQL_ATTR_USE_BUFFERED_QUERY, $wasBuffered));
         }
 
         if ($batch !== []) {
@@ -207,8 +211,13 @@ class DatabaseDumper
             return 'NULL';
         }
         if ($type === 'bit') {
-            // The binary protocol returns BIT as an integer, the text protocol as raw bytes.
-            return is_int($value) ? (string) $value : ($value === '' ? "''" : '0x'.bin2hex($value));
+            // mysqlnd returns BIT as its numeric value: an int, or a digit string when it is too large for one.
+            // Anything else is treated as the raw bytes.
+            if (is_int($value) || ctype_digit((string) $value)) {
+                return (string) $value;
+            }
+
+            return $value === '' ? "''" : '0x'.bin2hex((string) $value);
         }
         if (in_array($type, self::BINARY_TYPES, true)) {
             return $value === '' ? "''" : '0x'.bin2hex((string) $value);
@@ -217,14 +226,24 @@ class DatabaseDumper
             return (string) $value;
         }
         if (is_float($value)) {
-            // 17 significant digits round-trip every double exactly, whatever `precision` is set to.
-            return sprintf('%.17G', $value);
+            // 17 significant digits round-trip every double exactly, whatever `precision` is set to;
+            // %H is the locale-independent form of %G.
+            return sprintf('%.17H', $value);
         }
         if (is_bool($value)) {
             return $value ? '1' : '0';
         }
 
         return $pdo->quote((string) $value);
+    }
+
+    private function quietly(callable $step): void
+    {
+        try {
+            $step();
+        } catch (Throwable) {
+            // cleanup only; the original outcome stands
+        }
     }
 
     /** Called once per table, while the unbuffered result is open (a seam for tests). */

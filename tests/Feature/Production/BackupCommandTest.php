@@ -72,6 +72,30 @@ it('refuses a backup folder inside either storage disk', function (string $disk)
     expect(is_dir($inside))->toBeFalse();
 })->with(['local', 'public']);
 
+it('refuses a backup folder that contains a storage disk', function (string $which) {
+    Storage::fake('local');
+    Storage::fake('public');
+    $target = match ($which) {
+        'disk parent' => dirname(rtrim(Storage::disk('local')->path(''), '/\\')),
+        'storage' => storage_path(),
+        'project root' => base_path(),
+    };
+
+    $this->artisan('lms:backup', ['--path' => $target])
+        ->expectsOutputToContain('contains the')
+        ->assertFailed();
+    expect(collect(scandir($target))->filter(fn ($n) => str_starts_with($n, 'lms-backup-')))->toBeEmpty();
+})->with(['disk parent', 'storage', 'project root']);
+
+it('refuses a backup folder under the public web root', function () {
+    $target = public_path('backups');
+
+    $this->artisan('lms:backup', ['--path' => $target])
+        ->expectsOutputToContain('public web folder')
+        ->assertFailed();
+    expect(is_dir($target))->toBeFalse();
+});
+
 it('never zips the folder it writes to, nor config backup.path', function () {
     Storage::fake('local');
     Storage::fake('public');

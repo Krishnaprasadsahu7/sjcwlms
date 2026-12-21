@@ -101,14 +101,27 @@ class BackupManager
         return ['stamp' => $stamp, 'db' => $db, 'files' => is_file($files) ? $files : null, 'at' => (int) filemtime($db)];
     }
 
-    /** A backup folder inside a storage disk would be served (public) or zipped into every later backup. */
+    /**
+     * A backup folder inside a storage disk would be zipped into every later backup (or served, for public);
+     * one that contains a disk makes the archiver skip that whole disk; one under the web root is downloadable.
+     */
     private function refuseInsideDisks(string $path): void
     {
         $target = StorageArchiver::normalise($path);
+        $web = StorageArchiver::normalise(public_path());
+        if ($web !== '' && StorageArchiver::inside($target, $web)) {
+            throw new RuntimeException("The backup folder can't be inside the public web folder (".$web.'); anyone could download the backups. Choose a folder outside it.');
+        }
         foreach (['local', 'public'] as $disk) {
             $root = StorageArchiver::normalise(Storage::disk($disk)->path(''));
-            if ($root !== '' && StorageArchiver::inside($target, $root)) {
+            if ($root === '') {
+                continue;
+            }
+            if (StorageArchiver::inside($target, $root)) {
                 throw new RuntimeException("The backup folder can't be inside the '{$disk}' storage disk (".$root.'); choose a folder outside storage/app/private and storage/app/public.');
+            }
+            if (StorageArchiver::inside($root, $target)) {
+                throw new RuntimeException("The backup folder can't be a folder that contains the '{$disk}' storage disk (".$root.'); its files would be left out of the backup. Choose a dedicated folder such as storage/app/backups.');
             }
         }
     }
