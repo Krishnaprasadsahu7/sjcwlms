@@ -96,6 +96,33 @@ it('refuses a backup folder under the public web root', function () {
     expect(is_dir($target))->toBeFalse();
 });
 
+it('refuses a backup folder under BACKUP_WEB_ROOT (layout B public_html)', function () {
+    Storage::fake('local');
+    Storage::fake('public');
+    $webRoot = sys_get_temp_dir().DIRECTORY_SEPARATOR.'lms-webroot-'.Str::random(8);
+    File::ensureDirectoryExists($webRoot);
+    $target = $webRoot.DIRECTORY_SEPARATOR.'backups';
+
+    try {
+        config(['backup.web_root' => $webRoot]);
+        $this->artisan('lms:backup', ['--path' => $target, '--db-only' => true])
+            ->expectsOutputToContain('public web folder')
+            ->assertFailed();
+        expect(is_dir($target))->toBeFalse();
+
+        // A blank setting refuses nothing extra.
+        config(['backup.web_root' => '']);
+        $this->artisan('lms:backup', ['--path' => $target, '--db-only' => true])->assertSuccessful();
+        expect(backupFiles($target))->toHaveCount(1);
+    } finally {
+        File::deleteDirectory($webRoot);
+    }
+});
+
+it('reads BACKUP_WEB_ROOT into config backup.web_root', function () {
+    expect(file_get_contents(config_path('backup.php')))->toContain("env('BACKUP_WEB_ROOT')");
+});
+
 it('never zips the folder it writes to, nor config backup.path', function () {
     Storage::fake('local');
     Storage::fake('public');

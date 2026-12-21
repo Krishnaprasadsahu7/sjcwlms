@@ -12,7 +12,7 @@ use Illuminate\Support\Str;
 
 beforeEach(function () {
     $this->cacheDir = 'storage/framework/testing/optimize-'.Str::lower(Str::random(10));
-    File::ensureDirectoryExists(base_path($this->cacheDir));
+    File::ensureDirectoryExists(base_path($this->cacheDir.'/views'));
 
     $connection = config('database.default');
     $this->env = [
@@ -22,7 +22,12 @@ beforeEach(function () {
         'APP_EVENTS_CACHE' => $this->cacheDir.'/events.php',
         'APP_SERVICES_CACHE' => $this->cacheDir.'/services.php',
         'APP_PACKAGES_CACHE' => $this->cacheDir.'/packages.php',
-        // The same database this test process uses (a parallel run renames it at runtime).
+        // Compiled views go to the scratch folder too, never the real storage/framework/views.
+        'VIEW_COMPILED_PATH' => base_path($this->cacheDir.'/views'),
+        // The same database this test process uses (a parallel run renames it at runtime; host and port
+        // may come from the runtime config rather than the environment).
+        'DB_HOST' => (string) config("database.connections.$connection.host"),
+        'DB_PORT' => (string) config("database.connections.$connection.port"),
         'DB_DATABASE' => config("database.connections.$connection.database"),
     ];
 });
@@ -43,6 +48,7 @@ it('caches config, routes, events and views and serves pages from the caches', f
     foreach (['config', 'routes', 'events', 'services', 'packages'] as $name) {
         expect(file_exists(base_path("{$this->cacheDir}/{$name}.php")))->toBeTrue("{$name}.php was not cached");
     }
+    expect(glob(base_path($this->cacheDir.'/views/*.php')))->not->toBeEmpty('views were not compiled into the scratch folder');
 
     $list = $run([PHP_BINARY, 'artisan', 'route:list', '--json']);
     expect($list->exitCode())->toBe(0, $list->errorOutput());

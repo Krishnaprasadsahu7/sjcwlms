@@ -16,8 +16,9 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias(['role' => EnsureRole::class]);
         $middleware->appendToGroup('web', EnsureActiveUser::class);
-        // Global, so /theme.css, /branding/* (no web group) and error pages get the headers too.
-        $middleware->append(SecurityHeaders::class);
+        // Global, so /theme.css, /branding/* (no web group) and error pages get the headers too. Prepended, so it
+        // wraps the maintenance (503) and post-size (413) middleware and their responses get the headers as well.
+        $middleware->prepend(SecurityHeaders::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //

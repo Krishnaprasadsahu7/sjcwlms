@@ -16,6 +16,6 @@ return [
         return $list === [] ? null : $list;
     })(env('TRUSTED_PROXIES')),
 
-    // Strict-Transport-Security max-age in seconds (sent only over HTTPS in production).
-    'hsts_max_age' => (int) env('HSTS_MAX_AGE', 31536000),
+    // Strict-Transport-Security max-age in seconds (sent only over HTTPS in production). Blank = one year.
+    'hsts_max_age' => (static fn (mixed $raw): int => trim((string) $raw) === '' ? 31536000 : (int) $raw)(env('HSTS_MAX_AGE')),
 ];

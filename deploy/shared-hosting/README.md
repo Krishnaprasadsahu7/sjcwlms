@@ -2,7 +2,7 @@
 
 Build the zip on a developer machine with `php artisan lms:package` (it writes `dist/college-lms-<version>.zip`
 with `vendor/` and `public/build/` inside, so the server needs neither Composer nor Node). Upload and unzip it,
-then pick the first layout your host allows. The full guide is `docs/deploy.md`.
+then pick the first layout your host allows. `docs/deploy.md` is the full guide; this page is only a summary.
 
 ## A. Document root on `public/` (preferred)
 
@@ -17,12 +17,18 @@ Point the domain's document root at `<app>/public`. Nothing else to copy.
    `../college-lms` from `public_html`, edit the one `$appBase = ...` line.
 4. After every new release, copy `public/build/` into `public_html` again (the asset names change).
 
-## C. Whole app inside `public_html` (last resort)
+Site in a subfolder (for example `https://example.com/lms`)? Use this layout with `public_html/lms` in place of
+`public_html`: copy `public/*` into `public_html/lms`, put the shim there as `index.php` and set `$appBase` in it
+to the app folder, for example `$appBase = dirname(__DIR__, 2).'/college-lms';`. Set `APP_URL` to the address with
+the subfolder.
 
-1. Unzip the app into `public_html` (or a subfolder of it).
-2. Copy `root.htaccess` from this folder to the app root as `.htaccess`. For a subfolder, uncomment
-   `RewriteBase` and set it to the folder, for example `RewriteBase /lms/`.
-3. Set `APP_URL` to the public address (with the subfolder, without `/public`).
+## C. Whole app inside `public_html` (last resort, domain root only)
+
+For the domain root only. A site in a subfolder uses layout B (see above).
+
+1. Unzip the app into `public_html`.
+2. Copy `root.htaccess` from this folder to the app root as `.htaccess`.
+3. Set `APP_URL` to the public address (without `/public`).
    The file also redirects `/page/` to `/page` before the rewrite into `public/`, so links and redirects
    never show `/public`.
 4. Check that `https://<site>/.env`, `https://<site>/composer.json` and `https://<site>/storage/app/backups/`

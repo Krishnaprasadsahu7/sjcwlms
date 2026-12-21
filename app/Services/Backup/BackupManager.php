@@ -108,9 +108,13 @@ class BackupManager
     private function refuseInsideDisks(string $path): void
     {
         $target = StorageArchiver::normalise($path);
-        $web = StorageArchiver::normalise(public_path());
-        if ($web !== '' && StorageArchiver::inside($target, $web)) {
-            throw new RuntimeException("The backup folder can't be inside the public web folder (".$web.'); anyone could download the backups. Choose a folder outside it.');
+        // public/ of the app, plus BACKUP_WEB_ROOT when the site is served from another folder (layout B public_html).
+        $webRoots = array_filter([public_path(), (string) config('backup.web_root')], fn (string $root) => trim($root) !== '');
+        foreach ($webRoots as $webRoot) {
+            $web = StorageArchiver::normalise($webRoot);
+            if ($web !== '' && StorageArchiver::inside($target, $web)) {
+                throw new RuntimeException("The backup folder can't be inside the public web folder (".$web.'); anyone could download the backups. Choose a folder outside it.');
+            }
         }
         foreach (['local', 'public'] as $disk) {
             $root = StorageArchiver::normalise(Storage::disk($disk)->path(''));

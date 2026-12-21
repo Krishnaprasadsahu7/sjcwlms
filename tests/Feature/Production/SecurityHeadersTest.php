@@ -86,3 +86,33 @@ it('still loads fonts and the theme', function () {
     expect($response->getContent())->toContain('fonts.bunny.net')->toContain('theme.css');
     $response->assertHeaderMissing('Content-Security-Policy');
 });
+
+it('reads HSTS_MAX_AGE, falling back to a year when it is unset or blank', function (?string $raw, int $expected) {
+    $restore = [getenv('HSTS_MAX_AGE'), $_ENV['HSTS_MAX_AGE'] ?? null, $_SERVER['HSTS_MAX_AGE'] ?? null];
+    if ($raw === null) {
+        putenv('HSTS_MAX_AGE');
+        unset($_ENV['HSTS_MAX_AGE'], $_SERVER['HSTS_MAX_AGE']);
+    } else {
+        putenv('HSTS_MAX_AGE='.$raw);
+        $_ENV['HSTS_MAX_AGE'] = $_SERVER['HSTS_MAX_AGE'] = $raw;
+    }
+    try {
+        $value = (require base_path('config/lms.php'))['hsts_max_age'];
+    } finally {
+        $restore[0] === false ? putenv('HSTS_MAX_AGE') : putenv('HSTS_MAX_AGE='.$restore[0]);
+        unset($_ENV['HSTS_MAX_AGE'], $_SERVER['HSTS_MAX_AGE']);
+        if ($restore[1] !== null) {
+            $_ENV['HSTS_MAX_AGE'] = $restore[1];
+        }
+        if ($restore[2] !== null) {
+            $_SERVER['HSTS_MAX_AGE'] = $restore[2];
+        }
+    }
+
+    expect($value)->toBe($expected);
+})->with([
+    'unset' => [null, 31536000],
+    'blank' => ['', 31536000],
+    'spaces' => ['  ', 31536000],
+    'set' => ['600', 600],
+]);

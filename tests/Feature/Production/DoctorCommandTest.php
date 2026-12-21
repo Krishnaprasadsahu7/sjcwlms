@@ -1,5 +1,7 @@
 <?php
 
+use App\Support\Health\HealthCheck;
+use App\Support\Health\Requirements;
 use App\Support\Health\SchedulerHeartbeat;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -41,7 +43,7 @@ it('passes on a healthy test install', function () {
         ->and($results['app_key'])->toMatchArray(['status' => 'ok', 'detail' => 'set'])
         ->and($results['timezone']['status'])->toBe('ok');
 
-    foreach (['php_version', 'extensions', 'memory_limit', 'upload_max_filesize', 'post_max_size', 'max_execution_time',
+    foreach (['php_version', 'extensions', 'proc_open', 'memory_limit', 'upload_max_filesize', 'post_max_size', 'max_execution_time',
         'writable', 'app_key', 'app_debug', 'app_env', 'app_url', 'timezone', 'database', 'migrations', 'mail',
         'session_cookie', 'scheduler', 'queue', 'failed_jobs', 'backup', 'release', 'proxies'] as $key) {
         expect($results)->toHaveKey($key);
@@ -232,21 +234,70 @@ it('warns when the newest backup is old', function () {
 });
 
 it('looks in storage/app/backups when BACKUP_PATH is not configured', function () {
+    // A temp storage folder, so the test never writes into the checkout's real storage/app/backups.
+    $storage = $this->tmp.DIRECTORY_SEPARATOR.'storage';
+    $real = storage_path('app/backups');
+    $this->app->useStoragePath($storage);
     $dir = storage_path('app/backups');
-    $created = ! is_dir($dir);
+    expect($dir)->not->toBe($real);
     File::ensureDirectoryExists($dir);
-    $probe = $dir.DIRECTORY_SEPARATOR.'lms-backup-29991231-235959-db.sql.gz';
-    file_put_contents($probe, 'x');
+    file_put_contents($dir.DIRECTORY_SEPARATOR.'lms-backup-29991231-235959-db.sql.gz', 'x');
 
-    try {
-        config(['backup.path' => null]);
-        expect(doctor()[1]['backup']['status'])->toBe('ok');
-    } finally {
-        @unlink($probe);
-        if ($created) {
-            File::deleteDirectory($dir);
-        }
-    }
+    config(['backup.path' => null]);
+    expect(doctor()[1]['backup']['status'])->toBe('ok');
+});
+
+it('checks that proc_open is allowed: fails in production, warns elsewhere', function () {
+    $this->app->instance(HealthCheck::class, new HealthCheck($this->beat, fn () => false));
+
+    $result = doctor()[1]['proc_open'];
+    expect($result['status'])->toBe('warn')
+        ->and($result['fix'])->toBe('Ask the host to allow proc_open (the Laravel scheduler needs it).');
+
+    app()->detectEnvironment(fn () => 'production');
+    [$code, $results] = doctor();
+    expect($code)->toBe(1)->and($results['proc_open']['status'])->toBe('fail');
+
+    $this->app->instance(HealthCheck::class, new HealthCheck($this->beat, fn () => true));
+    expect(doctor()[1]['proc_open'])->toMatchArray(['status' => 'ok', 'detail' => 'available']);
+});
+
+it('lists missing optional extensions apart from missing required ones', function () {
+    $this->app->instance(HealthCheck::class, new HealthCheck($this->beat, null, fn (string $e) => ! in_array($e, ['gd', 'zip', 'intl'], true)));
+
+    $result = doctor()[1]['extensions'];
+    expect($result['status'])->toBe('fail')
+        ->and($result['detail'])->toBe('missing: gd, zip; optional missing: intl')
+        ->and($result['fix'])->toContain('gd, zip')->not->toContain('intl');
+
+    $this->app->instance(HealthCheck::class, new HealthCheck($this->beat, null, fn (string $e) => $e !== 'intl'));
+    expect(doctor()[1]['extensions'])->toMatchArray(['status' => 'warn', 'detail' => 'all required loaded; optional missing: intl']);
+});
+
+it('warns about a heartbeat stamped in the future', function () {
+    file_put_contents($this->beat->path(), now()->addMinutes(10)->utc()->toIso8601String());
+    app()->detectEnvironment(fn () => 'production');
+
+    $result = doctor()[1]['scheduler'];
+    expect($result['status'])->toBe('warn')->and($result['detail'])->toContain('check the server clock');
+
+    file_put_contents($this->beat->path(), now()->addSeconds(Requirements::HEARTBEAT_MAX_FUTURE_SECONDS - 30)->utc()->toIso8601String());
+    expect(doctor()[1]['scheduler']['status'])->toBe('ok');
+});
+
+it('never shows user info from APP_URL', function () {
+    config(['app.url' => 'https://admin:S3cret-url-pass@lms.college.edu/portal']);
+
+    [, $results, $json] = doctor();
+    expect($results['app_url']['detail'])->toBe('https://lms.college.edu/portal')
+        ->and($json)->not->toContain('S3cret-url-pass')->not->toContain('admin:');
+});
+
+it('still prints valid json when a detail holds invalid UTF-8', function () {
+    config(['mail.from.address' => "college\xB1@example.edu"]);
+
+    [$code, $results] = doctor();
+    expect($results['mail']['detail'])->toContain("\u{FFFD}");
 });
 
 it('shows the release and proxy trust as info', function () {

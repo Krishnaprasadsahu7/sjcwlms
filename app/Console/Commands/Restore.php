@@ -5,20 +5,24 @@ namespace App\Console\Commands;
 use App\Services\Backup\SqlStatementReader;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use PDO;
 use PDOException;
 use Throwable;
 
 /**
  * Replays an `lms:backup` database dump into a database connection, one statement at a time.
  * Each backed-up table is dropped and recreated, so it always needs --force, and production also needs
- * a typed confirmation (or --no-interaction alongside --force).
+ * a typed confirmation (or --no-interaction alongside --force). Tables in the database that the dump does not
+ * hold are left alone (with a warning listing them), or dropped first with --drop-others.
  */
 class Restore extends Command
 {
     protected $signature = 'lms:restore
         {file : A .sql.gz from lms:backup (a path, or a file name in the backup folder)}
         {--force : Required: the restore replaces every table in the dump}
-        {--database= : Connection to restore into (default: the default connection)}';
+        {--database= : Connection to restore into (default: the default connection)}
+        {--drop-others : Also drop tables that are not in the backup (needs --force)}';
 
     protected $description = 'Restore a database backup made by lms:backup (replaces the tables it contains)';
 
@@ -57,6 +61,20 @@ class Restore extends Command
         $count = 0;
         try {
             $pdo = DB::connection($connection)->getPdo();
+
+            $others = $this->tablesNotInDump($pdo, $file);
+            if ($others !== [] && $this->option('drop-others')) {
+                $this->warn(sprintf('Dropping %d %s that %s not in the backup: %s',
+                    count($others), Str::plural('table', count($others)), count($others) === 1 ? 'is' : 'are', implode(', ', $others)));
+                $pdo->exec('SET FOREIGN_KEY_CHECKS=0');
+                foreach ($others as $table) {
+                    $pdo->exec('DROP TABLE IF EXISTS `'.str_replace('`', '``', $table).'`');
+                }
+            } elseif ($others !== []) {
+                $this->warn(sprintf('%d %s not in the backup and will remain: %s (add --drop-others to drop them).',
+                    count($others), count($others) === 1 ? 'table is' : 'tables are', implode(', ', $others)));
+            }
+
             foreach (SqlStatementReader::fromGzip($file) as $statement) {
                 $pdo->exec($statement);
                 $count++;
@@ -80,6 +98,27 @@ class Restore extends Command
         $this->line('Next: php artisan migrate --force (for a backup from an older release), then php artisan optimize:clear.');
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Base tables in the target database that the dump neither drops nor creates (views are left alone).
+     *
+     * @return list<string>
+     */
+    private function tablesNotInDump(PDO $pdo, string $file): array
+    {
+        $inDump = [];
+        foreach (SqlStatementReader::fromGzip($file) as $statement) {
+            if (preg_match('/^\s*(?:DROP\s+TABLE\s+IF\s+EXISTS|CREATE\s+TABLE)\s+`((?:[^`]|``)+)`/i', $statement, $m)) {
+                $inDump[strtolower(str_replace('``', '`', $m[1]))] = true;
+            }
+        }
+
+        $tables = $pdo->query("SHOW FULL TABLES WHERE Table_type = 'BASE TABLE'")->fetchAll(PDO::FETCH_COLUMN, 0);
+        $others = array_values(array_filter($tables, fn (string $table) => ! isset($inDump[strtolower($table)])));
+        sort($others, SORT_STRING);
+
+        return $others;
     }
 
     /**

@@ -22,7 +22,7 @@ class Doctor extends Command
         $failed = HealthCheck::hasFailures($results) || ($this->option('strict') && HealthCheck::hasWarnings($results));
 
         if ($this->option('json')) {
-            $this->line(json_encode(array_map(fn (CheckResult $r) => $r->toArray(), $results), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+            $this->line(json_encode(array_map(fn (CheckResult $r) => $r->toArray(), $results), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
 
             return $failed ? self::FAILURE : self::SUCCESS;
         }

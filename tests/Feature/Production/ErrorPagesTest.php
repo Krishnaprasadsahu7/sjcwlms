@@ -1,13 +1,16 @@
 <?php
 
+use App\Http\Middleware\SecurityHeaders;
 use App\Models\AppearanceVersion;
 use App\Models\User;
 use App\Support\Appearance\AppearanceDefaults;
 use App\Support\Appearance\AppearanceStore;
 use App\Support\SettingsStore;
+use Illuminate\Contracts\Foundation\MaintenanceMode;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Exceptions\RegisterErrorViewPaths;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
+use Illuminate\Foundation\MaintenanceModeManager;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -126,16 +129,41 @@ it('renders 500 and 503 without touching the database or vite', function () {
         ->not->toContain('/build/assets/');
 });
 
-it('shows the 503 page in maintenance mode', function () {
+/** Maintenance mode kept in the array cache, so no test ever writes storage/framework/down in the checkout. */
+function inMemoryMaintenanceMode(): void
+{
+    config(['app.maintenance.driver' => 'cache', 'app.maintenance.store' => 'array']);
+    app()->forgetInstance(MaintenanceModeManager::class);
+    app()->forgetInstance(MaintenanceMode::class);
+}
+
+it('shows the 503 page in maintenance mode, with the security headers', function () {
+    inMemoryMaintenanceMode();
+    $down = storage_path('framework/down');
+    $wasDown = is_file($down);
+
     $this->app->maintenanceMode()->activate(['retry' => 60, 'status' => 503]);
     try {
-        $this->get('/')->assertStatus(503)
+        expect(is_file($down))->toBe($wasDown);
+        $response = $this->get('/')->assertStatus(503)
             ->assertHeader('Retry-After', '60')
             ->assertSee("We're updating the portal. Please try again in a few minutes.");
+        foreach (SecurityHeaders::HEADERS as $name => $value) {
+            $response->assertHeader($name, $value);
+        }
     } finally {
         $this->app->maintenanceMode()->deactivate();
     }
     $this->get('/')->assertOk();
+});
+
+it('renders the pre-rendered 503 page (php artisan down --render) without an exception', function () {
+    (new RegisterErrorViewPaths)();
+    $html = view('errors::503', ['retryAfter' => 120])->render();
+
+    expect($html)->toContain('We&#039;re updating the portal.')
+        ->toContain('2 minutes')
+        ->not->toContain('/build/assets/');
 });
 
 it('falls back to defaults when appearance lookup throws', function () {

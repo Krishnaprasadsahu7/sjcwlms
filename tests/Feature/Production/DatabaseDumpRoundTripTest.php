@@ -12,20 +12,24 @@ use Illuminate\Support\Str;
  * dropped here. No DDL ever runs on the default connection, which holds the RefreshDatabase transaction.
  */
 
-const RESTORE_DB = 'college_lms_test_restore';
+/** The scratch database, named after this run's test database so parallel checkouts never share it. */
+function restoreDb(): string
+{
+    return config('database.connections.mysql.database').'_restore';
+}
 
 beforeEach(function () {
     $this->gz = sys_get_temp_dir().DIRECTORY_SEPARATOR.'lms-dump-'.Str::random(8).'.sql.gz';
 
     config(['database.connections.restore_check' => array_merge(config('database.connections.mysql'), ['database' => null])]);
     try {
-        DB::connection('restore_check')->statement('DROP DATABASE IF EXISTS `'.RESTORE_DB.'`');
-        DB::connection('restore_check')->statement('CREATE DATABASE `'.RESTORE_DB.'` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
+        DB::connection('restore_check')->statement('DROP DATABASE IF EXISTS `'.restoreDb().'`');
+        DB::connection('restore_check')->statement('CREATE DATABASE `'.restoreDb().'` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
     } catch (Throwable $e) {
         $this->markTestSkipped('The test MySQL user cannot CREATE DATABASE: '.$e->getMessage());
     }
     DB::purge('restore_check');
-    config(['database.connections.restore_check.database' => RESTORE_DB]);
+    config(['database.connections.restore_check.database' => restoreDb()]);
 });
 
 afterEach(function () {
@@ -33,7 +37,7 @@ afterEach(function () {
     DB::purge('restore_check');
     config(['database.connections.restore_check.database' => null]);
     try {
-        DB::connection('restore_check')->statement('DROP DATABASE IF EXISTS `'.RESTORE_DB.'`');
+        DB::connection('restore_check')->statement('DROP DATABASE IF EXISTS `'.restoreDb().'`');
     } finally {
         DB::purge('restore_check');
     }
@@ -138,7 +142,7 @@ it('asks before restoring in production and stops on no', function () {
     $this->app->detectEnvironment(fn () => 'production');
 
     $this->artisan('lms:restore', ['file' => $this->gz, '--force' => true, '--database' => 'restore_check'])
-        ->expectsConfirmation('This is production. Replace the tables in "'.RESTORE_DB.'" with '.basename($this->gz).'?', 'no')
+        ->expectsConfirmation('This is production. Replace the tables in "'.restoreDb().'" with '.basename($this->gz).'?', 'no')
         ->assertFailed();
     expect(DB::connection('restore_check')->table('keep_me')->count())->toBe(1);
 
@@ -269,4 +273,41 @@ it('keeps columns whose default is an expression (useCurrent), like audit_logs.c
 
     expect((string) $restore->table('audit_logs')->where('action', 'backup.old')->value('created_at'))->toBe($yearAgo)
         ->and((string) $restore->table('failed_jobs')->value('failed_at'))->toBe($yearAgo);
+});
+
+it('drops tables that are not in the dump with --drop-others', function () {
+    $scratch = DB::connection('restore_check');
+    $scratch->statement('CREATE TABLE `kept_parent` (`id` INT PRIMARY KEY)');
+    $scratch->table('kept_parent')->insert(['id' => 1]);
+    app(DatabaseDumper::class)->dump($this->gz, 'restore_check');
+    // Added after the backup; the child references a dumped table, so dropping it needs FK checks off.
+    $scratch->statement('CREATE TABLE `extra_child` (`id` INT PRIMARY KEY, `parent_id` INT, FOREIGN KEY (`parent_id`) REFERENCES `kept_parent` (`id`))');
+    $scratch->statement('CREATE TABLE `extra_two` (`id` INT PRIMARY KEY)');
+    $tables = fn () => collect(DB::connection('restore_check')->select('SHOW FULL TABLES'))
+        ->map(fn ($row) => array_values((array) $row)[0])->sort()->values()->all();
+
+    $this->artisan('lms:restore', ['file' => $this->gz, '--drop-others' => true, '--database' => 'restore_check'])
+        ->expectsOutputToContain('Re-run with --force')
+        ->assertFailed();
+    expect($tables())->toBe(['extra_child', 'extra_two', 'kept_parent']);
+
+    $this->artisan('lms:restore', ['file' => $this->gz, '--force' => true, '--drop-others' => true, '--database' => 'restore_check'])
+        ->expectsOutputToContain('Dropping 2 tables that are not in the backup: extra_child, extra_two')
+        ->assertSuccessful();
+
+    expect($tables())->toBe(['kept_parent'])
+        ->and(DB::connection('restore_check')->table('kept_parent')->count())->toBe(1);
+});
+
+it('warns about tables that are not in the dump and leaves them without --drop-others', function () {
+    $scratch = DB::connection('restore_check');
+    $scratch->statement('CREATE TABLE `kept_parent` (`id` INT PRIMARY KEY)');
+    app(DatabaseDumper::class)->dump($this->gz, 'restore_check');
+    $scratch->statement('CREATE TABLE `extra_two` (`id` INT PRIMARY KEY)');
+
+    $this->artisan('lms:restore', ['file' => $this->gz, '--force' => true, '--database' => 'restore_check'])
+        ->expectsOutputToContain('1 table is not in the backup and will remain: extra_two (add --drop-others to drop them).')
+        ->assertSuccessful();
+
+    expect(DB::connection('restore_check')->select("SHOW TABLES LIKE 'extra_two'"))->toHaveCount(1);
 });

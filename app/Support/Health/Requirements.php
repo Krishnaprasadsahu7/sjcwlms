@@ -35,6 +35,9 @@ final class Requirements
 
     public const HEARTBEAT_MAX_AGE_SECONDS = 300;
 
+    /** A heartbeat stamped further ahead than this means the server clock is off. */
+    public const HEARTBEAT_MAX_FUTURE_SECONDS = 120;
+
     public const JOB_MAX_WAIT_SECONDS = 900;
 
     public const BACKUP_MAX_AGE_HOURS = 26;

@@ -16,6 +16,8 @@
     # Redirect Trailing Slashes If Not A Folder...
     RewriteCond %{REQUEST_FILENAME} !-d
     RewriteCond %{REQUEST_URI} (.+)/$
+    # Never for //host/ or /\host/: the Location would be protocol-relative (an open redirect on some servers).
+    RewriteCond %{REQUEST_URI} !^/[/\\]
     RewriteRule ^ %1 [L,R=301]
 
     # Send Requests To Front Controller...

@@ -3,6 +3,7 @@
 namespace App\Support\Health;
 
 use Carbon\CarbonImmutable;
+use Closure;
 use DateTimeZone;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -19,7 +20,32 @@ class HealthCheck
     /** Set by the database check; the queue checks are skipped when the database is unreachable. */
     private bool $databaseUp = false;
 
-    public function __construct(private readonly SchedulerHeartbeat $heartbeat) {}
+    /** @var Closure(): bool */
+    private readonly Closure $procOpen;
+
+    /** @var Closure(string): bool */
+    private readonly Closure $extensionLoaded;
+
+    /**
+     * @param  (Closure(): bool)|null  $procOpen  whether proc_open can be called (tests pass their own)
+     * @param  (Closure(string): bool)|null  $extensionLoaded  extension_loaded() (tests pass their own)
+     */
+    public function __construct(
+        private readonly SchedulerHeartbeat $heartbeat,
+        ?Closure $procOpen = null,
+        ?Closure $extensionLoaded = null,
+    ) {
+        $this->procOpen = $procOpen ?? self::procOpenAvailable(...);
+        $this->extensionLoaded = $extensionLoaded ?? extension_loaded(...);
+    }
+
+    /** proc_open exists and is not listed in disable_functions (shared hosts often disable it). */
+    public static function procOpenAvailable(): bool
+    {
+        $disabled = array_map('trim', explode(',', strtolower((string) ini_get('disable_functions'))));
+
+        return function_exists('proc_open') && ! in_array('proc_open', $disabled, true);
+    }
 
     /**
      * @param  'cli'|'web'  $sapi
@@ -32,6 +58,7 @@ class HealthCheck
         $checks = [
             'php_version' => ['PHP version', fn () => $this->phpVersion()],
             'extensions' => ['PHP extensions', fn () => $this->extensions()],
+            'proc_open' => ['proc_open', fn () => $this->procOpenCheck()],
             'memory_limit' => ['Memory limit', fn () => $this->iniMinimum('memory_limit', Requirements::MEMORY_MIN)],
             'upload_max_filesize' => ['Largest upload', fn () => $this->iniMinimum('upload_max_filesize', Requirements::UPLOAD_MIN)],
             'post_max_size' => ['Largest form post', fn () => $this->iniMinimum('post_max_size', Requirements::POST_MIN)],
@@ -94,17 +121,33 @@ class HealthCheck
 
     private function extensions(): array
     {
-        $missing = array_values(array_filter(Requirements::EXTENSIONS, fn (string $e) => ! extension_loaded($e)));
-        $optional = array_values(array_filter(Requirements::OPTIONAL_EXTENSIONS, fn (string $e) => ! extension_loaded($e)));
+        $loaded = $this->extensionLoaded;
+        $missing = array_values(array_filter(Requirements::EXTENSIONS, fn (string $e) => ! $loaded($e)));
+        $optional = array_values(array_filter(Requirements::OPTIONAL_EXTENSIONS, fn (string $e) => ! $loaded($e)));
 
         if ($missing !== []) {
-            return [CheckResult::FAIL, 'missing: '.implode(', ', array_merge($missing, $optional)), 'Turn these extensions on in the PHP settings of the hosting panel.'];
+            $detail = 'missing: '.implode(', ', $missing).($optional !== [] ? '; optional missing: '.implode(', ', $optional) : '');
+
+            return [CheckResult::FAIL, $detail, 'Turn on '.implode(', ', $missing).' in the PHP settings of the hosting panel.'];
         }
         if ($optional !== []) {
             return [CheckResult::WARN, 'all required loaded; optional missing: '.implode(', ', $optional), 'Turn on '.implode(', ', $optional).' in the PHP settings if the host offers it.'];
         }
 
         return [CheckResult::OK, 'all loaded'];
+    }
+
+    private function procOpenCheck(): array
+    {
+        if (($this->procOpen)()) {
+            return [CheckResult::OK, 'available'];
+        }
+
+        return [
+            $this->production() ? CheckResult::FAIL : CheckResult::WARN,
+            'disabled',
+            'Ask the host to allow proc_open (the Laravel scheduler needs it).',
+        ];
     }
 
     private function iniMinimum(string $setting, string $minimum): array
@@ -188,7 +231,8 @@ class HealthCheck
 
     private function appUrl(): array
     {
-        $url = (string) config('app.url');
+        // Never show user:password@ from the URL.
+        $url = (string) preg_replace('#^([a-z][a-z0-9+.-]*://)[^/@?\#]*@#i', '$1', (string) config('app.url'));
         $host = strtolower((string) parse_url($url, PHP_URL_HOST));
         $problem = match (true) {
             ! str_starts_with(strtolower($url), 'https://') => 'not https',
@@ -306,7 +350,11 @@ class HealthCheck
             return [$bad, 'never ran', $fix];
         }
 
-        $age = max(0, CarbonImmutable::now()->getTimestamp() - $last->getTimestamp());
+        $age = CarbonImmutable::now()->getTimestamp() - $last->getTimestamp();
+        if ($age < -Requirements::HEARTBEAT_MAX_FUTURE_SECONDS) {
+            return [CheckResult::WARN, 'last run is stamped '.intdiv(-$age, 60).' minutes in the future: check the server clock', 'Check the server clock and time zone (the heartbeat is written in UTC).'];
+        }
+        $age = max(0, $age);
         $detail = 'last ran '.$this->ago($age);
 
         return $age > Requirements::HEARTBEAT_MAX_AGE_SECONDS ? [$bad, $detail, $fix] : [CheckResult::OK, $detail];
@@ -351,7 +399,11 @@ class HealthCheck
             return [CheckResult::WARN, 'backups not set up (no database backup found)', $fix];
         }
 
-        $newest = max(array_map(fn (string $f) => (int) filemtime($f), $files));
+        $times = array_filter(array_map(fn (string $f) => @filemtime($f), $files), fn ($t) => $t !== false);
+        if ($times === []) {
+            return [CheckResult::WARN, 'backups not readable', $fix];
+        }
+        $newest = (int) max($times);
         $when = CarbonImmutable::createFromTimestamp($newest)->setTimezone((string) config('lms.schedule_timezone'))->format('j M Y, H:i');
         $age = CarbonImmutable::now()->getTimestamp() - $newest;
 

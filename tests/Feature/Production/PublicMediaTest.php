@@ -33,6 +33,10 @@ it('refuses anything that is not a stored cover or logo', function (string $url)
     Storage::disk('public')->put('departments/x.php', '<?php echo 1;');
     Storage::disk('public')->put('certificates/2026/0b0e8f3c-1d2a-4c55-9a7b-2f6e8d1c0a11.pdf', '%PDF');
     Storage::disk('public')->put('branding/0b0e8f3c-1d2a-4c55-9a7b-2f6e8d1c0a11.png', 'png');
+    // Files that exist under names the pattern must still refuse (case variants).
+    Storage::disk('public')->put('courses/covers/1C1E8F3C-1D2A-4C55-9A7B-2F6E8D1C0A22.webp', 'webp');
+    Storage::disk('public')->put('courses/covers/1c1e8f3c-1d2a-4c55-9a7b-2f6e8d1c0a33.WEBP', 'webp');
+    Storage::disk('public')->put('departments/'.str_repeat('c', 40).'.PNG', 'png');
 
     $this->get($url)->assertNotFound();
 })->with([
@@ -47,6 +51,14 @@ it('refuses anything that is not a stored cover or logo', function (string $url)
     'missing cover' => '/media/courses/covers/0b0e8f3c-1d2a-4c55-9a7b-2f6e8d1c0a11.webp',
     'missing logo' => '/media/departments/'.str_repeat('b', 40).'.png',
     'empty' => '/media/',
+    'encoded backslash traversal' => '/media/courses/covers/..%5C..%5C.env',
+    'backslash in folder' => '/media/courses%5Ccovers%5C0b0e8f3c-1d2a-4c55-9a7b-2f6e8d1c0a11.webp',
+    'null byte' => '/media/courses/covers/0b0e8f3c-1d2a-4c55-9a7b-2f6e8d1c0a11.webp%00.png',
+    'double slash' => '/media//courses/covers/0b0e8f3c-1d2a-4c55-9a7b-2f6e8d1c0a11.webp',
+    'double slash inside' => '/media/courses//covers/0b0e8f3c-1d2a-4c55-9a7b-2f6e8d1c0a11.webp',
+    'uppercase uuid' => '/media/courses/covers/1C1E8F3C-1D2A-4C55-9A7B-2F6E8D1C0A22.webp',
+    'uppercase cover extension' => '/media/courses/covers/1c1e8f3c-1d2a-4c55-9a7b-2f6e8d1c0a33.WEBP',
+    'uppercase logo extension' => '/media/departments/'.str_repeat('c', 40).'.PNG',
 ]);
 
 it('builds media urls only for stored paths', function () {

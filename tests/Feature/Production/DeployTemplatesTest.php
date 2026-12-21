@@ -69,7 +69,7 @@ it('rewrites everything else into public/', function () {
 
     expect($htaccess)->toContain('RewriteEngine On')
         ->toContain('RewriteRule ^(.*)$ public/$1 [L]')
-        ->toContain('# RewriteBase')
+        ->not->toContain('RewriteBase')
         ->toContain('.env');
 });
 
@@ -177,3 +177,19 @@ it('ships an nginx example for Laravel', function () {
         ->toContain('certbot certonly --webroot')
         ->and(strpos($conf, 'First run'))->toBeLessThan(strpos($conf, 'server {'));
 });
+
+it('guards the trailing-slash redirect against protocol-relative open redirects', function (string $file) {
+    $htaccess = str_replace("\r\n", "\n", (string) file_get_contents(base_path($file)));
+    $guard = 'RewriteCond %{REQUEST_URI} !^/[/\\\\]';
+
+    $slash = strpos($htaccess, 'RewriteCond %{REQUEST_URI} (.+)/$');
+    $at = strpos($htaccess, $guard);
+    expect($slash)->not->toBeFalse()
+        ->and($at)->not->toBeFalse()
+        ->and($at)->toBeGreaterThan($slash)
+        ->and($at)->toBeLessThan(strpos($htaccess, 'RewriteRule ^ %1 [L,R=301]', $slash));
+    // The pattern really refuses //evil.example/ and /\evil.example/ and lets /login/ through.
+    expect(preg_match('#^/[/\\\\]#', '//evil.example/'))->toBe(1)
+        ->and(preg_match('#^/[/\\\\]#', '/\\evil.example/'))->toBe(1)
+        ->and(preg_match('#^/[/\\\\]#', '/login/'))->toBe(0);
+})->with(['deploy/shared-hosting/root.htaccess', 'public/.htaccess']);
