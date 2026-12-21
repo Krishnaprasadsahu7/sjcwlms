@@ -1,0 +1,37 @@
+# Layout C (last resort): the whole app sits inside public_html, or a subfolder of it.
+# Copy this file to the app root (next to artisan) and name it .htaccess.
+# It refuses everything that is not meant for the web and sends the rest into public/.
+# Set APP_URL in .env to the public address (with the subfolder, if any, and without /public).
+# Afterwards check that https://<site>/.env and https://<site>/storage/app/backups/ answer 403 or 404.
+
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # App in a subfolder (for example https://example.com/lms/)? Uncomment and set the folder:
+    # RewriteBase /lms/
+
+    # Dotfiles and dot-folders (.env, .env.*, .git, .htaccess ...), except .well-known for certificates.
+    RewriteRule (^|/)\.(?!well-known(/|$)) - [F,L]
+
+    # Code, data and tool folders: 403.
+    RewriteRule ^(app|bootstrap|config|database|deploy|docs|lang|resources|routes|storage|tests|vendor)(/|$) - [F,L]
+
+    # Root files that are not for the web: 403.
+    RewriteRule ^(artisan|VERSION|composer\.(json|lock)|package(-lock)?\.json|phpunit\.xml|vite\.config\.js|tailwind\.config\.js|postcss\.config\.js|README\.md)$ - [F,L]
+
+    # Everything else is served from public/ (Laravel's own public/.htaccess takes over there).
+    RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>
+
+# Second line of defence if the rules above are ever skipped.
+<FilesMatch "^(\.env.*|artisan|VERSION|composer\.(json|lock)|package(-lock)?\.json)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
