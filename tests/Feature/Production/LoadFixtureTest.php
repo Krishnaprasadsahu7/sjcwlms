@@ -20,7 +20,7 @@ function fixtureCounts(): array
     return collect([
         'departments', 'users', 'courses', 'lessons', 'questions', 'question_options', 'enrollments', 'lesson_progress',
         'quiz_attempts', 'quiz_answers', 'certificates', 'certificate_templates', 'certificate_template_versions',
-        'certificate_sequences', 'audit_logs',
+        'certificate_sequences', 'audit_logs', 'sessions', 'jobs',
     ])->mapWithKeys(fn ($t) => [$t => DB::table($t)->count()])->all();
 }
 
@@ -43,7 +43,7 @@ it('refuses to create the fixture outside a *_load database or in production', f
 
 it('removes exactly what it created', function () {
     Storage::fake('local');
-    config(['lms.load_fixture_allow' => true, 'certificates.compress' => false]);
+    config(['lms.load_fixture_allow' => true, 'certificates.compress' => false, 'mail.default' => 'array']);
 
     // Pre-existing data that must survive.
     User::factory()->count(2)->create();
@@ -71,6 +71,10 @@ it('removes exactly what it created', function () {
     Storage::disk('local')->assertExists($certificate->pdf_path);
     expect(QuizAttempt::count())->toBe(1);
 
+    // Leftovers of use: a session and a queued certificate mail.
+    DB::table('sessions')->insert(['id' => 'loadtest-session', 'user_id' => $student->id, 'payload' => '', 'last_activity' => time()]);
+    DB::table('jobs')->insert(['queue' => 'default', 'payload' => '{"displayName":"App\\\\Notifications\\\\CertificateIssued"}', 'attempts' => 0, 'available_at' => time(), 'created_at' => time()]);
+
     $this->artisan('lms:load-fixture', ['action' => 'remove'])->assertSuccessful();
 
     expect(fixtureCounts())->toBe($before)
@@ -78,8 +82,18 @@ it('removes exactly what it created', function () {
     Storage::disk('local')->assertMissing($certificate->pdf_path);
 });
 
+it('refuses to create unless the mailer is log or array', function () {
+    config(['lms.load_fixture_allow' => true, 'mail.default' => 'smtp']);
+    $before = fixtureCounts();
+
+    $this->artisan('lms:load-fixture', ['action' => 'create', '--students' => 1])
+        ->expectsOutputToContain('MAIL_MAILER=log')->assertFailed();
+
+    expect(fixtureCounts())->toBe($before)->and(is_file(LoadFixture::jsonPath()))->toBeFalse();
+});
+
 it('refuses to create twice', function () {
-    config(['lms.load_fixture_allow' => true]);
+    config(['lms.load_fixture_allow' => true, 'mail.default' => 'array']);
     $this->artisan('lms:load-fixture', ['action' => 'create', '--students' => 1])->assertSuccessful();
     $this->artisan('lms:load-fixture', ['action' => 'create', '--students' => 1])->assertFailed();
     $this->artisan('lms:load-fixture', ['action' => 'remove'])->assertSuccessful();

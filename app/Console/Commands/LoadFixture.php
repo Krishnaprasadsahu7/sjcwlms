@@ -21,6 +21,7 @@ use App\Support\Certificates\DefaultLayout;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -79,7 +80,7 @@ class LoadFixture extends Command
 
         $database = (string) DB::connection()->getDatabaseName();
         $allowed = str_ends_with($database, '_load')
-            || (config('lms.load_fixture_allow') === true && str_contains($database, '_test'));
+            || (config('lms.load_fixture_allow') === true && (str_ends_with($database, '_test') || str_contains($database, '_test_')));
         if (! $allowed) {
             return "Refusing to run: the database '{$database}' does not end in _load.";
         }
@@ -89,6 +90,12 @@ class LoadFixture extends Command
 
     private function create(int $students): int
     {
+        // Passing submits queue a certificate email to every fixture student: never with a real mailer.
+        if (! in_array(config('mail.default'), ['log', 'array'], true)) {
+            $this->error('Refusing to create the fixture: set MAIL_MAILER=log (a real mailer would email every fixture student).');
+
+            return self::FAILURE;
+        }
         if ($students < 1 || $students > 5000) {
             $this->error('--students must be between 1 and 5000.');
 
@@ -180,10 +187,6 @@ class LoadFixture extends Command
             $userIds = User::where('department_id', $department->id)->pluck('id');
             $certificates = Certificate::whereIn('course_id', $courseIds)->get(['id', 'pdf_path']);
 
-            foreach ($certificates as $certificate) {
-                Storage::disk('local')->delete($certificate->pdf_path);
-            }
-
             DB::transaction(function () use ($department, $courseIds, $userIds, $certificates) {
                 // Rows that point at the certificates, then the certificates themselves (newest first: replaced_by_id).
                 Certificate::whereIn('id', $certificates->pluck('id'))->update(['replaced_by_id' => null]);
@@ -206,9 +209,27 @@ class LoadFixture extends Command
                 CertificateTemplateVersion::whereIn('template_id', $templateIds)->delete();
                 CertificateTemplate::whereIn('id', $templateIds)->delete();
 
+                // Sessions and queued certificate mails of the fixture students.
+                if (Schema::hasTable('sessions')) {
+                    DB::table('sessions')->whereIn('user_id', $userIds)->delete();
+                }
+                if (Schema::hasTable('notifications')) {
+                    DB::table('notifications')->where('notifiable_type', User::class)->whereIn('notifiable_id', $userIds)->delete();
+                }
+                if (Schema::hasTable('jobs') && $certificates->isNotEmpty()) {
+                    DB::table('jobs')->where('payload', 'like', '%CertificateIssued%')->delete();
+                }
+
                 User::whereIn('id', $userIds)->delete();
                 $department->delete();
             });
+
+            // Files only once the rows are gone for good.
+            foreach ($certificates as $certificate) {
+                if ($certificate->pdf_path !== null) {
+                    Storage::disk('local')->delete($certificate->pdf_path);
+                }
+            }
         }
 
         if (is_file($path)) {
