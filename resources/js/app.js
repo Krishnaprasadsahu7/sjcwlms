@@ -1,4 +1,5 @@
 import './bootstrap';
+import './data-actions';
 
 import Alpine from 'alpinejs';
 import lessonVideo from './youtube-duration';

@@ -15,7 +15,7 @@
                 @if ($isSuper && $departments->isNotEmpty())
                     <form method="GET" action="{{ route('admin.templates.index') }}">
                         <label for="dept-filter" class="sr-only">Department</label>
-                        <select id="dept-filter" name="department_id" class="form-input max-w-xs" onchange="this.form.submit()">
+                        <select id="dept-filter" name="department_id" class="form-input max-w-xs" data-autosubmit>
                             @foreach ($departments as $d)
                                 <option value="{{ $d->id }}" @selected($department?->id === $d->id)>{{ $d->name }}</option>
                             @endforeach

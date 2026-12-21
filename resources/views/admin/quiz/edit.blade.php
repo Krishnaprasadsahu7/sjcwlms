@@ -218,7 +218,7 @@
                                             @endif
                                         @endforeach
                                         <a href="{{ route('admin.questions.edit', $q) }}" class="link-action ms-2 rounded px-1 focus:outline-none focus-visible:ring-4 focus-visible:ring-primary/20">Edit</a>
-                                        <form method="POST" action="{{ route('admin.questions.destroy', $q) }}" onsubmit="return confirm('Delete question {{ $loop->iteration }}? Past attempts keep their scores.')">
+                                        <form method="POST" action="{{ route('admin.questions.destroy', $q) }}" data-confirm="Delete question {{ $loop->iteration }}? Past attempts keep their scores.">
                                             @csrf
                                             @method('DELETE')
                                             <button class="link-danger ms-2 rounded px-1 focus:outline-none focus-visible:ring-4 focus-visible:ring-danger/20">Delete</button>

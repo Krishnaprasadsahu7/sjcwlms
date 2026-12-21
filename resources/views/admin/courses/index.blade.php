@@ -13,7 +13,7 @@
 
         @if ($departments->isNotEmpty())
             <form method="GET" class="flex items-center gap-3">
-                <select name="department_id" class="form-input max-w-xs" onchange="this.form.submit()">
+                <select name="department_id" class="form-input max-w-xs" data-autosubmit>
                     <option value="">All departments</option>
                     @foreach ($departments as $d)
                         <option value="{{ $d->id }}" @selected(request('department_id') == $d->id)>{{ $d->name }}</option>

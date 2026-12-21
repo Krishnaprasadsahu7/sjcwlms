@@ -64,7 +64,7 @@
                             <x-dropdown-link :href="route('profile.edit')"><x-icon name="user" class="h-4 w-4 text-slate-400" /> {{ __('Profile') }}</x-dropdown-link>
                             <form method="POST" action="{{ route('logout') }}">
                                 @csrf
-                                <x-dropdown-link :href="route('logout')" onclick="event.preventDefault(); this.closest('form').submit();"><x-icon name="logout" class="h-4 w-4 text-slate-400" /> {{ __('Log Out') }}</x-dropdown-link>
+                                <x-dropdown-link :href="route('logout')" x-on:click.prevent="$el.closest('form').submit()"><x-icon name="logout" class="h-4 w-4 text-slate-400" /> {{ __('Log Out') }}</x-dropdown-link>
                             </form>
                         </x-slot>
                     </x-dropdown>

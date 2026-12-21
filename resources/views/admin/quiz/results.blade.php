@@ -154,7 +154,7 @@
                                                 <span class="badge-warning">Accepted, not yet re-marked</span>
                                             @endif
                                             <form method="POST" action="{{ route('admin.questions.accept-answer', $q) }}" class="ms-auto"
-                                                  onsubmit="return confirm({{ Js::from(($answer['pending'] ? 'Re-mark past attempts that typed "'.$answer['text'].'"' : 'Accept "'.$answer['text'].'"').' for blank '.($blank['index'] + 1).($answer['pending'] ? '?' : ' and re-mark past attempts?').' Scores can only go up.') }})">
+                                                  data-confirm="{{ ($answer['pending'] ? 'Re-mark past attempts that typed "'.$answer['text'].'"' : 'Accept "'.$answer['text'].'"').' for blank '.($blank['index'] + 1).($answer['pending'] ? '?' : ' and re-mark past attempts?').' Scores can only go up.' }}">
                                                 @csrf
                                                 <input type="hidden" name="blank_index" value="{{ $blank['index'] }}">
                                                 <input type="hidden" name="answer_text" value="{{ $answer['text'] }}">

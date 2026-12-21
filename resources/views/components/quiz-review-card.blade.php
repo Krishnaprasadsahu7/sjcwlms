@@ -57,7 +57,7 @@
                             @if ($acceptUrl && $b['given'] !== '' && ! ($b['matched'] ?? false))
                                 <dd class="mt-2">
                                     <form method="POST" action="{{ $acceptUrl }}"
-                                          onsubmit="return confirm({{ Js::from('Accept "'.$b['given'].'" for blank '.($i + 1).' and re-mark past attempts? Scores can only go up.') }})">
+                                          data-confirm="{{ 'Accept "'.$b['given'].'" for blank '.($i + 1).' and re-mark past attempts? Scores can only go up.' }}">
                                         @csrf
                                         <input type="hidden" name="blank_index" value="{{ $i }}">
                                         <input type="hidden" name="answer_text" value="{{ $b['given'] }}">

@@ -97,7 +97,7 @@
         @foreach ($presets as $preset)
             @unless ($preset['builtin'])
                 <form method="POST" action="{{ route('admin.appearance.presets.destroy', $preset['name']) }}" id="delete-preset-{{ $loop->index }}" class="hidden"
-                      onsubmit="return confirm({{ Js::from('Delete the preset "'.$preset['name'].'"?') }})">
+                      data-confirm="{{ 'Delete the preset "'.$preset['name'].'"?' }}">
                     @csrf
                     @method('DELETE')
                 </form>
