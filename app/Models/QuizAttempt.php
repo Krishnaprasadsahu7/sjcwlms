@@ -64,6 +64,24 @@ class QuizAttempt extends Model
             : QuizDefinition::forLesson($this->lesson);
     }
 
+    /**
+     * Correlated count for an outer quiz_attempts row: its number among the attempts its student started
+     * on the same quiz (the course's, or that lesson's).
+     */
+    public static function studentNumberQuery(): Builder
+    {
+        return static::query()->from('quiz_attempts as earlier')->selectRaw('count(*)')
+            ->whereColumn('earlier.enrollment_id', 'quiz_attempts.enrollment_id')
+            ->whereColumn('earlier.id', '<=', 'quiz_attempts.id')
+            ->where(fn (Builder $q) => $q->whereColumn('earlier.lesson_id', 'quiz_attempts.lesson_id')
+                ->orWhere(fn (Builder $w) => $w->whereNull('earlier.lesson_id')->whereNull('quiz_attempts.lesson_id')));
+    }
+
+    public function numberForStudent(): int
+    {
+        return (int) static::query()->whereKey($this->id)->selectSub(static::studentNumberQuery(), 'number')->value('number');
+    }
+
     public function answers(): HasMany
     {
         return $this->hasMany(QuizAnswer::class);

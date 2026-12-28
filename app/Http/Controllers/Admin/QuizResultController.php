@@ -41,10 +41,7 @@ class QuizResultController extends Controller
             ->with(['enrollment.user.department'])
             ->select('quiz_attempts.*')
             // The attempt's number for its student, counting every attempt they started, as the student pages do.
-            ->selectSub(QuizAttempt::query()->from('quiz_attempts as earlier')->selectRaw('count(*)')
-                ->whereColumn('earlier.enrollment_id', 'quiz_attempts.enrollment_id')
-                ->whereNull('earlier.lesson_id')
-                ->whereColumn('earlier.id', '<=', 'quiz_attempts.id'), 'number')
+            ->selectSub(QuizAttempt::studentNumberQuery(), 'number')
             ->when($filters['status'], fn ($query, $status) => $query->where('passed', $status === 'passed'))
             ->when($filters['q'], function ($query, $term) {
                 $like = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $term).'%';
@@ -103,8 +100,7 @@ class QuizResultController extends Controller
             'enrollment' => $enrollment,
             'course' => $course,
             'student' => $enrollment->user,
-            'number' => QuizAttempt::query()->where('enrollment_id', $enrollment->id)->where('lesson_id', $attempt->lesson_id)
-                ->where('id', '<=', $attempt->id)->count(),
+            'number' => $attempt->numberForStudent(),
             'review' => $review,
             'acceptable' => $acceptable,
         ]);

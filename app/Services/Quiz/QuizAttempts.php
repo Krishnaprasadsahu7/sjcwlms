@@ -33,7 +33,7 @@ class QuizAttempts
     {
         $course = $e->course;
         $quiz ??= QuizDefinition::forCourse($course);
-        if ($quiz->course->getKey() !== $e->course_id) {
+        if ((int) $quiz->course->getKey() !== (int) $e->course_id) {
             throw new InvalidArgumentException('The quiz belongs to another course.');
         }
         // Attempts before a reset are kept as history but no longer count.
@@ -110,7 +110,9 @@ class QuizAttempts
             $minutes = $quiz->timeLimitMinutes();
             $questions = $this->drawQuestions($quiz->questions()->with(['options', 'blankAnswers'])->get(), $quiz->questionsPerAttempt(), $shuffle);
 
-            $attempt = $e->attempts()->create([
+            // Not $e->attempts(): that relation is filtered to course quiz attempts.
+            $attempt = QuizAttempt::create([
+                'enrollment_id' => $e->id,
                 'lesson_id' => $quiz->lesson?->id,
                 'started_at' => $now,
                 'expires_at' => $minutes ? $now->copy()->addMinutes($minutes) : null,

@@ -117,13 +117,10 @@ class QuizAttemptController extends Controller
             $review[] = QuizReview::question($q, $i + 1, $answers->get($q['id']), $showAnswers);
         }
 
-        $number = QuizAttempt::query()->where('enrollment_id', $enrollment->id)->where('lesson_id', $attempt->lesson_id)
-            ->where('id', '<=', $attempt->id)->count();
-
         return view('student.quiz.result', [
             'attempt' => $attempt,
             'course' => $course,
-            'number' => $number,
+            'number' => $attempt->numberForStudent(),
             'review' => $review,
             'showAnswers' => $showAnswers,
             'hiddenReason' => $showAnswers ? null : ($mode === ShowAnswers::Never
