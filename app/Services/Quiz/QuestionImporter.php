@@ -89,7 +89,7 @@ class QuestionImporter
         }
 
         DB::transaction(function () use ($questions, $course, $extra, $actor) {
-            $position = $this->lastPosition($course);
+            $position = $this->lastPosition($course, $extra['lesson_id'] ?? null);
             foreach ($questions as $data) {
                 $question = (new Question)->forceFill(['course_id' => $course->id, 'position' => ++$position] + $extra);
                 $this->writer->save($question, $data);
@@ -102,9 +102,13 @@ class QuestionImporter
     }
 
     /** The last position used in the quiz being imported into, locked until the transaction ends. */
-    private function lastPosition(Course $course): int
+    private function lastPosition(Course $course, ?int $lessonId): int
     {
-        return (int) $course->questions()->lockForUpdate()->max('position');
+        $quiz = $lessonId === null
+            ? QuizDefinition::forCourse($course)
+            : QuizDefinition::forLesson($course->lessons()->findOrFail($lessonId));
+
+        return (int) $quiz->questions()->lockForUpdate()->max('position');
     }
 
     private function refuse(ImportReport $report, string $message): ImportReport

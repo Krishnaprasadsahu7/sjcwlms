@@ -4,6 +4,7 @@ use App\Enums\QuestionType;
 use App\Models\AuditLog;
 use App\Models\Course;
 use App\Models\Department;
+use App\Models\Lesson;
 use App\Models\Question;
 use App\Models\User;
 use App\Services\Quiz\QuestionImporter;
@@ -321,4 +322,27 @@ it('lets assigned faculty upload', function () {
 
     upload(importXlsx($this->tmp, [mcqRow()]), $faculty)->assertSessionHas('status', '1 question added.');
     expect($this->course->questions()->count())->toBe(1);
+});
+
+it('continues after the course quiz questions, ignoring those of lesson quizzes', function () {
+    $lesson = Lesson::factory()->create(['course_id' => $this->course->id]);
+    Question::factory()->create(['course_id' => $this->course->id, 'position' => 2]);
+    Question::factory()->inLesson($lesson)->create(['position' => 9]);
+
+    upload(importXlsx($this->tmp, [mcqRow(['question' => 'Imported?'])]))->assertSessionHas('status', '1 question added.');
+
+    $imported = Question::where('text', 'Imported?')->sole();
+    expect($imported->position)->toBe(3)->and($imported->lesson_id)->toBeNull();
+});
+
+it('continues after the lesson quiz questions when importing into a lesson', function () {
+    $lesson = Lesson::factory()->create(['course_id' => $this->course->id]);
+    Question::factory()->create(['course_id' => $this->course->id, 'position' => 9]);
+    Question::factory()->inLesson($lesson)->create(['position' => 2]);
+    $file = importXlsx($this->tmp, [mcqRow(['question' => 'Imported?'])]);
+
+    app(QuestionImporter::class)->import($file->getRealPath(), $this->course, $this->admin, ['lesson_id' => $lesson->id]);
+
+    $imported = Question::where('text', 'Imported?')->sole();
+    expect($imported->position)->toBe(3)->and($imported->lesson_id)->toBe($lesson->id);
 });
