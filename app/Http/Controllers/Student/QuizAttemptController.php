@@ -71,6 +71,9 @@ class QuizAttemptController extends Controller
         if (! $attempt->isOpen()) {
             return redirect()->route('student.quiz.result', $attempt);
         }
+        if ($attempt->predatesLessonReset()) {
+            return $this->discarded($attempt);
+        }
 
         $answers = $attempt->answers()->get()->keyBy('question_id');
         $snapshot = $attempt->questions_snapshot;
@@ -94,8 +97,8 @@ class QuizAttemptController extends Controller
 
         $this->quiz->finalizeExpired($enrollment, now());
         $attempt->refresh();
-        if (! $attempt->isOpen()) {
-            // Submitted elsewhere or timed out: the page reloads and lands on the result.
+        if (! $attempt->isOpen() || $attempt->predatesLessonReset()) {
+            // Reset, submitted elsewhere or timed out: the page reloads and lands on the result.
             return response()->json(['saved' => false, 'closed' => true], 409);
         }
 
@@ -109,7 +112,9 @@ class QuizAttemptController extends Controller
         $this->ownEnrollment($request, $attempt);
         $answers = $request->input('answers');
 
-        $this->quiz->submit($attempt, is_array($answers) ? $answers : null, now());
+        if ($this->quiz->submit($attempt, is_array($answers) ? $answers : null, now())->isOpen()) {
+            return $this->discarded($attempt);
+        }
 
         return redirect()->route('student.quiz.result', $attempt);
     }
@@ -151,6 +156,13 @@ class QuizAttemptController extends Controller
                 : 'Correct answers are shown once you pass.'),
             'availability' => $this->quiz->availability($enrollment, now(), $quiz),
         ]);
+    }
+
+    /** An open attempt that a lesson quiz reset has discarded: back to the lesson. */
+    private function discarded(QuizAttempt $attempt): RedirectResponse
+    {
+        return redirect()->route('student.lessons.show', $attempt->lesson)
+            ->with('status', 'This quiz was reset. Start a new attempt.')->with('status_tone', 'warning');
     }
 
     /** The attempt's enrollment when it belongs to the signed-in student; a 404 otherwise. */

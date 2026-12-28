@@ -66,6 +66,8 @@ return [
     'admin.lessons.questions.reorder' => 'StaffRoutesTest.php',
     'admin.lessons.questions.store' => 'StaffRoutesTest.php',
     'admin.lessons.quiz.edit' => 'StaffRoutesTest.php',
+    'admin.lessons.quiz.reset' => 'StaffRoutesTest.php',
+    'admin.lessons.quiz.results' => 'StaffRoutesTest.php',
     'admin.lessons.quiz.rules' => 'StaffRoutesTest.php',
     'admin.lessons.quiz.update' => 'StaffRoutesTest.php',
     'admin.lessons.update' => 'StaffRoutesTest.php',

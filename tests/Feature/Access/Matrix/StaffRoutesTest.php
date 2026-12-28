@@ -67,6 +67,9 @@ function matrixObjectRoutes(): array
         ['admin.lessons.quiz.edit', 'GET', ['lesson' => 'lesson'], 'course', [], []],
         ['admin.lessons.quiz.update', 'PUT', ['lesson' => 'lesson'], 'course', ['pass_percent' => 60, 'show_answers' => 'never'], ['lesson']],
         ['admin.lessons.quiz.rules', 'PUT', ['lesson' => 'lesson'], 'admin', ['quiz_gates_next' => 1, 'quiz_required_for_certificate' => 1], ['lesson']],
+        ['admin.lessons.quiz.results', 'GET', ['lesson' => 'lesson'], 'course', [], []],
+        // CoursePolicy::resetLessonQuiz: admins only, so assigned faculty see the results but cannot reset.
+        ['admin.lessons.quiz.reset', 'POST', ['lesson' => 'lesson', 'enrollment' => 'enrollment'], 'admin', [], ['enrollment']],
         ['admin.lessons.questions.create', 'GET', ['lesson' => 'lesson'], 'course', [], []],
         ['admin.lessons.questions.store', 'POST', ['lesson' => 'lesson'], 'course', ['type' => 'true_false', 'text' => 'Q?', 'correct' => 'true', 'marks' => 1], ['lesson']],
         ['admin.lessons.questions.reorder', 'POST', ['lesson' => 'lesson'], 'course', ['question_ids' => []], ['lesson']],

@@ -45,6 +45,12 @@ class CoursePolicy
         return $this->assignFaculty($user, $course);
     }
 
+    /** Give one student their attempts on a lesson quiz back. */
+    public function resetLessonQuiz(User $user, Course $course): bool
+    {
+        return $this->manageQuizRules($user, $course);
+    }
+
     public function assignFaculty(User $user, Course $course): bool
     {
         return $user->isSuperAdmin()

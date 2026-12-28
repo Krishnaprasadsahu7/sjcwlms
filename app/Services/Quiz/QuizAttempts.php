@@ -5,11 +5,15 @@ namespace App\Services\Quiz;
 use App\Enums\CourseStatus;
 use App\Models\Course;
 use App\Models\Enrollment;
+use App\Models\Lesson;
+use App\Models\LessonQuizReset;
 use App\Models\Question;
 use App\Models\QuizAnswer;
 use App\Models\QuizAttempt;
+use App\Models\User;
 use App\Services\Certificates\CertificateIssuer;
 use App\Services\WatchTracker;
+use App\Support\Audit;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -161,7 +165,7 @@ class QuizAttempts
     {
         DB::transaction(function () use ($a, $answers, $now) {
             $locked = QuizAttempt::whereKey($a->getKey())->lockForUpdate()->first();
-            if ($locked === null || ! $locked->isOpen() || $this->pastGrace($locked, $now)) {
+            if ($locked === null || ! $locked->isOpen() || $this->pastGrace($locked, $now) || $locked->predatesLessonReset()) {
                 return;
             }
             $this->storeAnswers($locked, $answers);
@@ -170,6 +174,7 @@ class QuizAttempts
 
     /**
      * Grade and close the attempt. A second submit returns the already-submitted attempt unchanged.
+     * An open attempt older than its lesson quiz reset is refused: it is returned still open.
      *
      * @param  ?array<int|string, mixed>  $answers
      */
@@ -179,7 +184,7 @@ class QuizAttempts
             // Lock order is always enrollment then attempt, matching start(), so the two cannot deadlock.
             $enrollment = Enrollment::whereKey($a->enrollment_id)->lockForUpdate()->firstOrFail();
             $locked = QuizAttempt::whereKey($a->getKey())->lockForUpdate()->firstOrFail();
-            if (! $locked->isOpen()) {
+            if (! $locked->isOpen() || $locked->predatesLessonReset()) {
                 return $locked;
             }
 
@@ -226,7 +231,7 @@ class QuizAttempts
     /** Submit any open attempt, course or lesson quiz, whose grace period has passed, grading only what was saved in time. */
     public function finalizeExpired(Enrollment $e, CarbonInterface $now): void
     {
-        QuizAttempt::query()->where('enrollment_id', $e->getKey())->afterReset()
+        QuizAttempt::query()->where('enrollment_id', $e->getKey())->afterReset()->afterLessonReset()
             ->whereNull('submitted_at')->whereNotNull('expires_at')->orderBy('started_at')->get()
             ->filter(fn (QuizAttempt $a) => $this->pastGrace($a, $now))
             ->each(fn (QuizAttempt $a) => $this->submit($a, null, $now));
@@ -252,6 +257,7 @@ class QuizAttempts
     {
         $expired = QuizAttempt::query()
             ->afterReset()
+            ->afterLessonReset()
             ->whereNull('submitted_at')
             ->whereNotNull('expires_at')
             ->where('expires_at', '<', $now->copy()->subSeconds(self::GRACE_SECONDS))
@@ -263,6 +269,32 @@ class QuizAttempts
         $expired->each(fn (QuizAttempt $a) => $this->submit($a, null, $now));
 
         return $expired->count();
+    }
+
+    /**
+     * Discard one student's attempts on one lesson quiz (kept as history) so they can try again.
+     * An open attempt is submitted first, because after the reset it could no longer be. A lesson
+     * submit never sets passed_at, and issued certificates are not touched.
+     */
+    public function resetLessonQuiz(Enrollment $e, Lesson $lesson, User $by, CarbonInterface $now): void
+    {
+        DB::transaction(function () use ($e, $lesson, $by, $now) {
+            // The enrollment lock stops an attempt being started or submitted across the reset.
+            $locked = Enrollment::whereKey($e->getKey())->lockForUpdate()->firstOrFail();
+            $locked->lessonAttempts($lesson)->whereNull('submitted_at')->get()
+                ->each(fn (QuizAttempt $a) => $this->submit($a, null, $now));
+
+            LessonQuizReset::updateOrCreate(
+                ['enrollment_id' => $locked->id, 'lesson_id' => $lesson->id],
+                ['reset_at' => $now, 'reset_by' => $by->id],
+            );
+
+            Audit::log('lesson_quiz.reset', $lesson, [
+                'enrollment_id' => $locked->id,
+                'lesson_id' => $lesson->id,
+                'user_id' => $locked->user_id,
+            ], $by);
+        });
     }
 
     /**

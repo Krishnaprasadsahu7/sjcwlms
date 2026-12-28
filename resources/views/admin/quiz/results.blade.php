@@ -1,15 +1,18 @@
 @php
     $hasFilters = collect($filters)->filter(fn ($v) => $v !== null && $v !== '')->isNotEmpty();
     $circled = fn (int $i) => $i < 20 ? mb_chr(0x2460 + $i) : '('.($i + 1).')';
-    $tabs = ['attempts' => 'Attempts', 'review' => 'Typed answers to review'];
+    $tabs = ['attempts' => 'Attempts'] + ($lesson ? ['students' => 'Students'] : []) + ['review' => 'Typed answers to review'];
+    $resultsUrl = $lesson ? route('admin.lessons.quiz.results', $lesson) : route('admin.courses.quiz.results', $course);
+    $canReset = $lesson && Gate::allows('resetLessonQuiz', $course);
+    $maxAttempts = $lesson?->quiz_max_attempts;
 @endphp
 <x-app-layout>
-    <x-slot name="header"><x-breadcrumb :items="['Manage', 'Courses', $course->title, 'Quiz', 'Results']" /></x-slot>
+    <x-slot name="header"><x-breadcrumb :items="['Manage', 'Courses', $course->title, ...($lesson ? [$lesson->title] : []), 'Quiz', 'Results']" /></x-slot>
 
     <div class="space-y-6">
-        <x-page-header :title="'Quiz results · '.$course->title" :subtitle="$course->department->name">
+        <x-page-header :title="'Quiz results · '.($lesson ?? $course)->title" :subtitle="$lesson ? $course->title : $course->department->name">
             <x-slot name="actions">
-                <a href="{{ route('admin.courses.quiz.edit', $course) }}" class="btn-secondary"><x-icon name="arrow-left" class="h-4 w-4" /> Quiz builder</a>
+                <a href="{{ $lesson ? route('admin.lessons.quiz.edit', $lesson) : route('admin.courses.quiz.edit', $course) }}" class="btn-secondary"><x-icon name="arrow-left" class="h-4 w-4" /> Quiz builder</a>
             </x-slot>
         </x-page-header>
 
@@ -65,7 +68,7 @@
                         </select>
                     </div>
                     <button class="btn-soft"><x-icon name="filter" class="h-4 w-4" /> Filter</button>
-                    @if ($hasFilters)<a href="{{ route('admin.courses.quiz.results', $course) }}" class="link-action pb-2.5">Clear</a>@endif
+                    @if ($hasFilters)<a href="{{ $resultsUrl }}" class="link-action pb-2.5">Clear</a>@endif
                 </form>
 
                 <div class="table-wrap">
@@ -123,6 +126,52 @@
                 <div>{{ $attempts->links() }}</div>
                 <p class="text-xs text-slate-500"><span class="badge-primary">Code</span> student from this department · <span class="badge-orange">Code</span> student from another department</p>
             </section>
+
+            @if ($lesson)
+                {{-- Students: what counts for each, and the per-student reset. --}}
+                <section id="panel-students" role="tabpanel" aria-labelledby="tab-students" x-show="tab === 'students'" @if ($tab !== 'students') style="display: none" @endif class="space-y-4">
+                    <p class="text-sm text-slate-500">Attempts that count since the last reset. A reset keeps earlier attempts in the history and lets the student try again. Certificates already issued stay.</p>
+                    <div class="table-wrap">
+                        <table class="data-table">
+                            <thead>
+                                <tr><th>Student</th><th>Attempts used</th><th>Result</th><th>Last reset</th><th><span class="sr-only">Actions</span></th></tr>
+                            </thead>
+                            <tbody>
+                            @forelse ($students as $row)
+                                @php($user = $row['enrollment']->user)
+                                <tr>
+                                    <td>
+                                        <p class="font-medium text-ink">{{ $user->name }}</p>
+                                        <p class="text-xs text-slate-500">{{ $user->roll_number ?: $user->email }}</p>
+                                    </td>
+                                    <td class="whitespace-nowrap">{{ $row['used'] }}{{ $maxAttempts ? ' of '.$maxAttempts : '' }}</td>
+                                    <td>
+                                        @if ($row['passed'])
+                                            <span class="badge-success">Passed</span>
+                                        @else
+                                            <span class="badge-neutral">Not passed</span>
+                                        @endif
+                                        @if ($row['open'])<span class="badge-warning">In progress</span>@endif
+                                    </td>
+                                    <td class="whitespace-nowrap text-slate-500">{{ $row['reset_at']?->format('d M Y, H:i') ?? '—' }}</td>
+                                    <td class="text-right">
+                                        @if ($canReset)
+                                            <form method="POST" action="{{ route('admin.lessons.quiz.reset', [$lesson, $row['enrollment']]) }}"
+                                                  data-confirm="{{ 'Reset this lesson quiz for '.$user->name.'? Their attempts so far stop counting, and an unfinished one is submitted.' }}">
+                                                @csrf
+                                                <button type="submit" class="btn-secondary btn-sm">Reset this lesson quiz<span class="sr-only"> for {{ $user->name }}</span></button>
+                                            </form>
+                                        @endif
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr><td colspan="5"><x-empty-state icon="users" title="No attempts yet" text="Students who try this quiz will appear here." /></td></tr>
+                            @endforelse
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            @endif
 
             {{-- Typed answers to review --}}
             <section id="panel-review" role="tabpanel" aria-labelledby="tab-review" x-show="tab === 'review'" @if ($tab !== 'review') style="display: none" @endif class="space-y-4">

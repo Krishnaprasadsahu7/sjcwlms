@@ -17,6 +17,7 @@
         <x-page-header :title="'Quiz · '.$lesson->title" :subtitle="$course->title">
             <x-slot name="actions">
                 <a href="{{ route('admin.courses.edit', $course) }}#lessons" class="btn-secondary"><x-icon name="arrow-left" class="h-4 w-4" /> Course</a>
+                <a href="{{ route('admin.lessons.quiz.results', $lesson) }}" class="btn-secondary"><x-icon name="chart" class="h-4 w-4" /> Results</a>
                 <a href="{{ route('admin.lessons.questions.create', $lesson) }}" class="btn-primary"><x-icon name="plus" class="h-4 w-4" /> Add question</a>
             </x-slot>
         </x-page-header>

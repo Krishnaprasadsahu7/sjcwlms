@@ -74,12 +74,7 @@ class Enrollment extends Model
      */
     public function lessonAttempts(Lesson $l): HasMany
     {
-        return $this->hasMany(QuizAttempt::class)->where('lesson_id', $l->id)->afterReset()
-            ->whereNotExists(fn ($sub) => $sub->selectRaw('1')
-                ->from('lesson_quiz_resets as quiz_reset')
-                ->whereColumn('quiz_reset.enrollment_id', 'quiz_attempts.enrollment_id')
-                ->whereColumn('quiz_reset.lesson_id', 'quiz_attempts.lesson_id')
-                ->whereColumn('quiz_reset.reset_at', '>', 'quiz_attempts.started_at'))
+        return $this->hasMany(QuizAttempt::class)->where('lesson_id', $l->id)->afterReset()->afterLessonReset()
             ->orderBy('started_at');
     }
 

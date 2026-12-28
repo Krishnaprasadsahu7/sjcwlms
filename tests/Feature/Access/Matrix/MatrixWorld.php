@@ -178,7 +178,7 @@ final class MatrixWorld
     /** Tables whose row counts must not move when a request is denied. */
     private const WATCHED_TABLES = [
         'users', 'departments', 'courses', 'course_faculty', 'lessons', 'questions', 'enrollments', 'quiz_attempts', 'quiz_answers',
-        'lesson_progress', 'certificates', 'certificate_templates', 'certificate_template_versions', 'template_assets', 'grade_bands',
+        'lesson_progress', 'lesson_quiz_resets', 'certificates', 'certificate_templates', 'certificate_template_versions', 'template_assets', 'grade_bands',
         'settings', 'appearance_versions', 'audit_logs',
     ];
 

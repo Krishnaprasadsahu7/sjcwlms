@@ -99,6 +99,25 @@ class QuizAttempt extends Model
             ->whereColumn('reset_enrollment.attempts_reset_at', '>', $query->qualifyColumn('started_at')));
     }
 
+    /**
+     * Lesson attempts started at or after their student's reset of that lesson quiz (all, when
+     * never reset). Course quiz attempts always pass.
+     */
+    public function scopeAfterLessonReset(Builder $query): Builder
+    {
+        return $query->whereNotExists(fn ($sub) => $sub->selectRaw('1')
+            ->from('lesson_quiz_resets as quiz_reset')
+            ->whereColumn('quiz_reset.enrollment_id', $query->qualifyColumn('enrollment_id'))
+            ->whereColumn('quiz_reset.lesson_id', $query->qualifyColumn('lesson_id'))
+            ->whereColumn('quiz_reset.reset_at', '>', $query->qualifyColumn('started_at')));
+    }
+
+    /** A lesson quiz reset has since discarded this attempt. */
+    public function predatesLessonReset(): bool
+    {
+        return $this->lesson_id !== null && ! static::query()->whereKey($this->id)->afterLessonReset()->exists();
+    }
+
     public function isOpen(): bool
     {
         return $this->submitted_at === null;

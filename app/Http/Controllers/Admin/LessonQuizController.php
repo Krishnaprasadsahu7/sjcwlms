@@ -8,6 +8,7 @@ use App\Models\Course;
 use App\Models\Enrollment;
 use App\Models\Lesson;
 use App\Services\Certificates\CertificateIssuer;
+use App\Services\Quiz\QuizAttempts;
 use App\Services\WatchTracker;
 use App\Support\Audit;
 use Illuminate\Http\RedirectResponse;
@@ -59,6 +60,17 @@ class LessonQuizController extends Controller
         }
 
         return $response;
+    }
+
+    public function reset(Request $request, Lesson $lesson, Enrollment $enrollment, QuizAttempts $attempts): RedirectResponse
+    {
+        Gate::authorize('resetLessonQuiz', $lesson->course);
+        abort_unless((int) $enrollment->course_id === (int) $lesson->course_id, 404);
+
+        $attempts->resetLessonQuiz($enrollment, $lesson, $request->user(), now());
+
+        return redirect()->route('admin.lessons.quiz.results', [$lesson, 'tab' => 'students'])
+            ->with('status', "The lesson quiz was reset for {$enrollment->user->name}. They can try it again.");
     }
 
     /**
