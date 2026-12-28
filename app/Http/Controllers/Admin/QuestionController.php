@@ -2,12 +2,12 @@
 
 namespace App\Http\Controllers\Admin;
 
-use App\Enums\QuestionType;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\QuestionRequest;
 use App\Models\Course;
 use App\Models\Question;
 use App\Models\QuizAnswer;
+use App\Services\Quiz\QuestionWriter;
 use App\Support\Audit;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -17,6 +17,8 @@ use Illuminate\View\View;
 
 class QuestionController extends Controller
 {
+    public function __construct(private QuestionWriter $writer) {}
+
     public function create(Course $course): View
     {
         Gate::authorize('update', $course);
@@ -29,7 +31,7 @@ class QuestionController extends Controller
         $question = new Question(['course_id' => $course->id]);
         DB::transaction(function () use ($question, $course, $request) {
             $question->position = ((int) $course->questions()->lockForUpdate()->max('position')) + 1;
-            $this->save($question, $request);
+            $this->writer->save($question, $request->validated());
         });
         Audit::log('question.created', $question, ['course_id' => $course->id, 'type' => $question->type->value]);
 
@@ -46,7 +48,7 @@ class QuestionController extends Controller
 
     public function update(QuestionRequest $request, Question $question): RedirectResponse
     {
-        DB::transaction(fn () => $this->save($question, $request));
+        DB::transaction(fn () => $this->writer->save($question, $request->validated()));
         Audit::log('question.updated', $question, ['course_id' => $question->course_id, 'type' => $question->type->value]);
 
         return redirect()->route('admin.courses.quiz.edit', $question->course_id)->with('status', 'Question updated.');
@@ -85,42 +87,5 @@ class QuestionController extends Controller
         Audit::log('question.reordered', $course);
 
         return redirect()->route('admin.courses.quiz.edit', $course)->with('status', 'Question order saved.');
-    }
-
-    /** Fills and saves the question, replacing its options and accepted answers. Call inside a transaction. */
-    private function save(Question $question, QuestionRequest $request): void
-    {
-        $type = QuestionType::from($request->validated('type'));
-        $question->type = $type;
-        $question->text = $request->validated('text');
-        $question->marks = (int) $request->validated('marks');
-        $question->explanation = $request->validated('explanation');
-        $question->allow_multiple = $type === QuestionType::Mcq && $request->boolean('allow_multiple');
-        $tolerance = $type === QuestionType::FillBlank ? $request->validated('numeric_tolerance') : null;
-        $question->numeric_tolerance = $tolerance === null ? null : (float) $tolerance;
-        $question->save();
-
-        $question->options()->delete();
-        $question->blankAnswers()->delete();
-
-        if ($type === QuestionType::Mcq) {
-            foreach (array_values($request->validated('options')) as $i => $option) {
-                $question->options()->create([
-                    'text' => $option['text'],
-                    'is_correct' => filter_var($option['correct'] ?? false, FILTER_VALIDATE_BOOLEAN),
-                    'position' => $i + 1,
-                ]);
-            }
-        } elseif ($type === QuestionType::TrueFalse) {
-            $answer = $request->validated('correct') === 'true';
-            $question->options()->create(['text' => 'True', 'is_correct' => $answer, 'position' => 1]);
-            $question->options()->create(['text' => 'False', 'is_correct' => ! $answer, 'position' => 2]);
-        } else {
-            foreach (array_values($request->validated('blanks')) as $i => $raw) {
-                foreach (QuestionRequest::acceptedAnswers($raw) as $answer) {
-                    $question->blankAnswers()->create(['blank_index' => $i, 'answer_text' => $answer]);
-                }
-            }
-        }
     }
 }

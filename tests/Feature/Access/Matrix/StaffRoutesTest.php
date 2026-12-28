@@ -65,6 +65,7 @@ function matrixObjectRoutes(): array
         ['admin.lessons.destroy', 'DELETE', ['lesson' => 'lesson'], 'course', [], ['lesson']],
         ['admin.courses.questions.create', 'GET', ['course' => 'course'], 'course', [], []],
         ['admin.courses.questions.store', 'POST', ['course' => 'course'], 'course', ['type' => 'mcq', 'text' => 'Q?'], ['course']],
+        ['admin.courses.questions.import', 'POST', ['course' => 'course'], 'course', [], ['course']],
         ['admin.courses.questions.reorder', 'POST', ['course' => 'course'], 'course', ['order' => []], ['course']],
         ['admin.questions.edit', 'GET', ['question' => 'question'], 'course', [], []],
         ['admin.questions.update', 'PUT', ['question' => 'question'], 'course', ['type' => 'mcq', 'text' => 'Changed?'], ['question']],
@@ -125,6 +126,7 @@ function matrixPlainRoutes(): array
         ['admin.courses.create', 'GET', $admins, []],
         ['admin.courses.store', 'POST', $admins, []],
         ['admin.learners.index', 'GET', $staff, []],
+        ['admin.questions.import.template', 'GET', $staff, []],
         ['admin.learners.export', 'GET', $staff, []],
         // Decision (phase 1): faculty see the students whose home department is theirs, read only.
         ['admin.students.index', 'GET', $staff, []],

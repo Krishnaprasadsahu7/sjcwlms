@@ -135,6 +135,9 @@
                 </div>
             </form>
 
+            <div class="min-w-0 space-y-6">
+            @include('admin.quiz._import', ['action' => route('admin.courses.questions.import', $course)])
+
             {{-- Question bank --}}
             <div class="card min-w-0">
                 <div class="card-head">
@@ -240,6 +243,7 @@
                         <a href="{{ route('admin.courses.questions.create', $course) }}" class="btn-primary mt-5"><x-icon name="plus" class="h-4 w-4" /> Add question</a>
                     </x-empty-state>
                 @endif
+            </div>
             </div>
         </div>
     </div>

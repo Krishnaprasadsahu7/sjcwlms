@@ -14,6 +14,7 @@ use App\Http\Controllers\Admin\GradeBandController;
 use App\Http\Controllers\Admin\LearnerController;
 use App\Http\Controllers\Admin\LessonController;
 use App\Http\Controllers\Admin\QuestionController;
+use App\Http\Controllers\Admin\QuestionImportController;
 use App\Http\Controllers\Admin\QuizController;
 use App\Http\Controllers\Admin\QuizResultController;
 use App\Http\Controllers\Admin\SettingsController;
@@ -80,6 +81,8 @@ Route::middleware(['auth', 'role:super_admin,dept_admin,faculty'])
         Route::get('quiz-attempts/{attempt}', [QuizResultController::class, 'show'])->name('quiz-attempts.show');
         Route::post('questions/{question}/accept-answer', [QuizResultController::class, 'acceptAnswer'])->name('questions.accept-answer');
         Route::post('courses/{course}/questions/reorder', [QuestionController::class, 'reorder'])->name('courses.questions.reorder');
+        Route::get('questions/import/template', [QuestionImportController::class, 'template'])->name('questions.import.template');
+        Route::post('courses/{course}/questions/import', [QuestionImportController::class, 'course'])->name('courses.questions.import');
         Route::resource('courses.questions', QuestionController::class)->shallow()->except(['index', 'show']);
         Route::get('learners', [LearnerController::class, 'index'])->name('learners.index');
         Route::get('learners/export', [LearnerController::class, 'exportIndex'])->name('learners.export');
