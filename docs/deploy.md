@@ -736,6 +736,10 @@ Build the new zip (section 2) and keep the previous zip. Then, on the server, fr
    php artisan migrate --force
    ```
 
+   The Phase 8 release (lesson quizzes, question upload, new home page) adds two migrations. They
+   run with this same command and need no other step. `lms:doctor` also gains an `outbound_https`
+   line; if it warns or fails, see section 11.
+
    **Once, when updating to the Phase 7 release** (the one that introduces the Content-Security-Policy),
    also shrink the department logos uploaded earlier. New uploads are already resized (PNG, at most
    600 px on the long side); this converts the old ones and is safe to repeat:
