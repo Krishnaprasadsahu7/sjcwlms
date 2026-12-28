@@ -44,12 +44,20 @@ class Course extends Model
                 $course->slug = Str::slug($course->title).'-'.Str::lower(Str::random(6));
             }
         });
+
+        // The first publication only: archiving and publishing again keeps the date, so the course is not "new" twice.
+        static::saving(function (Course $course) {
+            if ($course->published_at === null && $course->status === CourseStatus::Published && $course->isDirty('status')) {
+                $course->published_at = now();
+            }
+        });
     }
 
     protected function casts(): array
     {
         return [
             'status' => CourseStatus::class,
+            'published_at' => 'datetime',
             'watch_percent' => 'integer',
             'pass_percent' => 'integer',
             'shuffle' => 'boolean',

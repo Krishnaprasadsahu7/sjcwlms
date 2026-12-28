@@ -40,7 +40,7 @@ it('gives the public pages a mobile menu', function () {
     // The menu holds the same links as the desktop nav and is hidden from md up.
     preg_match('/<div id="public-mobile-menu"[^>]*>(.*?)<\/header>/s', $html, $m);
     expect($m[0] ?? '')->toContain('md:hidden')
-        ->and($m[1] ?? '')->toContain('href="#features"')->toContain('href="#how"');
+        ->and($m[1] ?? '')->toContain('href="#courses"')->toContain('href="'.route('verify.index').'"');
 });
 
 it('puts sign up in the public mobile menu when sign-up is on', function () {

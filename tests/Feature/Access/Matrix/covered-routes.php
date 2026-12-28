@@ -100,7 +100,7 @@ return [
     'certificates.download' => 'StaffRoutesTest.php',
     'dashboard' => 'exempt: role redirect only; no data',
     'default.livewire.update' => 'exempt: vendor Livewire endpoint; Livewire is installed but no page of this app uses a component, and the endpoint only accepts a signed component snapshot',
-    'home' => 'exempt: public landing view, no data',
+    'home' => 'exempt: public catalogue for everyone; HomePageTest covers what it may show',
     'lessons.notes' => 'StudentRoutesTest.php',
     'livewire.preview-file' => 'exempt: vendor Livewire upload preview; unused by this app, needs a signed URL',
     'livewire.upload-file' => 'exempt: vendor Livewire upload; unused by this app, needs a signed URL',

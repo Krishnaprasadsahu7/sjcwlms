@@ -72,6 +72,15 @@ class Department extends Model
         return $bands->sortByDesc('min_percent')->first(fn (GradeBand $b) => $b->min_percent <= $percent)?->label;
     }
 
+    /** Two letters that stand for the department where there is no logo: "PH", "CM" (Community Medicine). */
+    public function initials(): string
+    {
+        $words = preg_split('/[^\pL\pN]+/u', $this->name, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $letters = count($words) > 1 ? mb_substr($words[0], 0, 1).mb_substr($words[1], 0, 1) : mb_substr($words[0] ?? '', 0, 2);
+
+        return mb_strtoupper($letters);
+    }
+
     public function scopeActive(Builder $query): Builder
     {
         return $query->where('active', true);
