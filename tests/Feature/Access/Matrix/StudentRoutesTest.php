@@ -146,6 +146,23 @@ function sectionCertificateList(MatrixWorld $w): array
     return $failures;
 }
 
+/** The public course page: anyone for a published course of an active department, nobody otherwise. */
+function sectionPreview(MatrixWorld $w): array
+{
+    $actors = ['guest', 'studentA', 'studentB', ...STUDENT_STAFF];
+    $url = fn () => route('courses.preview', $w->courseA);
+    $failures = $w->run('GET', 'courses.preview', $url, studentExpect($actors, []), []);
+
+    foreach ([CourseStatus::Draft, CourseStatus::Archived] as $status) {
+        $w->courseA->update(['status' => $status]);
+        $failures = array_merge($failures, $w->run('GET', "courses.preview ({$status->value} course)", $url, studentExpect([], $actors), []));
+    }
+    $w->courseA->update(['status' => CourseStatus::Published]);
+    $w->deptA->update(['active' => false]);
+
+    return array_merge($failures, $w->run('GET', 'courses.preview (inactive department)', $url, studentExpect([], $actors), []));
+}
+
 /** @return list<string> */
 function sectionNotes(MatrixWorld $w): array
 {
@@ -190,7 +207,7 @@ it('applies the permission matrix to the student and shared routes (one world, a
     $before = $w->snapshot();
 
     $failures = [];
-    foreach (['sectionAttempts', 'sectionCertificates', 'sectionLessons', 'sectionCourseStates', 'sectionCertificateList', 'sectionNotes', 'sectionSweep'] as $section) {
+    foreach (['sectionAttempts', 'sectionCertificates', 'sectionLessons', 'sectionCourseStates', 'sectionCertificateList', 'sectionNotes', 'sectionPreview', 'sectionSweep'] as $section) {
         DB::beginTransaction();
         $failures = array_merge($failures, array_map(fn ($f) => "[{$section}] {$f}", $section($w)));
         DB::rollBack();

@@ -27,6 +27,8 @@ class LessonController extends Controller
     {
         $lesson = new Lesson(['course_id' => $course->id]);
         $lesson->position = ((int) $course->lessons()->max('position')) + 1;
+        // The first lesson of a course is a free preview unless the teacher unticks it.
+        $lesson->is_preview = ! $course->lessons()->exists();
         $files = $this->fillLesson($lesson, $request);
         try {
             $lesson->save();
@@ -34,7 +36,7 @@ class LessonController extends Controller
             $this->discard($files['new']);
             throw $e;
         }
-        Audit::log('lesson.created', $lesson, ['course_id' => $course->id, 'title' => $lesson->title]);
+        Audit::log('lesson.created', $lesson, ['course_id' => $course->id, 'title' => $lesson->title, 'is_preview' => $lesson->is_preview]);
 
         return redirect()->route('admin.courses.edit', $course)->with('status', 'Lesson added.');
     }
@@ -67,7 +69,7 @@ class LessonController extends Controller
         }
         // Only after the commit is the old file safe to remove.
         $this->discard($files['old']);
-        Audit::log('lesson.updated', $lesson, ['course_id' => $lesson->course_id, 'video_changed' => $videoChanged]);
+        Audit::log('lesson.updated', $lesson, ['course_id' => $lesson->course_id, 'video_changed' => $videoChanged, 'is_preview' => $lesson->is_preview]);
 
         $redirect = redirect()->route('admin.courses.edit', $lesson->course_id)->with('status', 'Lesson updated.');
 
@@ -124,6 +126,9 @@ class LessonController extends Controller
     {
         $lesson->title = $request->validated('title');
         $lesson->notes_text = $request->validated('notes_text');
+        if ($request->has('is_preview')) {
+            $lesson->is_preview = $request->boolean('is_preview');
+        }
 
         if ($request->videoId === null) {
             $lesson->youtube_video_id = null;

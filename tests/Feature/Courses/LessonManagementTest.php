@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\AuditLog;
 use App\Models\Course;
 use App\Models\Lesson;
 use App\Models\LessonProgress;
@@ -209,4 +210,33 @@ it('does not look up an unchanged ok video', function () {
     Http::fake(fn () => throw new RuntimeException('no lookup expected'));
     $this->actingAs($this->admin)->put(route('admin.lessons.update', $lesson), ['title' => 'Same', 'youtube_url' => 'https://youtu.be/'.$lesson->youtube_video_id])
         ->assertSessionHasNoErrors();
+});
+
+it('saves the free preview tick on create and update and audits it', function () {
+    $store = fn (array $d) => $this->actingAs($this->admin)->post(route('admin.courses.lessons.store', $this->course), $d)->assertSessionHasNoErrors();
+    $checked = 'name="is_preview" value="1" class="form-check" checked';
+    // Ticked by default only while the course has no lessons.
+    $this->actingAs($this->admin)->get(route('admin.courses.lessons.create', $this->course))
+        ->assertSee('Free preview')->assertSee($checked, false);
+
+    $store(['title' => 'First']);
+    $store(['title' => 'Second', 'is_preview' => '0']);
+    $store(['title' => 'Third', 'is_preview' => '1']);
+    $store(['title' => 'Fourth']);
+    $lessons = $this->course->lessons()->get();
+    expect($lessons->pluck('is_preview')->all())->toBe([true, false, true, false]);
+    $third = $lessons[2];
+
+    $this->actingAs($this->admin)->get(route('admin.courses.lessons.create', $this->course))->assertDontSee($checked, false);
+    $this->actingAs($this->admin)->get(route('admin.lessons.edit', $third))->assertSee($checked, false);
+
+    $update = fn (array $d) => $this->actingAs($this->admin)->put(route('admin.lessons.update', $third), ['title' => 'Third'] + $d)->assertSessionHasNoErrors();
+    $details = fn () => AuditLog::where('action', 'lesson.updated')->latest('id')->first()->details;
+    $update(['is_preview' => '0']);
+    expect($third->fresh()->is_preview)->toBeFalse()->and($details()['is_preview'])->toBeFalse();
+    $update(['is_preview' => '1']);
+    expect($third->fresh()->is_preview)->toBeTrue()->and($details()['is_preview'])->toBeTrue();
+    expect(AuditLog::where('action', 'lesson.created')->first()->details['is_preview'])->toBeTrue();
+
+    $this->actingAs($this->admin)->put(route('admin.lessons.update', $third), ['title' => 'T', 'is_preview' => 'yes please'])->assertSessionHasErrors('is_preview');
 });

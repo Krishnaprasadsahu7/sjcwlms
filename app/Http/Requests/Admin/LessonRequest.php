@@ -63,6 +63,7 @@ class LessonRequest extends FormRequest
             'notes_text' => ['nullable', 'string', 'max:50000'],
             'notes_pdf' => ['nullable', 'file', 'mimetypes:application/pdf', 'max:20480'],
             'remove_pdf' => ['nullable', 'boolean'],
+            'is_preview' => ['nullable', 'boolean'],
         ];
     }
 

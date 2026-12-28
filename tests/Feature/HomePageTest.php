@@ -189,16 +189,16 @@ it('has search and certificate verification forms that work without JavaScript',
 it('brings a guest who picks a course to it after logging in', function () {
     $course = liveCourse('Heart');
     $url = route('student.courses.show', $course);
-    $this->get('/')->assertSee('href="'.$url.'"', false);
+    $this->get('/')->assertSee('href="'.route('courses.preview', $course).'"', false);
 
     $this->get($url)->assertRedirect(route('login'));
     $student = User::factory()->student()->create();
     $this->post('/login', ['email' => $student->email, 'password' => 'password'])->assertRedirect($url);
 });
 
-it('links a student to the course and staff to their dashboard', function () {
+it('links a student to the course preview and staff to their dashboard', function () {
     $course = liveCourse('Heart');
-    $url = 'href="'.route('student.courses.show', $course).'"';
+    $url = 'href="'.route('courses.preview', $course).'"';
 
     $this->actingAs(User::factory()->student()->create())->get('/')->assertSee($url, false);
 

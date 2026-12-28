@@ -193,7 +193,7 @@ The body is organised into systems such as the skeletal, muscular and nervous sy
     {
         return Lesson::firstOrCreate(
             ['course_id' => $course->id, 'title' => $title],
-            $attributes + ['position' => $position],
+            $attributes + ['position' => $position, 'is_preview' => $position === 1],
         );
     }
 

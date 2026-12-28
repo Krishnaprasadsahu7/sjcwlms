@@ -4,6 +4,16 @@
     <input id="title" name="title" value="{{ old('title', $l?->title) }}" required maxlength="150" class="form-input" placeholder="e.g. Introduction to dosage forms">
 </div>
 
+<div>
+    {{-- The hidden 0 tells an unticked box from a form without the field. --}}
+    <input type="hidden" name="is_preview" value="0">
+    <label class="flex items-start gap-2 text-sm text-slate-700">
+        <input type="checkbox" name="is_preview" value="1" class="form-check" @checked(old('is_preview', $l ? $l->is_preview : ! $course->lessons()->exists()))>
+        <span>Free preview — anyone can watch this lesson before logging in</span>
+    </label>
+    <p class="form-hint">Only the video is shown to visitors, never the notes.</p>
+</div>
+
 <div x-data="lessonVideo({ url: @js(old('youtube_url', $l?->youtube_video_id ? 'https://youtu.be/'.$l->youtube_video_id : '')), duration: @js(old('video_duration_seconds', $l?->video_duration_seconds)), videoId: @js($l?->youtube_video_id) })"
      x-effect="syncSubmit()" class="space-y-3">
     <div>
