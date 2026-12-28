@@ -346,5 +346,40 @@ it('only warns when YouTube cannot be reached, in production too', function () {
     expect(doctor()[1]['outbound_https'])->toMatchArray([
         'status' => 'warn',
         'detail' => 'The server cannot reach YouTube; new video links cannot be checked.',
+        'fix' => 'Ask your host to allow outbound HTTPS (port 443) from the server.',
     ]);
+});
+
+it('makes one request and counts a redirect as an answer', function () {
+    fakeOutboundHttps(Http::response('', 302, ['Location' => 'https://consent.youtube.com/']));
+
+    expect(doctor()[1]['outbound_https']['status'])->toBe('ok');
+    Http::assertSentCount(1);
+});
+
+it('caches the answer for the web for 10 minutes, and always checks live on the command line', function () {
+    $timeouts = [];
+    fakeOutboundHttps(function ($request, array $options) use (&$timeouts) {
+        $timeouts[] = $options['timeout'];
+
+        return Http::response();
+    });
+    $health = app(HealthCheck::class);
+    $web = fn () => collect($health->run('web'))->firstWhere('key', 'outbound_https');
+
+    expect($web()->status)->toBe('ok')->and($web()->status)->toBe('ok');
+    Http::assertSentCount(1);
+
+    $health->run('cli');
+    $health->run('cli');
+    Http::assertSentCount(3);
+
+    $this->travel(9)->minutes();
+    $web();
+    Http::assertSentCount(3);
+
+    $this->travel(2)->minutes();
+    $web();
+    Http::assertSentCount(4);
+    expect($timeouts)->toBe([3, 5, 5, 3]);
 });

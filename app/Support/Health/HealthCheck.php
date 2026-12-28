@@ -6,6 +6,7 @@ use Carbon\CarbonImmutable;
 use Closure;
 use DateTimeZone;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -81,7 +82,7 @@ class HealthCheck
             'backup' => ['Backups', fn () => $this->backup()],
             'release' => ['Release', fn () => $this->release()],
             'proxies' => ['Trusted proxies', fn () => $this->proxies()],
-            'outbound_https' => ['Outbound HTTPS', fn () => $this->outboundHttps()],
+            'outbound_https' => ['Outbound HTTPS', fn () => $this->outboundHttps($sapi)],
         ];
 
         $results = [];
@@ -435,11 +436,19 @@ class HealthCheck
     }
 
     /** Adding a YouTube link needs HTTPS out; a PHP without a CA bundle fails it (cURL error 60). */
-    private function outboundHttps(): array
+    private function outboundHttps(string $sapi): array
+    {
+        // The settings page must not wait on YouTube at every load; lms:doctor always checks live.
+        return $sapi === 'web'
+            ? Cache::remember('health.outbound_https', now()->addMinutes(10), fn () => $this->probeHttps(3))
+            : $this->probeHttps(5);
+    }
+
+    private function probeHttps(int $timeout): array
     {
         try {
             // Any answer, whatever its status, proves the connection and the certificate work.
-            Http::timeout(5)->head('https://www.youtube.com/');
+            Http::timeout($timeout)->withoutRedirecting()->head('https://www.youtube.com/');
         } catch (ConnectionException $e) {
             if (Str::contains($e->getMessage(), ['certificate', 'SSL', 'cURL error 60:', 'cURL error 77:'], ignoreCase: true)) {
                 return [
@@ -449,7 +458,11 @@ class HealthCheck
                 ];
             }
 
-            return [CheckResult::WARN, 'The server cannot reach YouTube; new video links cannot be checked.'];
+            return [
+                CheckResult::WARN,
+                'The server cannot reach YouTube; new video links cannot be checked.',
+                'Ask your host to allow outbound HTTPS (port 443) from the server.',
+            ];
         }
 
         return [CheckResult::OK, 'connected to www.youtube.com'];
