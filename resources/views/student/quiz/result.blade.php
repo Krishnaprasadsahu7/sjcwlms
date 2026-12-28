@@ -8,9 +8,11 @@
         : null;
     $retry = $availability->canStart;
     $reasonLine = $availability->reason === 'passed' ? null : $availability->message();
+    // A lesson attempt returns to its lesson and retries that lesson's quiz.
+    $startUrl = $lesson ? route('student.lessons.quiz.start', $lesson) : route('student.quiz.start', $course);
 @endphp
 <x-app-layout>
-    <x-slot name="header"><x-breadcrumb :items="['Courses', $course->title, 'Quiz', 'Result']" /></x-slot>
+    <x-slot name="header"><x-breadcrumb :items="$lesson ? ['Courses', $course->title, $lesson->title, 'Quiz', 'Result'] : ['Courses', $course->title, 'Quiz', 'Result']" /></x-slot>
 
     <div class="space-y-6">
         {{-- Hero --}}
@@ -42,9 +44,13 @@
             <div class="flex flex-col gap-3 rounded-b-2xl border-t border-slate-100 bg-slate-50 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
                 <p class="text-sm text-slate-500">{{ $retry ? '' : $reasonLine }}</p>
                 <div class="flex flex-col-reverse gap-2 sm:flex-row">
-                    <a href="{{ route('student.courses.show', $course) }}" class="btn-secondary"><x-icon name="arrow-left" class="h-4 w-4" /> Back to course</a>
+                    @if ($lesson)
+                        <a href="{{ route('student.lessons.show', $lesson) }}" class="btn-secondary"><x-icon name="arrow-left" class="h-4 w-4" /> Back to lesson</a>
+                    @else
+                        <a href="{{ route('student.courses.show', $course) }}" class="btn-secondary"><x-icon name="arrow-left" class="h-4 w-4" /> Back to course</a>
+                    @endif
                     @if ($retry)
-                        <form method="POST" action="{{ route('student.quiz.start', $course) }}">
+                        <form method="POST" action="{{ $startUrl }}">
                             @csrf
                             <button type="submit" class="btn-orange w-full">{{ $availability->openAttempt ? 'Resume quiz' : 'Try again' }}</button>
                         </form>

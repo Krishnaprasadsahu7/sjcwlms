@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\Role;
 use App\Models\Enrollment;
 use App\Models\Lesson;
+use App\Services\Quiz\LessonGates;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
@@ -20,7 +21,9 @@ class LessonNotesController extends Controller
         $course = $lesson->course;
 
         if ($user->role === Role::Student) {
-            Enrollment::forStudentOrFail($user, $course);
+            $enrollment = Enrollment::forStudentOrFail($user, $course);
+            // Notes of a lesson locked by a lesson quiz gate are locked too.
+            abort_if(app(LessonGates::class)->blockingLesson($enrollment, $lesson) !== null, 404);
         } else {
             Gate::forUser($user)->authorize('update', $course);
         }

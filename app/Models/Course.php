@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\CourseStatus;
 use App\Enums\Role;
 use App\Enums\ShowAnswers;
+use App\Services\PublicCatalogue;
 use Database\Factories\CourseFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -44,12 +45,24 @@ class Course extends Model
                 $course->slug = Str::slug($course->title).'-'.Str::lower(Str::random(6));
             }
         });
+
+        // The home page must not go on showing an archived or renamed course from its cache.
+        static::saved(fn () => PublicCatalogue::forget());
+        static::deleted(fn () => PublicCatalogue::forget());
+
+        // The first publication only: archiving and publishing again keeps the date, so the course is not "new" twice.
+        static::saving(function (Course $course) {
+            if ($course->published_at === null && $course->status === CourseStatus::Published && $course->isDirty('status')) {
+                $course->published_at = now();
+            }
+        });
     }
 
     protected function casts(): array
     {
         return [
             'status' => CourseStatus::class,
+            'published_at' => 'datetime',
             'watch_percent' => 'integer',
             'pass_percent' => 'integer',
             'shuffle' => 'boolean',
@@ -69,7 +82,8 @@ class Course extends Model
 
     public function lessons(): HasMany
     {
-        return $this->hasMany(Lesson::class)->orderBy('position');
+        // id breaks ties, as LessonGates orders lessons by (position, id).
+        return $this->hasMany(Lesson::class)->orderBy('position')->orderBy('id');
     }
 
     public function enrollments(): HasMany
@@ -77,9 +91,10 @@ class Course extends Model
         return $this->hasMany(Enrollment::class);
     }
 
+    /** The course quiz's questions only; lesson quiz questions are on Lesson::questions(). */
     public function questions(): HasMany
     {
-        return $this->hasMany(Question::class)->orderBy('position');
+        return $this->hasMany(Question::class)->whereNull('lesson_id')->orderBy('position');
     }
 
     public function template(): BelongsTo

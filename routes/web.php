@@ -13,7 +13,9 @@ use App\Http\Controllers\Admin\EnrollmentResetController;
 use App\Http\Controllers\Admin\GradeBandController;
 use App\Http\Controllers\Admin\LearnerController;
 use App\Http\Controllers\Admin\LessonController;
+use App\Http\Controllers\Admin\LessonQuizController;
 use App\Http\Controllers\Admin\QuestionController;
+use App\Http\Controllers\Admin\QuestionImportController;
 use App\Http\Controllers\Admin\QuizController;
 use App\Http\Controllers\Admin\QuizResultController;
 use App\Http\Controllers\Admin\SettingsController;
@@ -23,6 +25,7 @@ use App\Http\Controllers\Admin\StudentImportController;
 use App\Http\Controllers\Admin\TemplateAssetController;
 use App\Http\Controllers\BrandingAssetController;
 use App\Http\Controllers\DashboardRedirectController;
+use App\Http\Controllers\HomeController;
 use App\Http\Controllers\LessonNotesController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PublicMediaController;
@@ -35,7 +38,7 @@ use App\Http\Controllers\ThemeCssController;
 use App\Http\Controllers\VerifyController;
 use Illuminate\Support\Facades\Route;
 
-Route::view('/', 'welcome')->name('home');
+Route::get('/', HomeController::class)->name('home');
 
 // Live theme stylesheet: public, no session or cookies, outside every throttle; long-cached only for ?v=live version id&h=content hash.
 Route::get('/theme.css', ThemeCssController::class)->withoutMiddleware('web')->name('theme.css');
@@ -73,12 +76,23 @@ Route::middleware(['auth', 'role:super_admin,dept_admin,faculty'])
         Route::put('courses/{course}/faculty', [CourseController::class, 'faculty'])->name('courses.faculty');
         Route::post('courses/{course}/lessons/reorder', [LessonController::class, 'reorder'])->name('courses.lessons.reorder');
         Route::resource('courses.lessons', LessonController::class)->shallow()->except(['index', 'show']);
+        Route::get('lessons/{lesson}/quiz', [LessonQuizController::class, 'edit'])->name('lessons.quiz.edit');
+        Route::put('lessons/{lesson}/quiz', [LessonQuizController::class, 'update'])->name('lessons.quiz.update');
+        Route::put('lessons/{lesson}/quiz/rules', [LessonQuizController::class, 'updateRules'])->name('lessons.quiz.rules');
+        Route::get('lessons/{lesson}/quiz/results', [QuizResultController::class, 'lesson'])->name('lessons.quiz.results');
+        Route::post('lessons/{lesson}/quiz/reset/{enrollment}', [LessonQuizController::class, 'reset'])->name('lessons.quiz.reset');
+        Route::get('lessons/{lesson}/questions/create', [QuestionController::class, 'createForLesson'])->name('lessons.questions.create');
+        Route::post('lessons/{lesson}/questions', [QuestionController::class, 'storeForLesson'])->name('lessons.questions.store');
+        Route::post('lessons/{lesson}/questions/reorder', [QuestionController::class, 'reorderForLesson'])->name('lessons.questions.reorder');
+        Route::post('lessons/{lesson}/questions/import', [QuestionImportController::class, 'lesson'])->name('lessons.questions.import');
         Route::get('courses/{course}/quiz', [QuizController::class, 'edit'])->name('courses.quiz.edit');
         Route::put('courses/{course}/quiz', [QuizController::class, 'update'])->name('courses.quiz.update');
         Route::get('courses/{course}/quiz/results', [QuizResultController::class, 'index'])->name('courses.quiz.results');
         Route::get('quiz-attempts/{attempt}', [QuizResultController::class, 'show'])->name('quiz-attempts.show');
         Route::post('questions/{question}/accept-answer', [QuizResultController::class, 'acceptAnswer'])->name('questions.accept-answer');
         Route::post('courses/{course}/questions/reorder', [QuestionController::class, 'reorder'])->name('courses.questions.reorder');
+        Route::get('questions/import/template', [QuestionImportController::class, 'template'])->name('questions.import.template');
+        Route::post('courses/{course}/questions/import', [QuestionImportController::class, 'course'])->name('courses.questions.import');
         Route::resource('courses.questions', QuestionController::class)->shallow()->except(['index', 'show']);
         Route::get('learners', [LearnerController::class, 'index'])->name('learners.index');
         Route::get('learners/export', [LearnerController::class, 'exportIndex'])->name('learners.export');
@@ -146,6 +160,7 @@ Route::middleware(['auth', 'role:student'])
         Route::post('lessons/{lesson}/progress', [LessonPlayerController::class, 'progress'])->middleware('throttle:heartbeat')->name('lessons.progress');
         Route::post('lessons/{lesson}/read', [LessonPlayerController::class, 'read'])->name('lessons.read');
         Route::post('courses/{course:slug}/quiz', [QuizAttemptController::class, 'start'])->name('quiz.start');
+        Route::post('lessons/{lesson}/quiz', [QuizAttemptController::class, 'startLesson'])->name('lessons.quiz.start');
         Route::get('quiz/{attempt}', [QuizAttemptController::class, 'show'])->name('quiz.attempt');
         Route::post('quiz/{attempt}/save', [QuizAttemptController::class, 'save'])->middleware('throttle:quiz-save')->name('quiz.save');
         Route::post('quiz/{attempt}/submit', [QuizAttemptController::class, 'submit'])->name('quiz.submit');

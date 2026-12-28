@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Exceptions\ImplausibleProgressException;
 use App\Models\Enrollment;
 use App\Models\LessonProgress;
+use App\Services\Quiz\LessonGates;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -15,6 +16,8 @@ use InvalidArgumentException;
  */
 class WatchTracker
 {
+    public function __construct(private readonly LessonGates $gates = new LessonGates) {}
+
     /**
      * Rounds bounds, drops empty pairs, sorts and joins overlapping or adjacent intervals.
      *
@@ -136,7 +139,8 @@ class WatchTracker
     }
 
     /**
-     * Stamps the enrolment once every lesson that exists now is complete. Never un-stamps it.
+     * Stamps the enrolment once every lesson that exists now is complete and every gating lesson
+     * quiz is passed (completed_lessons_at unlocks the course quiz). Never un-stamps it.
      * Safe to call at any time: pages call it so deleted lessons or missed races heal themselves.
      */
     public function refreshCourseCompletion(Enrollment $e): void
@@ -163,7 +167,7 @@ class WatchTracker
             }
 
             $done = $e->progress()->whereIn('lesson_id', $lessonIds)->whereNotNull('completed_at')->count();
-            if ($done === $lessonIds->count()) {
+            if ($done === $lessonIds->count() && $this->gates->allGatesPassed($e)) {
                 $e->update(['completed_lessons_at' => now()]);
             }
         });

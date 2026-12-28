@@ -477,7 +477,7 @@ once, see 3.6; on a VPS as `www-data`, see 4.3). In a run-once cron job write th
    ```
 
    It lists about 20 checks (PHP, extensions, PHP limits, folders, `.env`, database, email,
-   cron, backups) with OK / INFO / WARN / FAIL, and a "Fix:" line under each warning or failure. The last line
+   cron, backups, outbound HTTPS) with OK / INFO / WARN / FAIL, and a "Fix:" line under each warning or failure. The last line
    is "All checks passed." or a count such as "1 problem, 2 warnings". Fix every FAIL and run it
    again until it says "0 problems" (or "All checks passed."). Notes:
    - The `scheduler` line ("Scheduler (cron)" on the System health card) fails until the cron job from 3.7 / 4.6 has run at least once.
@@ -736,6 +736,10 @@ Build the new zip (section 2) and keep the previous zip. Then, on the server, fr
    php artisan migrate --force
    ```
 
+   The Phase 8 release (lesson quizzes, question upload, new home page) adds two migrations. They
+   run with this same command and need no other step. `lms:doctor` also gains an `outbound_https`
+   line; if it warns or fails, see section 11.
+
    **Once, when updating to the Phase 7 release** (the one that introduces the Content-Security-Policy),
    also shrink the department logos uploaded earlier. New uploads are already resized (PNG, at most
    600 px on the long side); this converts the old ones and is safe to repeat:
@@ -829,6 +833,7 @@ First run `php artisan lms:doctor`: its "Fix:" lines solve most problems. Errors
 | `.env` or `storage/` can be opened in a browser | Layout C without its `.htaccess`, or the host ignores `.htaccess`. Take the site down and fix it first (3.3, layout C). |
 | `lms:backup` refuses the backup folder | Choose a folder outside `storage/app/private`, `storage/app/public`, `public/` and (when `BACKUP_WEB_ROOT` is set) `public_html`, and not one that contains them (section 8). |
 | `migrate:fresh`, `db:wipe` or `db:seed` refused | By design: they would wipe the live database or add sample accounts. To try things, use a separate test copy. |
+| Adding a YouTube link fails, or the `outbound_https` line warns or fails | If it says PHP cannot check website certificates (cURL error 60), set `curl.cainfo` and `openssl.cafile` in `php.ini` to a CA bundle (`cacert.pem`, from https://curl.se/docs/caextract.html) and restart PHP. Check the web server's PHP too (Settings → System health). Otherwise the server cannot connect to `www.youtube.com`: ask your host to allow outbound HTTPS (port 443) from the server. The System health card keeps this answer for 10 minutes; `php artisan lms:doctor` always checks again. |
 | Video in a lesson doesn't play | The video must be Public or Unlisted on YouTube. The nightly re-check marks private or deleted videos "Video unavailable" on the course's edit page and emails the department. |
 
 ## 12. Capacity

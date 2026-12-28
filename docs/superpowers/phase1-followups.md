@@ -258,3 +258,51 @@ The operator guide is `docs/deploy.md`; these are the decisions behind it.
 - **Slim fonts:** `lms:package --slim-fonts` is opt-in, only when all student names are Latin or Devanagari; the default zip keeps every font.
 - **Load numbers** in `docs/deploy.md` section 12 were measured per request on Windows `artisan serve` (one request at a time, no OPcache); re-measure on the real host with `lms:load-fixture` and `tools/loadtest/run.php`.
 - **Still manual before go-live:** the browser pass was Chrome only; check the certificate preview tab and lesson full screen in Edge, Firefox and Safari on the real host.
+
+## Phase 8 decisions
+
+Specs: `specs/2026-12-28-lesson-quizzes-and-question-upload-design.md` and `specs/2026-12-28-home-page-catalogue-design.md`.
+
+### Lesson quizzes (owner)
+- Any lesson can have a quiz, in addition to the course quiz. A lesson "has a quiz" when it has at least one question that is not deleted.
+- Two switches per lesson quiz, both off by default: **Must pass to move on** (later lessons and the course quiz stay locked) and **Must pass for the certificate**. Only the department admin and super admin can change them; assigned faculty edit the questions and other settings and see the switches read-only. Changes are audited.
+- Teachers upload questions from an Excel template (.xlsx or .csv, up to 500 rows) into a course or lesson quiz. One bad row means nothing is saved, and every bad row is listed.
+- A department admin or super admin can reset one student's attempts on one lesson quiz (kept as history; owner's default when asked, can be widened later). An enrolment reset also resets lesson quiz attempts.
+
+### Lesson quizzes (builder calls)
+- Lesson quizzes share the course quiz tables (`questions.lesson_id`, `quiz_attempts.lesson_id`; null means course quiz). The course quiz, its score and the certificate score are unchanged.
+- Switches and new lesson quizzes are read live, with two limits: a student who has already unlocked the course quiz is never locked out of it again, and a later lesson they already completed stays open. "Must pass for the certificate" applies to every certificate not yet issued; issued certificates never change.
+- Only the per-lesson results page reports lesson quizzes; the learners report and Excel export have no lesson quiz columns.
+- `lms:doctor` and System health check outbound HTTPS to `www.youtube.com` (a missing CA bundle caused the YouTube error seen on the dev PC).
+
+### Home page (owner)
+- "Catalogue first": search, live numbers, Just added (published in the last 30 days), departments, all courses, certificate check. Teachers' names are shown.
+
+### Home page (rules and builder calls)
+- Public page: published courses of active departments only; no drafts, archived courses or student data. Server-rendered, so search and filter work without JavaScript. Sections are cached for up to a minute.
+- `courses.published_at` is set at first publication. For older courses the migration takes the first `course.published` audit entry, else the creation date (never `updated_at`, which would mark edited old courses as new).
+- There is no dark theme: Tailwind uses `darkMode: 'class'`, so framework views such as pagination don't follow the device's dark mode.
+
+### Known effects (from the final review)
+- A student who has watched every lesson but not passed a gating lesson quiz shows Progress 100% and Status "In progress" in the learners report and export, and is not counted as completed on the dashboard or in the weekly summary. This is intended: the course isn't finished until the gate is passed.
+
+### Open for the owner (not judged in review)
+- Faculty can lift a department admin's gate or certificate requirement by deleting all of a lesson's questions (or the lesson).
+- A switch set on a lesson with no questions takes effect when the first question is added.
+- A lesson quiz with no pass mark of its own follows the course's pass mark, including later changes (attempts already made keep the mark they were taken with).
+
+### Build rulings
+- Independent tasks were built in parallel lane worktrees; clashes (routes, covered routes) were merged at cherry-pick.
+- To save time, the upload (course quiz first) and the health check started before the lesson quiz schema was in, and results/reset started while gating was still under review; the lesson upload was wired afterwards.
+- Minor findings from the first task were folded into the next two tasks in the same lane.
+- The publish-date backfill was changed from the planned `updated_at` to the audit entry, else creation date (some old courses may miss a NEW badge).
+- The narrower wording of the "lesson quiz required" message was accepted: the lock is the same and the message is more accurate.
+
+## Phase 8 deferred minor findings (fine to defer, per final review)
+
+Polish and performance at class size.
+- The lesson results page's summary cards and Attempts table include attempts discarded by a reset, so they can disagree with the Students tab (course results behave the same after an enrolment reset).
+- The lesson quiz Students tab has no paging or search.
+- The quiz stat cards and switch markup are duplicated across views.
+- Gate queries repeat within a request (course page, lesson page, heartbeat); memoise only if load tests show a need.
+- A lesson attempt flipped to passed by an interrupted re-grade is picked up at the student's next course or lesson page view, not by the re-run.

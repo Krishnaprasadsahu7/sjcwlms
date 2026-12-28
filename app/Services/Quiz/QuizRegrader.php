@@ -59,20 +59,36 @@ class QuizRegrader
         $skipped = 0;
         $candidates = QuizAttempt::query()
             ->whereNotNull('submitted_at')
+            // Only attempts on the question's own quiz (null = the course quiz).
+            ->where('lesson_id', $q->lesson_id)
             ->whereHas('enrollment', fn ($e) => $e->where('course_id', $q->course_id))
             ->select(['id', 'enrollment_id']);
 
+        $nowPassing = [];
         foreach ($candidates->lazyById(200) as $candidate) {
-            match ($this->regradeAttempt($candidate->id, $candidate->enrollment_id, (int) $q->id, $liveText, $blankIndex, $answer)) {
-                'changed' => $changed++,
+            $result = $this->regradeAttempt($candidate->id, $candidate->enrollment_id, (int) $q->id, $liveText, $blankIndex, $answer);
+            match ($result) {
+                'changed', 'passed' => $changed++,
                 'skipped' => $skipped++,
                 default => null,
             };
+            if ($result === 'passed') {
+                $nowPassing[$candidate->enrollment_id] = true;
+            }
+        }
+
+        // A lesson attempt that now passes is handled as a lesson pass at submit: it may open the last
+        // gate (course completion) or meet the last certificate requirement.
+        if ($q->lesson_id !== null) {
+            foreach (array_keys($nowPassing) as $enrollmentId) {
+                $this->attempts->afterLessonPass($enrollmentId);
+            }
         }
 
         // Every enrolment with a passing attempt but no pass recorded, including any a stopped run left behind.
         $studentsPassed = 0;
-        $unrecorded = Enrollment::query()->where('course_id', $q->course_id)->whereNull('passed_at')
+        // A lesson quiz never sets passed_at, so there is nothing to record for its questions.
+        $unrecorded = $q->lesson_id !== null ? [] : Enrollment::query()->where('course_id', $q->course_id)->whereNull('passed_at')
             ->whereHas('currentAttempts', fn ($a) => $a->whereNotNull('submitted_at')->where('passed', true))->get();
         foreach ($unrecorded as $enrollment) {
             $this->attempts->recordPass($enrollment);
@@ -101,7 +117,7 @@ class QuizRegrader
      * Idempotent, so a retry finishes what an earlier run left. An attempt whose snapshot holds
      * different question text is left alone: its blanks may not line up with the live ones.
      *
-     * @return 'changed'|'skipped'|'unchanged'
+     * @return 'passed'|'changed'|'skipped'|'unchanged' 'passed' when the attempt's score went up and it now passes for the first time
      */
     private function regradeAttempt(int $attemptId, int $enrollmentId, int $questionId, string $liveText, int $blankIndex, string $answer): string
     {
@@ -156,14 +172,15 @@ class QuizRegrader
 
             $obtained = max($obtained, (int) $attempt->marks_obtained);
             $percent = $total > 0 ? intdiv($obtained * 100, $total) : 0;
+            $wasPassed = (bool) $attempt->passed;
             $attempt->update([
                 'marks_obtained' => $obtained,
                 'marks_total' => $total,
                 'percent' => max($percent, (int) $attempt->percent),
-                'passed' => $attempt->passed || ($total > 0 && $obtained * 100 >= $attempt->pass_percent * $total),
+                'passed' => $wasPassed || ($total > 0 && $obtained * 100 >= $attempt->pass_percent * $total),
             ]);
 
-            return 'changed';
+            return ! $wasPassed && $attempt->passed ? 'passed' : 'changed';
         });
     }
 }

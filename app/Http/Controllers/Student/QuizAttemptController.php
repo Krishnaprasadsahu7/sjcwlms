@@ -6,8 +6,10 @@ use App\Enums\ShowAnswers;
 use App\Http\Controllers\Controller;
 use App\Models\Course;
 use App\Models\Enrollment;
+use App\Models\Lesson;
 use App\Models\QuizAttempt;
 use App\Services\Quiz\QuizAttempts;
+use App\Services\Quiz\QuizDefinition;
 use App\Services\Quiz\QuizUnavailableException;
 use App\Support\QuizReview;
 use Illuminate\Http\JsonResponse;
@@ -41,6 +43,25 @@ class QuizAttemptController extends Controller
         return redirect()->route('student.quiz.attempt', $attempt);
     }
 
+    /** Start or resume a lesson's quiz; a refusal goes back to the lesson with the reason. */
+    public function startLesson(Request $request, Lesson $lesson): RedirectResponse
+    {
+        $enrollment = Enrollment::forStudentOrFail($request->user(), $lesson->course);
+        $definition = QuizDefinition::forLesson($lesson);
+
+        try {
+            $attempt = $this->quiz->start($enrollment, now(), $definition);
+        } catch (QuizUnavailableException) {
+            $message = $this->quiz->availability($enrollment->fresh(), now(), $definition)->message()
+                ?? "This quiz isn't available right now.";
+
+            return redirect()->route('student.lessons.show', $lesson)->with('status', $message)
+                ->with('status_tone', 'warning');
+        }
+
+        return redirect()->route('student.quiz.attempt', $attempt);
+    }
+
     public function show(Request $request, QuizAttempt $attempt): View|RedirectResponse
     {
         $enrollment = $this->ownEnrollment($request, $attempt);
@@ -49,6 +70,9 @@ class QuizAttemptController extends Controller
 
         if (! $attempt->isOpen()) {
             return redirect()->route('student.quiz.result', $attempt);
+        }
+        if ($attempt->predatesLessonReset()) {
+            return $this->discarded($attempt);
         }
 
         $answers = $attempt->answers()->get()->keyBy('question_id');
@@ -61,6 +85,7 @@ class QuizAttemptController extends Controller
         return view('student.quiz.attempt', [
             'attempt' => $attempt,
             'course' => $enrollment->course,
+            'lesson' => $attempt->lesson,
             'questions' => $questions,
         ]);
     }
@@ -72,8 +97,8 @@ class QuizAttemptController extends Controller
 
         $this->quiz->finalizeExpired($enrollment, now());
         $attempt->refresh();
-        if (! $attempt->isOpen()) {
-            // Submitted elsewhere or timed out: the page reloads and lands on the result.
+        if (! $attempt->isOpen() || $attempt->predatesLessonReset()) {
+            // Reset, submitted elsewhere or timed out: the page reloads and lands on the result.
             return response()->json(['saved' => false, 'closed' => true], 409);
         }
 
@@ -87,7 +112,9 @@ class QuizAttemptController extends Controller
         $this->ownEnrollment($request, $attempt);
         $answers = $request->input('answers');
 
-        $this->quiz->submit($attempt, is_array($answers) ? $answers : null, now());
+        if ($this->quiz->submit($attempt, is_array($answers) ? $answers : null, now())->isOpen()) {
+            return $this->discarded($attempt);
+        }
 
         return redirect()->route('student.quiz.result', $attempt);
     }
@@ -104,9 +131,12 @@ class QuizAttemptController extends Controller
         }
 
         $course = $enrollment->course;
-        $mode = $course->show_answers ?? ShowAnswers::AfterPass;
-        $showAnswers = $mode === ShowAnswers::AfterAttempt
-            || ($mode === ShowAnswers::AfterPass && $enrollment->passed_at !== null);
+        $quiz = $attempt->definition();
+        $mode = $quiz->showAnswers();
+        $passed = $quiz->isLesson()
+            ? $quiz->attempts($enrollment)->where('passed', true)->whereNotNull('submitted_at')->exists()
+            : $enrollment->passed_at !== null;
+        $showAnswers = $mode === ShowAnswers::AfterAttempt || ($mode === ShowAnswers::AfterPass && $passed);
 
         $answers = $attempt->answers()->get()->keyBy('question_id');
         $review = [];
@@ -114,19 +144,25 @@ class QuizAttemptController extends Controller
             $review[] = QuizReview::question($q, $i + 1, $answers->get($q['id']), $showAnswers);
         }
 
-        $number = $enrollment->attempts()->orderBy('id')->pluck('id')->search($attempt->id) + 1;
-
         return view('student.quiz.result', [
             'attempt' => $attempt,
             'course' => $course,
-            'number' => $number,
+            'lesson' => $quiz->lesson,
+            'number' => $attempt->numberForStudent(),
             'review' => $review,
             'showAnswers' => $showAnswers,
             'hiddenReason' => $showAnswers ? null : ($mode === ShowAnswers::Never
                 ? "Correct answers aren't shown for this quiz."
                 : 'Correct answers are shown once you pass.'),
-            'availability' => $this->quiz->availability($enrollment, now()),
+            'availability' => $this->quiz->availability($enrollment, now(), $quiz),
         ]);
+    }
+
+    /** An open attempt that a lesson quiz reset has discarded: back to the lesson. */
+    private function discarded(QuizAttempt $attempt): RedirectResponse
+    {
+        return redirect()->route('student.lessons.show', $attempt->lesson)
+            ->with('status', 'This quiz was reset. Start a new attempt.')->with('status_tone', 'warning');
     }
 
     /** The attempt's enrollment when it belongs to the signed-in student; a 404 otherwise. */

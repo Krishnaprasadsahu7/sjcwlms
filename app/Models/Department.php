@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\PublicCatalogue;
 use Database\Factories\DepartmentFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
@@ -24,6 +25,12 @@ class Department extends Model
         'default_pass_percent',
         'default_template_id',
     ];
+
+    protected static function booted(): void
+    {
+        static::saved(fn () => PublicCatalogue::forget());
+        static::deleted(fn () => PublicCatalogue::forget());
+    }
 
     protected function casts(): array
     {
@@ -70,6 +77,15 @@ class Department extends Model
         $bands = $this->relationLoaded('gradeBands') ? $this->gradeBands : $this->gradeBands()->get();
 
         return $bands->sortByDesc('min_percent')->first(fn (GradeBand $b) => $b->min_percent <= $percent)?->label;
+    }
+
+    /** Two letters that stand for the department where there is no logo: "PH", "CM" (Community Medicine). */
+    public function initials(): string
+    {
+        $words = preg_split('/[^\pL\pN]+/u', $this->name, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $letters = count($words) > 1 ? mb_substr($words[0], 0, 1).mb_substr($words[1], 0, 1) : mb_substr($words[0] ?? '', 0, 2);
+
+        return mb_strtoupper($letters);
     }
 
     public function scopeActive(Builder $query): Builder

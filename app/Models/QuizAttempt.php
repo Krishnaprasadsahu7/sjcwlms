@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\Quiz\QuizDefinition;
 use Carbon\CarbonInterface;
 use Database\Factories\QuizAttemptFactory;
 use Illuminate\Database\Eloquent\Builder;
@@ -17,6 +18,7 @@ class QuizAttempt extends Model
 
     protected $fillable = [
         'enrollment_id',
+        'lesson_id',
         'started_at',
         'expires_at',
         'submitted_at',
@@ -48,6 +50,38 @@ class QuizAttempt extends Model
         return $this->belongsTo(Enrollment::class);
     }
 
+    /** Null for a course quiz attempt. */
+    public function lesson(): BelongsTo
+    {
+        return $this->belongsTo(Lesson::class);
+    }
+
+    /** The quiz this attempt was made on. */
+    public function definition(): QuizDefinition
+    {
+        return $this->lesson_id === null
+            ? QuizDefinition::forCourse($this->enrollment->course)
+            : QuizDefinition::forLesson($this->lesson);
+    }
+
+    /**
+     * Correlated count for an outer quiz_attempts row: its number among the attempts its student started
+     * on the same quiz (the course's, or that lesson's).
+     */
+    public static function studentNumberQuery(): Builder
+    {
+        return static::query()->from('quiz_attempts as earlier')->selectRaw('count(*)')
+            ->whereColumn('earlier.enrollment_id', 'quiz_attempts.enrollment_id')
+            ->whereColumn('earlier.id', '<=', 'quiz_attempts.id')
+            ->where(fn (Builder $q) => $q->whereColumn('earlier.lesson_id', 'quiz_attempts.lesson_id')
+                ->orWhere(fn (Builder $w) => $w->whereNull('earlier.lesson_id')->whereNull('quiz_attempts.lesson_id')));
+    }
+
+    public function numberForStudent(): int
+    {
+        return (int) static::query()->whereKey($this->id)->selectSub(static::studentNumberQuery(), 'number')->value('number');
+    }
+
     public function answers(): HasMany
     {
         return $this->hasMany(QuizAnswer::class);
@@ -63,6 +97,25 @@ class QuizAttempt extends Model
             ->from('enrollments as reset_enrollment')
             ->whereColumn('reset_enrollment.id', $query->qualifyColumn('enrollment_id'))
             ->whereColumn('reset_enrollment.attempts_reset_at', '>', $query->qualifyColumn('started_at')));
+    }
+
+    /**
+     * Lesson attempts started at or after their student's reset of that lesson quiz (all, when
+     * never reset). Course quiz attempts always pass.
+     */
+    public function scopeAfterLessonReset(Builder $query): Builder
+    {
+        return $query->whereNotExists(fn ($sub) => $sub->selectRaw('1')
+            ->from('lesson_quiz_resets as quiz_reset')
+            ->whereColumn('quiz_reset.enrollment_id', $query->qualifyColumn('enrollment_id'))
+            ->whereColumn('quiz_reset.lesson_id', $query->qualifyColumn('lesson_id'))
+            ->whereColumn('quiz_reset.reset_at', '>', $query->qualifyColumn('started_at')));
+    }
+
+    /** A lesson quiz reset has since discarded this attempt. */
+    public function predatesLessonReset(): bool
+    {
+        return $this->lesson_id !== null && ! static::query()->whereKey($this->id)->afterLessonReset()->exists();
     }
 
     public function isOpen(): bool

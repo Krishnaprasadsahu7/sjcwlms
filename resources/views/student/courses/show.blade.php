@@ -4,6 +4,8 @@
     $done = $progress->filter(fn ($p) => $p->completed_at)->count();
     $percent = $total > 0 ? (int) floor($done / $total * 100) : 0;
     $next = $enrollment ? $lessons->first(fn ($l) => ! $progress->get($l->id)?->completed_at) : null;
+    // A locked next lesson: continue at the lesson whose quiz unlocks it.
+    $next = $next ? ($locks[$next->id] ?? $next) : null;
 @endphp
 <x-app-layout>
     <x-slot name="header"><x-breadcrumb :items="['Courses', $course->title]" /></x-slot>
@@ -38,22 +40,45 @@
                         <ul class="divide-y divide-slate-100">
                             @foreach ($lessons as $lesson)
                                 @php($p = $progress->get($lesson->id))
+                                @php($lockedBy = $locks[$lesson->id] ?? null)
                                 <li class="flex items-center gap-3 px-5 py-3">
                                     @if ($p?->completed_at)
                                         <span class="text-success"><x-icon name="check-circle" class="h-5 w-5" /></span>
+                                    @elseif ($lockedBy)
+                                        <span class="text-slate-400"><x-icon name="lock" class="h-5 w-5" /><span class="sr-only">Locked</span></span>
                                     @else
                                         <span class="text-slate-400"><x-icon name="clock" class="h-5 w-5" /></span>
                                     @endif
                                     <div class="min-w-0 flex-1 break-words">
-                                        @if ($enrollment)
+                                        @if ($enrollment && ! $lockedBy)
                                             <a href="{{ route('student.lessons.show', $lesson) }}" class="link-action">{{ $lesson->title }}</a>
                                         @else
-                                            <span class="font-medium text-slate-900">{{ $lesson->title }}</span>
+                                            <span class="font-medium {{ $lockedBy ? 'text-slate-500' : 'text-slate-900' }}">{{ $lesson->title }}</span>
+                                        @endif
+                                        @if ($lockedBy)
+                                            <p class="mt-0.5 text-xs text-slate-500">Pass the quiz in “{{ $lockedBy->title }}” to unlock</p>
+                                        @endif
+                                        @if ($lesson->questions_count > 0)
+                                            <div class="mt-1 flex flex-wrap gap-1.5">
+                                                @if ($lessonQuizPassed[$lesson->id] ?? false)
+                                                    <span class="badge-success"><x-icon name="check-circle" class="h-3.5 w-3.5" /> Quiz passed</span>
+                                                @else
+                                                    <span class="badge-neutral"><x-icon name="clipboard" class="h-3.5 w-3.5" /> Quiz</span>
+                                                @endif
+                                                @if ($lesson->quiz_gates_next)
+                                                    <span class="badge-neutral">Must pass to move on</span>
+                                                @endif
+                                                @if ($lesson->quiz_required_for_certificate)
+                                                    <span class="badge-neutral">Needed for the certificate</span>
+                                                @endif
+                                            </div>
                                         @endif
                                     </div>
                                     @if ($enrollment)
                                         @if ($p?->completed_at)
                                             <span class="badge-success">Done</span>
+                                        @elseif ($lockedBy)
+                                            <span class="badge-neutral">Locked</span>
                                         @elseif ($p && $p->percent_watched > 0)
                                             <span class="badge-primary">{{ (int) $p->percent_watched }}%</span>
                                         @else
@@ -79,7 +104,7 @@
                             <p class="mt-2 text-sm text-slate-500">{{ $done }} of {{ $total }} {{ \Illuminate\Support\Str::plural('lesson', $total) }}</p>
                         </div>
                     </div>
-                    <x-quiz-card :course="$course" :enrollment="$enrollment" :availability="$availability" :done="$done" :total="$total" />
+                    <x-quiz-card :course="$course" :enrollment="$enrollment" :availability="$availability" :done="$done" :total="$total" :certificate-lesson="$certificateLesson" />
                 @else
                     <div class="card">
                         <div class="card-body text-sm text-slate-600">

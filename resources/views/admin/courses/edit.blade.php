@@ -79,6 +79,13 @@
                         @if ($lesson->isVideoUnavailable())
                             <span class="badge-danger ms-2" title="YouTube reports this video as private or missing. Set it to Public or Unlisted, or replace the link.">Video unavailable</span>
                         @endif
+                        {{-- The switches only take effect on a lesson that has questions. --}}
+                        @if ($lesson->questions_count && $lesson->quiz_gates_next)
+                            <span class="badge-orange ms-2">Must pass to move on</span>
+                        @endif
+                        @if ($lesson->questions_count && $lesson->quiz_required_for_certificate)
+                            <span class="badge-purple ms-2">Needed for certificate</span>
+                        @endif
                     </div>
                     <div class="flex items-center gap-3">
                         @foreach ([-1 => 'Move up', 1 => 'Move down'] as $dir => $label)
@@ -95,8 +102,11 @@
                                 </form>
                             @endif
                         @endforeach
+                        <a href="{{ route('admin.lessons.quiz.edit', $lesson) }}" class="link-action" aria-label="{{ $lesson->questions_count ? 'Quiz' : 'Add quiz' }}: {{ $lesson->title }}">
+                            {{ $lesson->questions_count ? 'Quiz: '.$lesson->questions_count.' '.\Illuminate\Support\Str::plural('question', $lesson->questions_count) : 'Add quiz' }}
+                        </a>
                         <a href="{{ route('admin.lessons.edit', $lesson) }}" class="link-action">Edit</a>
-                        <form method="POST" action="{{ route('admin.lessons.destroy', $lesson) }}" data-confirm="Delete this lesson and every student&#39;s progress on it?">
+                        <form method="POST" action="{{ route('admin.lessons.destroy', $lesson) }}" data-confirm="{{ $lesson->questions_count ? 'Delete this lesson, every student\'s progress on it, its quiz questions and every student\'s attempts on them?' : 'Delete this lesson and every student\'s progress on it?' }}">
                             @csrf
                             @method('DELETE')
                             <button class="link-danger">Delete</button>

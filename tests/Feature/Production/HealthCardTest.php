@@ -20,7 +20,7 @@ it('shows a System health card with a row per check to the super admin', functio
 
     foreach (['php_version', 'extensions', 'memory_limit', 'upload_max_filesize', 'post_max_size', 'max_execution_time',
         'writable', 'app_key', 'app_debug', 'app_env', 'app_url', 'timezone', 'database', 'migrations', 'mail',
-        'session_cookie', 'scheduler', 'queue', 'failed_jobs', 'backup', 'release', 'proxies'] as $key) {
+        'session_cookie', 'scheduler', 'queue', 'failed_jobs', 'backup', 'release', 'proxies', 'outbound_https'] as $key) {
         $response->assertSee('data-check="'.$key.'"', false);
     }
 });

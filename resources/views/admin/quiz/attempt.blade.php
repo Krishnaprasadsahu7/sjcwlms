@@ -1,14 +1,16 @@
 @php
     $passed = (bool) $attempt->passed;
     $department = $student->department;
+    $lesson = $attempt->lesson;
+    $resultsUrl = $lesson ? route('admin.lessons.quiz.results', $lesson) : route('admin.courses.quiz.results', $course);
 @endphp
 <x-app-layout>
-    <x-slot name="header"><x-breadcrumb :items="['Manage', 'Courses', $course->title, 'Quiz', 'Results', 'Attempt '.$number]" /></x-slot>
+    <x-slot name="header"><x-breadcrumb :items="['Manage', 'Courses', $course->title, ...($lesson ? [$lesson->title] : []), 'Quiz', 'Results', 'Attempt '.$number]" /></x-slot>
 
     <div class="space-y-6">
-        <x-page-header :title="'Attempt '.$number.' · '.$student->name" :subtitle="$course->title">
+        <x-page-header :title="'Attempt '.$number.' · '.$student->name" :subtitle="$lesson ? $course->title.' · '.$lesson->title : $course->title">
             <x-slot name="actions">
-                <a href="{{ route('admin.courses.quiz.results', $course) }}" class="btn-secondary"><x-icon name="arrow-left" class="h-4 w-4" /> Results</a>
+                <a href="{{ $resultsUrl }}" class="btn-secondary"><x-icon name="arrow-left" class="h-4 w-4" /> Results</a>
             </x-slot>
         </x-page-header>
 

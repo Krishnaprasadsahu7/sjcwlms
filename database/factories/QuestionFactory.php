@@ -4,6 +4,7 @@ namespace Database\Factories;
 
 use App\Enums\QuestionType;
 use App\Models\Course;
+use App\Models\Lesson;
 use App\Models\Question;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
@@ -22,6 +23,12 @@ class QuestionFactory extends Factory
             'marks' => 1,
             'position' => fake()->unique()->numberBetween(1, 1000000),
         ];
+    }
+
+    /** A question of the lesson's quiz (and so of its course). */
+    public function inLesson(Lesson $lesson): static
+    {
+        return $this->state(fn () => ['course_id' => $lesson->course_id, 'lesson_id' => $lesson->id]);
     }
 
     /** @param array<string, bool> $options option text => is correct */

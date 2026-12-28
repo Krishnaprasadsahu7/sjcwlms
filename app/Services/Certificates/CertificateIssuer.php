@@ -10,6 +10,7 @@ use App\Models\Enrollment;
 use App\Models\QuizAttempt;
 use App\Models\User;
 use App\Notifications\CertificateIssued;
+use App\Services\Quiz\LessonGates;
 use App\Support\Audit;
 use App\Support\Certificates\FieldValues;
 use Carbon\CarbonInterface;
@@ -40,7 +41,10 @@ class CertificateIssuer
     /** Snapshot fields a reissue keeps from the certificate it replaces. */
     private const KEPT_ON_REISSUE = ['score_marks', 'score_percent', 'grade', 'completion_date'];
 
-    public function __construct(private readonly CertificateRenderer $renderer) {}
+    public function __construct(
+        private readonly CertificateRenderer $renderer,
+        private readonly LessonGates $gates = new LessonGates,
+    ) {}
 
     /**
      * Issue the enrolment's certificate when it is eligible. Returns the active certificate
@@ -281,12 +285,16 @@ class CertificateIssuer
             ->exists();
     }
 
-    /** Lessons complete, pass recorded, a passing current attempt and a template version to draw. */
+    /**
+     * Lessons complete, pass recorded, a passing current attempt, every lesson quiz the certificate
+     * needs passed, and a template version to draw. Read live: an issued certificate is never re-checked.
+     */
     private function looksEligible(Enrollment $e): bool
     {
         return $e->completed_lessons_at !== null
             && $e->passed_at !== null
             && $e->firstPassingAttempt() !== null
+            && $this->gates->certificateQuizzesPassed($e)
             && $this->latestVersion($e) !== null;
     }
 

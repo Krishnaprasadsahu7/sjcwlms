@@ -4,9 +4,11 @@ namespace App\Http\Controllers\Student;
 
 use App\Enums\CourseStatus;
 use App\Http\Controllers\Controller;
+use App\Models\Certificate;
 use App\Models\Course;
 use App\Models\Enrollment;
 use App\Services\Certificates\CertificateIssuer;
+use App\Services\Quiz\LessonGates;
 use App\Services\Quiz\QuizAttempts;
 use App\Services\WatchTracker;
 use Illuminate\Http\RedirectResponse;
@@ -28,7 +30,7 @@ class EnrollmentController extends Controller
         return view('student.courses.index', ['enrollments' => $enrollments]);
     }
 
-    public function show(Request $request, Course $course, WatchTracker $tracker, QuizAttempts $quiz, CertificateIssuer $issuer): View
+    public function show(Request $request, Course $course, WatchTracker $tracker, QuizAttempts $quiz, CertificateIssuer $issuer, LessonGates $gates): View
     {
         $user = $request->user();
         $enrollment = Enrollment::where('user_id', $user->id)->where('course_id', $course->id)->first();
@@ -39,21 +41,39 @@ class EnrollmentController extends Controller
             abort_unless($course->isOpenForEnrolment(), 404);
         }
 
+        if ($enrollment) {
+            // Close an abandoned timed attempt first (course or lesson quiz), so the page shows its real
+            // state; a lesson quiz pass in it may also open a gate before completion is checked below.
+            $quiz->finalizeExpired($enrollment, now());
+            $enrollment->refresh();
+        }
+
         if ($enrollment && $enrollment->completed_lessons_at === null) {
             // Heals completion after a lesson is deleted or two lessons completed at once.
             $tracker->refreshCourseCompletion($enrollment);
         }
 
         $course->load('department');
-        $lessons = $course->lessons;
+        $lessons = $course->lessons()->withCount('questions')->get();
         $progress = $enrollment ? $enrollment->progress()->get()->keyBy('lesson_id') : collect();
 
         $availability = null;
+        $locks = [];
+        $lessonQuizPassed = [];
+        $certificateLesson = null;
         if ($enrollment) {
-            // Close an abandoned timed attempt first, so the quiz card shows its real state.
-            $quiz->finalizeExpired($enrollment, now());
-            $enrollment->refresh();
             $availability = $quiz->availability($enrollment, now());
+            $locks = $gates->locks($enrollment);
+            foreach ($lessons->where('questions_count', '>', 0) as $lesson) {
+                $lessonQuizPassed[$lesson->id] = $gates->passed($enrollment, $lesson);
+            }
+            // Only while a certificate may still come: none of any status in this pass cycle (a revoke is final until a reset).
+            $certificateThisCycle = Certificate::where('user_id', $enrollment->user_id)->where('course_id', $enrollment->course_id)
+                ->when($enrollment->attempts_reset_at !== null, fn ($q) => $q->where('issued_at', '>=', $enrollment->attempts_reset_at))
+                ->exists();
+            if ($enrollment->passed_at !== null && ! $certificateThisCycle) {
+                $certificateLesson = $gates->firstUnpassedForCertificate($enrollment);
+            }
 
             if ($enrollment->passed_at !== null && $enrollment->completed_lessons_at !== null) {
                 // Heals a certificate that could not be issued at pass time (no template, render failure).
@@ -61,7 +81,7 @@ class EnrollmentController extends Controller
             }
         }
 
-        return view('student.courses.show', compact('course', 'enrollment', 'lessons', 'progress', 'availability'));
+        return view('student.courses.show', compact('course', 'enrollment', 'lessons', 'progress', 'availability', 'locks', 'lessonQuizPassed', 'certificateLesson'));
     }
 
     public function store(Request $request, Course $course): RedirectResponse

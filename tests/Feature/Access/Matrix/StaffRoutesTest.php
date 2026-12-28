@@ -63,8 +63,20 @@ function matrixObjectRoutes(): array
         ['admin.lessons.edit', 'GET', ['lesson' => 'lesson'], 'course', [], []],
         ['admin.lessons.update', 'PUT', ['lesson' => 'lesson'], 'course', $lesson, ['lesson']],
         ['admin.lessons.destroy', 'DELETE', ['lesson' => 'lesson'], 'course', [], ['lesson']],
+        // Lesson quizzes: questions and settings follow CoursePolicy::update; the two switches are admins only (manageQuizRules).
+        ['admin.lessons.quiz.edit', 'GET', ['lesson' => 'lesson'], 'course', [], []],
+        ['admin.lessons.quiz.update', 'PUT', ['lesson' => 'lesson'], 'course', ['pass_percent' => 60, 'show_answers' => 'never'], ['lesson']],
+        ['admin.lessons.quiz.rules', 'PUT', ['lesson' => 'lesson'], 'admin', ['quiz_gates_next' => 1, 'quiz_required_for_certificate' => 1], ['lesson']],
+        ['admin.lessons.quiz.results', 'GET', ['lesson' => 'lesson'], 'course', [], []],
+        // CoursePolicy::resetLessonQuiz: admins only, so assigned faculty see the results but cannot reset.
+        ['admin.lessons.quiz.reset', 'POST', ['lesson' => 'lesson', 'enrollment' => 'enrollment'], 'admin', [], ['enrollment']],
+        ['admin.lessons.questions.create', 'GET', ['lesson' => 'lesson'], 'course', [], []],
+        ['admin.lessons.questions.store', 'POST', ['lesson' => 'lesson'], 'course', ['type' => 'true_false', 'text' => 'Q?', 'correct' => 'true', 'marks' => 1], ['lesson']],
+        ['admin.lessons.questions.reorder', 'POST', ['lesson' => 'lesson'], 'course', ['question_ids' => []], ['lesson']],
+        ['admin.lessons.questions.import', 'POST', ['lesson' => 'lesson'], 'course', [], ['lesson']],
         ['admin.courses.questions.create', 'GET', ['course' => 'course'], 'course', [], []],
         ['admin.courses.questions.store', 'POST', ['course' => 'course'], 'course', ['type' => 'mcq', 'text' => 'Q?'], ['course']],
+        ['admin.courses.questions.import', 'POST', ['course' => 'course'], 'course', [], ['course']],
         ['admin.courses.questions.reorder', 'POST', ['course' => 'course'], 'course', ['order' => []], ['course']],
         ['admin.questions.edit', 'GET', ['question' => 'question'], 'course', [], []],
         ['admin.questions.update', 'PUT', ['question' => 'question'], 'course', ['type' => 'mcq', 'text' => 'Changed?'], ['question']],
@@ -125,6 +137,7 @@ function matrixPlainRoutes(): array
         ['admin.courses.create', 'GET', $admins, []],
         ['admin.courses.store', 'POST', $admins, []],
         ['admin.learners.index', 'GET', $staff, []],
+        ['admin.questions.import.template', 'GET', $staff, []],
         ['admin.learners.export', 'GET', $staff, []],
         // Decision (phase 1): faculty see the students whose home department is theirs, read only.
         ['admin.students.index', 'GET', $staff, []],

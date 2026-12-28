@@ -5,13 +5,18 @@ namespace App\Http\Controllers\Admin;
 use App\Enums\QuestionType;
 use App\Http\Controllers\Controller;
 use App\Models\Course;
+use App\Models\Enrollment;
+use App\Models\Lesson;
+use App\Models\LessonQuizReset;
 use App\Models\Question;
 use App\Models\QuizAnswer;
 use App\Models\QuizAttempt;
 use App\Services\Quiz\QuizAttempts;
+use App\Services\Quiz\QuizDefinition;
 use App\Services\Quiz\QuizRegrader;
 use App\Support\AnswerMatcher;
 use App\Support\QuizReview;
+use Carbon\CarbonInterface;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -27,23 +32,37 @@ class QuizResultController extends Controller
     {
         Gate::authorize('update', $course);
         $quiz->finalizeExpiredForCourse($course, now());
+
+        return $this->results($request, QuizDefinition::forCourse($course));
+    }
+
+    public function lesson(Request $request, Lesson $lesson, QuizAttempts $quiz): View
+    {
+        Gate::authorize('update', $lesson->course);
+        $quiz->finalizeExpiredForCourse($lesson->course, now());
+
+        return $this->results($request, QuizDefinition::forLesson($lesson));
+    }
+
+    private function results(Request $request, QuizDefinition $quiz): View
+    {
+        $course = $quiz->course;
+        $lesson = $quiz->lesson;
         $data = $request->validate([
             'status' => ['nullable', 'in:passed,failed'],
             'q' => ['nullable', 'string', 'max:100'],
-            'tab' => ['nullable', 'in:attempts,review'],
+            'tab' => ['nullable', $lesson ? 'in:attempts,students,review' : 'in:attempts,review'],
         ]);
         $filters = ['status' => $data['status'] ?? null, 'q' => $data['q'] ?? null];
 
-        $submitted = fn () => QuizAttempt::query()->whereNotNull('submitted_at')
+        $submitted = fn () => QuizAttempt::query()->where('quiz_attempts.lesson_id', $lesson?->id)->whereNotNull('submitted_at')
             ->whereHas('enrollment', fn ($e) => $e->where('course_id', $course->id));
 
         $attempts = $submitted()
             ->with(['enrollment.user.department'])
             ->select('quiz_attempts.*')
             // The attempt's number for its student, counting every attempt they started, as the student pages do.
-            ->selectSub(QuizAttempt::query()->from('quiz_attempts as earlier')->selectRaw('count(*)')
-                ->whereColumn('earlier.enrollment_id', 'quiz_attempts.enrollment_id')
-                ->whereColumn('earlier.id', '<=', 'quiz_attempts.id'), 'number')
+            ->selectSub(QuizAttempt::studentNumberQuery(), 'number')
             ->when($filters['status'], fn ($query, $status) => $query->where('passed', $status === 'passed'))
             ->when($filters['q'], function ($query, $term) {
                 $like = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $term).'%';
@@ -57,10 +76,12 @@ class QuizResultController extends Controller
         $students = $all->pluck('enrollment_id')->unique()->count();
         $studentsPassed = $all->where('passed', true)->pluck('enrollment_id')->unique()->count();
 
-        $review = $this->typedAnswersToReview($course);
+        $review = $this->typedAnswersToReview($quiz);
 
         return view('admin.quiz.results', [
             'course' => $course->load('department'),
+            'lesson' => $lesson,
+            'students' => $lesson ? $this->lessonStudents($lesson) : null,
             'attempts' => $attempts,
             'filters' => $filters,
             'tab' => $data['tab'] ?? 'attempts',
@@ -74,6 +95,32 @@ class QuizResultController extends Controller
             'review' => $review,
             'reviewCount' => $review->sum('count'),
         ]);
+    }
+
+    /**
+     * Everyone who has tried the lesson quiz, with the attempts that count for them now.
+     *
+     * @return Collection<int, array{enrollment: Enrollment, used: int, passed: bool, open: bool, reset_at: ?CarbonInterface}>
+     */
+    private function lessonStudents(Lesson $lesson): Collection
+    {
+        $attempts = fn () => QuizAttempt::query()->where('lesson_id', $lesson->id);
+        $counted = $attempts()->afterReset()->afterLessonReset()->get(['enrollment_id', 'submitted_at', 'passed'])->groupBy('enrollment_id');
+        $resets = LessonQuizReset::query()->where('lesson_id', $lesson->id)->get()->keyBy('enrollment_id');
+
+        return Enrollment::query()->whereIn('id', $attempts()->select('enrollment_id'))->with('user')->get()
+            ->sortBy(fn (Enrollment $e) => Str::lower($e->user->name))->values()
+            ->map(function (Enrollment $e) use ($counted, $resets) {
+                $own = $counted->get($e->id, collect());
+
+                return [
+                    'enrollment' => $e,
+                    'used' => $own->whereNotNull('submitted_at')->count(),
+                    'passed' => $own->whereNotNull('submitted_at')->contains('passed', true),
+                    'open' => $own->whereNull('submitted_at')->isNotEmpty(),
+                    'reset_at' => $resets->get($e->id)?->reset_at,
+                ];
+            });
     }
 
     public function show(QuizAttempt $attempt, QuizAttempts $quiz): View
@@ -93,8 +140,8 @@ class QuizResultController extends Controller
             $review[] = QuizReview::question($q, $i + 1, $answers->get($q['id']), true);
         }
 
-        // Only live fill-in questions of this course can take a newly accepted answer.
-        $acceptable = $course->questions()->where('type', QuestionType::FillBlank->value)
+        // Only live fill-in questions of this attempt's quiz can take a newly accepted answer.
+        $acceptable = $attempt->definition()->questions()->where('type', QuestionType::FillBlank->value)
             ->whereIn('id', array_column($review, 'id'))->pluck('id')->flip();
 
         return view('admin.quiz.attempt', [
@@ -102,7 +149,7 @@ class QuizResultController extends Controller
             'enrollment' => $enrollment,
             'course' => $course,
             'student' => $enrollment->user,
-            'number' => $enrollment->attempts()->where('id', '<=', $attempt->id)->count(),
+            'number' => $attempt->numberForStudent(),
             'review' => $review,
             'acceptable' => $acceptable,
         ]);
@@ -135,7 +182,9 @@ class QuizResultController extends Controller
             : null;
         $redirect = $back
             ? redirect()->route('admin.quiz-attempts.show', $back)
-            : redirect()->route('admin.courses.quiz.results', [$course, 'tab' => 'review']);
+            : ($question->lesson_id === null
+                ? redirect()->route('admin.courses.quiz.results', [$course, 'tab' => 'review'])
+                : redirect()->route('admin.lessons.quiz.results', [$question->lesson_id, 'tab' => 'review']));
 
         $skipped = $this->skippedMessage($result['skipped']);
         if (! $result['added']) {
@@ -179,9 +228,10 @@ class QuizResultController extends Controller
      *
      * @return Collection<int, array{question: Question, blanks: list<array{index: int, answers: list<array{text: string, students: int, pending: bool}>}>, count: int}>
      */
-    private function typedAnswersToReview(Course $course): Collection
+    private function typedAnswersToReview(QuizDefinition $quiz): Collection
     {
-        $questions = $course->questions()->where('type', QuestionType::FillBlank->value)->with('blankAnswers')->get()->keyBy('id');
+        $course = $quiz->course;
+        $questions = $quiz->questions()->where('type', QuestionType::FillBlank->value)->with('blankAnswers')->get()->keyBy('id');
         if ($questions->isEmpty()) {
             return collect();
         }
@@ -199,6 +249,7 @@ class QuizResultController extends Controller
             ->join('quiz_attempts', 'quiz_attempts.id', '=', 'quiz_answers.quiz_attempt_id')
             ->join('enrollments', 'enrollments.id', '=', 'quiz_attempts.enrollment_id')
             ->where('enrollments.course_id', $course->id)
+            ->where('quiz_attempts.lesson_id', $quiz->lesson?->id)
             ->whereNotNull('quiz_attempts.submitted_at')
             ->whereIn('quiz_answers.question_id', $questions->keys())
             ->where('quiz_answers.is_correct', false)
