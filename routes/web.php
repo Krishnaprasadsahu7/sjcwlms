@@ -84,6 +84,7 @@ Route::middleware(['auth', 'role:super_admin,dept_admin,faculty'])
         Route::get('lessons/{lesson}/questions/create', [QuestionController::class, 'createForLesson'])->name('lessons.questions.create');
         Route::post('lessons/{lesson}/questions', [QuestionController::class, 'storeForLesson'])->name('lessons.questions.store');
         Route::post('lessons/{lesson}/questions/reorder', [QuestionController::class, 'reorderForLesson'])->name('lessons.questions.reorder');
+        Route::post('lessons/{lesson}/questions/import', [QuestionImportController::class, 'lesson'])->name('lessons.questions.import');
         Route::get('courses/{course}/quiz', [QuizController::class, 'edit'])->name('courses.quiz.edit');
         Route::put('courses/{course}/quiz', [QuizController::class, 'update'])->name('courses.quiz.update');
         Route::get('courses/{course}/quiz/results', [QuizResultController::class, 'index'])->name('courses.quiz.results');

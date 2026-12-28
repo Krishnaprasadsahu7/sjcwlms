@@ -346,3 +346,60 @@ it('continues after the lesson quiz questions when importing into a lesson', fun
     $imported = Question::where('text', 'Imported?')->sole();
     expect($imported->position)->toBe(3)->and($imported->lesson_id)->toBe($lesson->id);
 });
+
+function lessonUpload(Lesson $lesson, UploadedFile $file, ?User $as = null)
+{
+    return test()->actingAs($as ?? test()->admin)->from(route('admin.lessons.quiz.edit', $lesson))
+        ->post(route('admin.lessons.questions.import', $lesson), ['file' => $file]);
+}
+
+it('uploads into a lesson quiz, after its questions, leaving the course quiz alone', function () {
+    $lesson = Lesson::factory()->create(['course_id' => $this->course->id]);
+    Question::factory()->create(['course_id' => $this->course->id, 'position' => 9]);
+    Question::factory()->inLesson($lesson)->create(['position' => 2]);
+
+    lessonUpload($lesson, importXlsx($this->tmp, [mcqRow(['question' => 'First']), mcqRow(['question' => 'Second'])]))
+        ->assertRedirect(route('admin.lessons.quiz.edit', $lesson))->assertSessionHas('status', '2 questions added.');
+
+    expect($lesson->questions()->whereIn('text', ['First', 'Second'])->pluck('position', 'text')->all())->toBe(['First' => 3, 'Second' => 4])
+        ->and($this->course->questions()->count())->toBe(1);
+    $log = AuditLog::where('action', 'questions.imported')->sole();
+    expect($log->details)->toMatchArray(['count' => 2, 'course_id' => $this->course->id, 'lesson_id' => $lesson->id]);
+});
+
+it('saves nothing from a lesson upload with a bad row and shows the errors on the lesson page', function () {
+    $lesson = Lesson::factory()->create(['course_id' => $this->course->id]);
+
+    lessonUpload($lesson, importXlsx($this->tmp, [mcqRow(), mcqRow(['correct' => 'E'])]))
+        ->assertRedirect(route('admin.lessons.quiz.edit', $lesson))->assertSessionMissing('status');
+
+    expect(Question::count())->toBe(0)->and(importErrors())->toHaveCount(1)->and(importErrors()[0]['row'])->toBe(3);
+    $this->actingAs($this->admin)->withSession(['import_errors' => importErrors()])->get(route('admin.lessons.quiz.edit', $lesson))
+        ->assertOk()->assertSeeText('Problem')->assertSeeText('E does not match a filled option');
+});
+
+it('shows the upload form on the lesson quiz page', function () {
+    $lesson = Lesson::factory()->create(['course_id' => $this->course->id]);
+
+    $this->actingAs($this->admin)->get(route('admin.lessons.quiz.edit', $lesson))->assertOk()
+        ->assertSee(route('admin.questions.import.template'))
+        ->assertSee(route('admin.lessons.questions.import', $lesson))
+        ->assertSeeText('Upload questions');
+});
+
+it('lets only those who may edit the course upload into a lesson quiz', function () {
+    $lesson = Lesson::factory()->create(['course_id' => $this->course->id]);
+    foreach ([
+        User::factory()->faculty(Department::factory()->create())->create(),
+        User::factory()->faculty($this->course->department)->create(),
+        User::factory()->create(),
+    ] as $user) {
+        lessonUpload($lesson, importXlsx($this->tmp, [mcqRow()]), $user)->assertForbidden();
+    }
+    expect(Question::count())->toBe(0);
+
+    $faculty = User::factory()->faculty($this->course->department)->create();
+    $this->course->faculty()->attach($faculty);
+    lessonUpload($lesson, importXlsx($this->tmp, [mcqRow()]), $faculty)->assertSessionHas('status', '1 question added.');
+    expect($lesson->questions()->count())->toBe(1);
+});

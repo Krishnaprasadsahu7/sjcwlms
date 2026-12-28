@@ -82,10 +82,13 @@
                 ])
             </div>
 
-            @include('admin.quiz._questions', [
-                'createUrl' => route('admin.lessons.questions.create', $lesson),
-                'reorderUrl' => route('admin.lessons.questions.reorder', $lesson),
-            ])
+            <div class="min-w-0 space-y-6">
+                @include('admin.quiz._import', ['action' => route('admin.lessons.questions.import', $lesson)])
+                @include('admin.quiz._questions', [
+                    'createUrl' => route('admin.lessons.questions.create', $lesson),
+                    'reorderUrl' => route('admin.lessons.questions.reorder', $lesson),
+                ])
+            </div>
         </div>
     </div>
 </x-app-layout>

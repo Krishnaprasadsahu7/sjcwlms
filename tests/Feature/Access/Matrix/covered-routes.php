@@ -63,6 +63,7 @@ return [
     'admin.lessons.destroy' => 'StaffRoutesTest.php',
     'admin.lessons.edit' => 'StaffRoutesTest.php',
     'admin.lessons.questions.create' => 'StaffRoutesTest.php',
+    'admin.lessons.questions.import' => 'StaffRoutesTest.php',
     'admin.lessons.questions.reorder' => 'StaffRoutesTest.php',
     'admin.lessons.questions.store' => 'StaffRoutesTest.php',
     'admin.lessons.quiz.edit' => 'StaffRoutesTest.php',

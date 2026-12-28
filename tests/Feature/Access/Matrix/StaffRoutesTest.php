@@ -73,6 +73,7 @@ function matrixObjectRoutes(): array
         ['admin.lessons.questions.create', 'GET', ['lesson' => 'lesson'], 'course', [], []],
         ['admin.lessons.questions.store', 'POST', ['lesson' => 'lesson'], 'course', ['type' => 'true_false', 'text' => 'Q?', 'correct' => 'true', 'marks' => 1], ['lesson']],
         ['admin.lessons.questions.reorder', 'POST', ['lesson' => 'lesson'], 'course', ['question_ids' => []], ['lesson']],
+        ['admin.lessons.questions.import', 'POST', ['lesson' => 'lesson'], 'course', [], ['lesson']],
         ['admin.courses.questions.create', 'GET', ['course' => 'course'], 'course', [], []],
         ['admin.courses.questions.store', 'POST', ['course' => 'course'], 'course', ['type' => 'mcq', 'text' => 'Q?'], ['course']],
         ['admin.courses.questions.import', 'POST', ['course' => 'course'], 'course', [], ['course']],

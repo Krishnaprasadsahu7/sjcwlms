@@ -8,7 +8,8 @@ class QuestionImportRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()->can('update', $this->route('course'));
+        // The lesson quiz upload has no {course} in its URL.
+        return $this->user()->can('update', $this->route('course') ?? $this->route('lesson')->course);
     }
 
     public function rules(): array
