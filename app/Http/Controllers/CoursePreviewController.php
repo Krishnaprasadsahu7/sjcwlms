@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Course;
+use App\Models\Lesson;
 use App\Services\PublicCatalogue;
 use Illuminate\View\View;
 
@@ -19,14 +20,17 @@ class CoursePreviewController extends Controller
         $course->load(['department', 'faculty' => PublicCatalogue::teachers()]);
         // Only these columns: notes must not even reach the view.
         $lessons = $course->lessons()
-            ->select(['id', 'course_id', 'position', 'title', 'is_preview', 'youtube_video_id', 'video_duration_seconds'])
+            ->select(['id', 'course_id', 'position', 'title', 'is_preview', 'youtube_video_id', 'video_duration_seconds', 'video_status'])
             ->withExists('questions as has_quiz')
             ->get();
+
+        $previews = $lessons->filter->isPublicPreview();
 
         return view('courses.preview', [
             'course' => $course,
             'lessons' => $lessons,
-            'first' => $lessons->first->isPublicPreview(),
+            // A video the daily check found unavailable only when there is no other.
+            'first' => $previews->first(fn (Lesson $lesson) => ! $lesson->isVideoUnavailable()) ?? $previews->first(),
             'totalSeconds' => (int) $lessons->sum('video_duration_seconds'),
             'hasCourseQuiz' => $course->questions()->exists(),
         ]);

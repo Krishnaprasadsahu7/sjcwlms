@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Auth;
 
+use App\Enums\Role;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
 use Illuminate\Http\RedirectResponse;
@@ -27,6 +28,12 @@ class AuthenticatedSessionController extends Controller
         $request->authenticate();
 
         $request->session()->regenerate();
+
+        // A "Log in" link on a public course page points into the student area, which would refuse staff.
+        if ($request->user()->role !== Role::Student
+            && str_starts_with((string) $request->session()->get('url.intended'), url('/student'))) {
+            $request->session()->forget('url.intended');
+        }
 
         return redirect()->intended(route('dashboard', absolute: false));
     }

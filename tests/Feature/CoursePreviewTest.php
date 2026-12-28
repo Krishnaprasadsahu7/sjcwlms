@@ -48,7 +48,8 @@ it('shows a guest the header, every lesson, locks and the preview embed', functi
     expect(lessonRow($html, $free))->toContain('data-video="freeVideo01"')->toContain('1:15')->toContain('Preview')->not->toContain('Log in to watch')
         ->and(lessonRow($html, $locked))->toContain('Log in to watch')->toContain('10:00')->not->toContain('data-video=')
         // Notes are never public, ticked or not.
-        ->and(lessonRow($html, $notes))->toContain('Log in to watch')->not->toContain('data-video=');
+        ->and(lessonRow($html, $notes))->toContain('Log in to read')->not->toContain('Log in to watch')->not->toContain('data-video=');
+    expect(lessonRow($html, $free))->toContain('aria-label="Preview: Lesson number 1"');
 });
 
 it('returns 404 for drafts, archived courses and inactive departments', function () {
@@ -139,4 +140,41 @@ it('ticks exactly the first lesson of every course when backfilling', function (
     (require database_path('migrations/2026_12_28_000300_add_is_preview_to_lessons.php'))->backfill();
 
     expect(Lesson::where('is_preview', true)->orderBy('id')->pluck('id')->all())->toBe([$first->id, $draftFirst->id]);
+});
+
+it('lands staff on their dashboard, not a 403, after logging in from the preview', function () {
+    $course = previewCourse();
+    foreach ([User::factory()->deptAdmin($course->department)->create(), User::factory()->faculty($course->department)->create(), User::factory()->superAdmin()->create()] as $staff) {
+        $this->get(route('student.courses.show', $course))->assertRedirect(route('login'));
+        $this->post('/login', ['email' => $staff->email, 'password' => 'password'])->assertRedirect(route('dashboard', absolute: false));
+        auth()->logout();
+    }
+    // Staff keep an intended page of their own area.
+    $admin = User::factory()->deptAdmin($course->department)->create();
+    $this->get(route('admin.courses.edit', $course))->assertRedirect(route('login'));
+    $this->post('/login', ['email' => $admin->email, 'password' => 'password'])->assertRedirect(route('admin.courses.edit', $course));
+});
+
+it('starts the player on a preview video that is not marked unavailable', function () {
+    $course = previewCourse();
+    previewLesson($course, 1, ['is_preview' => true, 'youtube_video_id' => 'brokenVid01', 'video_status' => 'unavailable']);
+    previewLesson($course, 2, ['is_preview' => true, 'youtube_video_id' => 'workingVid2']);
+
+    $this->get(route('courses.preview', $course))->assertSee('youtube-nocookie.com/embed/workingVid2', false)
+        ->assertDontSee('youtube-nocookie.com/embed/brokenVid01', false);
+
+    // With nothing else to offer, the flagged one is still shown.
+    $only = previewCourse(['title' => 'Only broken']);
+    previewLesson($only, 1, ['is_preview' => true, 'youtube_video_id' => 'brokenVid03', 'video_status' => 'unavailable']);
+    $this->get(route('courses.preview', $only))->assertSee('youtube-nocookie.com/embed/brokenVid03', false);
+});
+
+it('tells signed-in staff nothing they cannot act on', function () {
+    $course = previewCourse();
+    previewLesson($course, 1);
+
+    $this->actingAs(User::factory()->faculty(Department::factory()->create())->create())
+        ->get(route('courses.preview', $course))->assertOk()
+        ->assertSee(['No free preview for this course yet', 'Locked'])
+        ->assertDontSee('Open the course')->assertDontSee('In the course')->assertDontSee('Log in to');
 });
