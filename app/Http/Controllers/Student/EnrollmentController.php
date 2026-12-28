@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Student;
 
 use App\Enums\CourseStatus;
 use App\Http\Controllers\Controller;
+use App\Models\Certificate;
 use App\Models\Course;
 use App\Models\Enrollment;
 use App\Services\Certificates\CertificateIssuer;
@@ -66,7 +67,11 @@ class EnrollmentController extends Controller
             foreach ($lessons->where('questions_count', '>', 0) as $lesson) {
                 $lessonQuizPassed[$lesson->id] = $gates->passed($enrollment, $lesson);
             }
-            if ($enrollment->passed_at !== null) {
+            // Only while a certificate may still come: none of any status in this pass cycle (a revoke is final until a reset).
+            $certificateThisCycle = Certificate::where('user_id', $enrollment->user_id)->where('course_id', $enrollment->course_id)
+                ->when($enrollment->attempts_reset_at !== null, fn ($q) => $q->where('issued_at', '>=', $enrollment->attempts_reset_at))
+                ->exists();
+            if ($enrollment->passed_at !== null && ! $certificateThisCycle) {
                 $certificateLesson = $gates->firstUnpassedForCertificate($enrollment);
             }
 

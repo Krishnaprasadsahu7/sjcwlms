@@ -7,6 +7,7 @@ use App\Models\Department;
 use App\Models\Enrollment;
 use App\Models\Lesson;
 use App\Models\LessonProgress;
+use App\Models\LessonQuizReset;
 use App\Models\Question;
 use App\Models\QuizAttempt;
 use App\Models\User;
@@ -306,7 +307,7 @@ it('lets students who now qualify through when a department admin switches a rul
 
 it('issues the certificate when accepting an answer makes a required lesson attempt pass', function () {
     $q = Question::factory()->inLesson($this->l2)->fillBlank('A group of cells is a ___.', [['tissue']])->create(['position' => 1]);
-    $this->l2->update(['quiz_required_for_certificate' => true]);
+    $this->l2->fresh()->update(['quiz_required_for_certificate' => true]);
     ($this->complete)($this->l1, $this->l2, $this->l3);
     $lessonAttempt = $this->svc->submit($this->svc->start(($this->e)(), now(), QuizDefinition::forLesson($this->l2->fresh())), [$q->id => ['tisue']], now());
     $course = ($this->takeCourse)();
@@ -364,4 +365,62 @@ it('finalises an expired lesson attempt and lets a pass unlock the course quiz',
 
     expect($a->fresh()->submitted_at)->not->toBeNull()->and($a->fresh()->passed)->toBeTrue()
         ->and(($this->e)()->completed_lessons_at)->not->toBeNull();
+});
+
+it('locks the notes PDF of a locked lesson for students', function () {
+    Storage::disk('local')->put('lesson-notes/organs.pdf', '%PDF-notes');
+    $this->l3->update(['notes_pdf_path' => 'lesson-notes/organs.pdf']);
+    ($this->addQuiz)($this->l2, gates: true);
+    ($this->complete)($this->l1, $this->l2);
+
+    ($this->as)()->get(route('lessons.notes', $this->l3))->assertNotFound();
+    ($this->takeLesson)($this->l2);
+    ($this->as)()->get(route('lessons.notes', $this->l3))->assertOk();
+});
+
+it('does not promise a certificate after this cycle\'s certificate was revoked', function () {
+    ($this->complete)($this->l1, $this->l2, $this->l3);
+    ($this->takeCourse)();
+    Certificate::sole()->update(['revoked_at' => now(), 'revoke_reason' => 'Test']);
+    ($this->addQuiz)($this->l2, required: true);
+
+    ($this->as)()->get(route('student.courses.show', $this->course))->assertOk()
+        ->assertDontSeeText('to get your certificate');
+});
+
+it('counts a required lesson pass made before that lesson quiz was reset as missing', function () {
+    ($this->addQuiz)($this->l2, required: true);
+    ($this->complete)($this->l1, $this->l2, $this->l3);
+    ($this->takeLesson)($this->l2);
+    $this->enrollment->update(['passed_at' => now()]);
+    expect(Enrollment::whereKey($this->enrollment->id)->awaitingCertificate()->exists())->toBeTrue();
+
+    $this->travel(1)->minutes();
+    LessonQuizReset::create(['enrollment_id' => $this->enrollment->id, 'lesson_id' => $this->l2->id, 'reset_at' => now()]);
+    expect(Enrollment::whereKey($this->enrollment->id)->awaitingCertificate()->exists())->toBeFalse()
+        ->and($this->gates->certificateQuizzesPassed(($this->e)()))->toBeFalse();
+});
+
+it('issues at most five certificates per rules change, and none without a template', function () {
+    $admin = User::factory()->deptAdmin($this->dept)->create();
+    ($this->addQuiz)($this->l2, required: true);
+    $held = collect(range(1, 6))->map(function () {
+        $e = Enrollment::factory()->for(User::factory()->create())->for($this->course)->create(['completed_lessons_at' => now(), 'passed_at' => now()]);
+        QuizAttempt::factory()->for($e)->create(['submitted_at' => now(), 'passed' => true, 'marks_obtained' => 1, 'marks_total' => 1, 'percent' => 100]);
+
+        return $e;
+    });
+
+    $template = $this->dept->default_template_id;
+    $this->dept->update(['default_template_id' => null]);
+    $this->actingAs($admin)->put(route('admin.lessons.quiz.rules', $this->l2), ['quiz_gates_next' => '0', 'quiz_required_for_certificate' => '0'])
+        ->assertRedirect(route('admin.lessons.quiz.edit', $this->l2));
+    expect(Certificate::count())->toBe(0);
+
+    $this->dept->update(['default_template_id' => $template]);
+    $this->l2->fresh()->update(['quiz_required_for_certificate' => true]);
+    $this->actingAs($admin)->put(route('admin.lessons.quiz.rules', $this->l2), ['quiz_gates_next' => '0', 'quiz_required_for_certificate' => '0'])
+        ->assertRedirect(route('admin.lessons.quiz.edit', $this->l2));
+    expect(Certificate::count())->toBe(5)
+        ->and(Certificate::where('user_id', $held->last()->user_id)->exists())->toBeFalse();
 });

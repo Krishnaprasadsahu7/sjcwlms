@@ -82,7 +82,8 @@ class Course extends Model
 
     public function lessons(): HasMany
     {
-        return $this->hasMany(Lesson::class)->orderBy('position');
+        // id breaks ties, as LessonGates orders lessons by (position, id).
+        return $this->hasMany(Lesson::class)->orderBy('position')->orderBy('id');
     }
 
     public function enrollments(): HasMany

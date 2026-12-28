@@ -18,6 +18,9 @@ use Illuminate\View\View;
 /** A lesson's quiz: course editors manage its questions and settings; the two switches are for department admins. */
 class LessonQuizController extends Controller
 {
+    /** Certificates issued at most per rules change; the page heal loops issue the rest. */
+    private const HEAL_LIMIT = 5;
+
     public function edit(Lesson $lesson): View
     {
         $course = $lesson->course;
@@ -60,7 +63,7 @@ class LessonQuizController extends Controller
 
     /**
      * For the course's enrolments only: stamp completion where every lesson is done and the gates now
-     * allow it, then issue certificates the issuer now finds eligible. Issued certificates are untouched.
+     * allow it, then issue up to HEAL_LIMIT certificates the issuer now finds eligible. Issued certificates are untouched.
      */
     private function catchUp(Course $course): void
     {
@@ -73,9 +76,19 @@ class LessonQuizController extends Controller
                 ->orderBy('id')->each(fn (Enrollment $e) => $tracker->refreshCourseCompletion($e));
         }
 
+        // Same pattern as the page heal loops: a few per request, stopping at the first refusal;
+        // those pages issue the rest, so the rules request never renders a whole backlog.
+        if ($course->effectiveTemplate()?->latestVersion()->exists() !== true) {
+            return;
+        }
         $issuer = app(CertificateIssuer::class);
-        Enrollment::query()->where('course_id', $course->id)->awaitingCertificate()
-            ->orderBy('id')->each(fn (Enrollment $e) => $issuer->issueIfEligible($e));
+        $candidates = Enrollment::query()->where('course_id', $course->id)->awaitingCertificate()
+            ->orderBy('id')->limit(self::HEAL_LIMIT)->get();
+        foreach ($candidates as $enrollment) {
+            if ($issuer->issueIfEligible($enrollment) === null) {
+                break;
+            }
+        }
     }
 
     /** @param  array<string, mixed>  $values  lesson columns */
