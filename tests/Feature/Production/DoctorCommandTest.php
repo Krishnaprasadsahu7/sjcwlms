@@ -45,7 +45,7 @@ it('passes on a healthy test install', function () {
 
     foreach (['php_version', 'extensions', 'proc_open', 'memory_limit', 'upload_max_filesize', 'post_max_size', 'max_execution_time',
         'writable', 'app_key', 'app_debug', 'app_env', 'app_url', 'timezone', 'database', 'migrations', 'mail',
-        'session_cookie', 'scheduler', 'queue', 'failed_jobs', 'backup', 'release', 'proxies'] as $key) {
+        'session_cookie', 'scheduler', 'queue', 'failed_jobs', 'backup', 'release', 'proxies', 'outbound_https'] as $key) {
         expect($results)->toHaveKey($key);
     }
 });
@@ -313,4 +313,38 @@ it('shows the release and proxy trust as info', function () {
     $release = doctor()[1]['release'];
     expect($release['status'])->toBe('info')
         ->and($release['detail'])->toBe(is_file(base_path('VERSION')) ? trim(file_get_contents(base_path('VERSION'))) : 'development checkout');
+});
+
+it('passes the outbound HTTPS check on any HTTP answer', function (int $status) {
+    fakeOutboundHttps(Http::response('', $status));
+
+    expect(doctor()[1]['outbound_https'])->toMatchArray(['status' => 'ok', 'label' => 'Outbound HTTPS']);
+    Http::assertSent(fn ($request) => $request->method() === 'HEAD' && $request->url() === 'https://www.youtube.com/');
+})->with([200, 429, 503]);
+
+it('reports a certificate problem: fails in production, warns elsewhere', function (string $error) {
+    fakeOutboundHttps(Http::failedConnection($error));
+    $fix = 'PHP cannot check website certificates. Set curl.cainfo and openssl.cafile in php.ini to a CA bundle (cacert.pem).';
+
+    [$code, $results] = doctor();
+    expect($code)->toBe(0)->and($results['outbound_https'])->toMatchArray(['status' => 'warn', 'fix' => $fix]);
+
+    app()->detectEnvironment(fn () => 'production');
+    [$code, $results] = doctor();
+    expect($code)->toBe(1)->and($results['outbound_https'])->toMatchArray(['status' => 'fail', 'fix' => $fix]);
+})->with([
+    'no CA bundle' => 'cURL error 60: SSL certificate problem: unable to get local issuer certificate',
+    'bad CA path' => 'cURL error 77: error setting certificate verify locations',
+    'ssl handshake' => 'cURL error 35: SSL connect error',
+    'unusable CA file' => 'cURL error 77: error adding trust anchors from file: C:/php/cacert.pem',
+]);
+
+it('only warns when YouTube cannot be reached, in production too', function () {
+    fakeOutboundHttps(Http::failedConnection('cURL error 28: Operation timed out after 5000 milliseconds for https://www.youtube.com/'));
+    app()->detectEnvironment(fn () => 'production');
+
+    expect(doctor()[1]['outbound_https'])->toMatchArray([
+        'status' => 'warn',
+        'detail' => 'The server cannot reach YouTube; new video links cannot be checked.',
+    ]);
 });

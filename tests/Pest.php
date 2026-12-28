@@ -1,6 +1,8 @@
 <?php
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Factory;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -23,7 +25,15 @@ pest()->extend(TestCase::class)
     ->in('Unit');
 
 // No test may reach the network.
-pest()->beforeEach(fn () => Http::preventStrayRequests())->in('Feature', 'Unit');
+pest()->beforeEach(function () {
+    Http::preventStrayRequests();
+
+    // lms:doctor and the System health card send HEAD https://www.youtube.com/: answer that one request here.
+    // To test another answer, use fakeOutboundHttps().
+    Http::fake(fn (Request $request) => $request->method() === 'HEAD' && $request->url() === 'https://www.youtube.com/'
+        ? Http::response()
+        : null);
+})->in('Feature', 'Unit');
 
 /*
 |--------------------------------------------------------------------------
@@ -54,6 +64,14 @@ expect()->extend('toBeOne', function () {
 function something()
 {
     // ..
+}
+
+/** Replaces every HTTP fake (the first matching one wins) with this answer to the outbound HTTPS check. */
+function fakeOutboundHttps(mixed $answer): void
+{
+    Http::swap(new Factory);
+    Http::preventStrayRequests();
+    Http::fake(['https://www.youtube.com/' => $answer]);
 }
 
 /** A PNG of the given size that stays small on disk (palette image, one colour), for pixel-limit tests. */
