@@ -104,9 +104,12 @@ class QuizAttemptController extends Controller
         }
 
         $course = $enrollment->course;
-        $mode = $course->show_answers ?? ShowAnswers::AfterPass;
-        $showAnswers = $mode === ShowAnswers::AfterAttempt
-            || ($mode === ShowAnswers::AfterPass && $enrollment->passed_at !== null);
+        $quiz = $attempt->definition();
+        $mode = $quiz->showAnswers();
+        $passed = $quiz->isLesson()
+            ? $quiz->attempts($enrollment)->where('passed', true)->whereNotNull('submitted_at')->exists()
+            : $enrollment->passed_at !== null;
+        $showAnswers = $mode === ShowAnswers::AfterAttempt || ($mode === ShowAnswers::AfterPass && $passed);
 
         $answers = $attempt->answers()->get()->keyBy('question_id');
         $review = [];
@@ -114,7 +117,8 @@ class QuizAttemptController extends Controller
             $review[] = QuizReview::question($q, $i + 1, $answers->get($q['id']), $showAnswers);
         }
 
-        $number = $enrollment->attempts()->orderBy('id')->pluck('id')->search($attempt->id) + 1;
+        $number = QuizAttempt::query()->where('enrollment_id', $enrollment->id)->where('lesson_id', $attempt->lesson_id)
+            ->where('id', '<=', $attempt->id)->count();
 
         return view('student.quiz.result', [
             'attempt' => $attempt,
@@ -125,7 +129,7 @@ class QuizAttemptController extends Controller
             'hiddenReason' => $showAnswers ? null : ($mode === ShowAnswers::Never
                 ? "Correct answers aren't shown for this quiz."
                 : 'Correct answers are shown once you pass.'),
-            'availability' => $this->quiz->availability($enrollment, now()),
+            'availability' => $this->quiz->availability($enrollment, now(), $quiz),
         ]);
     }
 

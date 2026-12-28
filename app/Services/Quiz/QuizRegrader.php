@@ -59,6 +59,8 @@ class QuizRegrader
         $skipped = 0;
         $candidates = QuizAttempt::query()
             ->whereNotNull('submitted_at')
+            // Only attempts on the question's own quiz (null = the course quiz).
+            ->where('lesson_id', $q->lesson_id)
             ->whereHas('enrollment', fn ($e) => $e->where('course_id', $q->course_id))
             ->select(['id', 'enrollment_id']);
 
@@ -72,7 +74,8 @@ class QuizRegrader
 
         // Every enrolment with a passing attempt but no pass recorded, including any a stopped run left behind.
         $studentsPassed = 0;
-        $unrecorded = Enrollment::query()->where('course_id', $q->course_id)->whereNull('passed_at')
+        // A lesson quiz never sets passed_at, so there is nothing to record for its questions.
+        $unrecorded = $q->lesson_id !== null ? [] : Enrollment::query()->where('course_id', $q->course_id)->whereNull('passed_at')
             ->whereHas('currentAttempts', fn ($a) => $a->whereNotNull('submitted_at')->where('passed', true))->get();
         foreach ($unrecorded as $enrollment) {
             $this->attempts->recordPass($enrollment);

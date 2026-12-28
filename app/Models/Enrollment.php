@@ -53,10 +53,10 @@ class Enrollment extends Model
         return $this->hasMany(LessonProgress::class);
     }
 
-    /** Every attempt, including those before a reset (history). */
+    /** Every course quiz attempt, including those before a reset (history). Lesson quizzes are apart. */
     public function attempts(): HasMany
     {
-        return $this->hasMany(QuizAttempt::class)->orderBy('started_at');
+        return $this->hasMany(QuizAttempt::class)->whereNull('lesson_id')->orderBy('started_at');
     }
 
     /**
@@ -66,6 +66,21 @@ class Enrollment extends Model
     public function currentAttempts(): HasMany
     {
         return $this->attempts()->afterReset();
+    }
+
+    /**
+     * The attempts on one lesson's quiz that count: after both the enrolment reset and any
+     * reset of that lesson quiz for this student.
+     */
+    public function lessonAttempts(Lesson $l): HasMany
+    {
+        return $this->hasMany(QuizAttempt::class)->where('lesson_id', $l->id)->afterReset()
+            ->whereNotExists(fn ($sub) => $sub->selectRaw('1')
+                ->from('lesson_quiz_resets as quiz_reset')
+                ->whereColumn('quiz_reset.enrollment_id', 'quiz_attempts.enrollment_id')
+                ->whereColumn('quiz_reset.lesson_id', 'quiz_attempts.lesson_id')
+                ->whereColumn('quiz_reset.reset_at', '>', 'quiz_attempts.started_at'))
+            ->orderBy('started_at');
     }
 
     /** The earliest passing attempt since the last reset (the score of record). */
@@ -80,7 +95,7 @@ class Enrollment extends Model
     {
         return $this->hasOne(QuizAttempt::class)->ofMany(
             ['submitted_at' => 'min', 'id' => 'min'],
-            fn ($q) => $q->where('passed', true)->whereNotNull('submitted_at')->afterReset(),
+            fn ($q) => $q->whereNull('lesson_id')->where('passed', true)->whereNotNull('submitted_at')->afterReset(),
         );
     }
 

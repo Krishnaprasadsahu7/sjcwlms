@@ -67,14 +67,14 @@ class DashboardStats
     }
 
     /**
-     * Share of submitted, current-cycle quiz attempts that passed (null when there are none).
+     * Share of submitted, current-cycle course quiz attempts that passed (null when there are none).
      * Pass it a QuizAttempt query already limited to the enrolments (and dates) you care about.
      *
      * @param  Builder<QuizAttempt>  $attempts
      */
     public static function passRate(Builder $attempts): ?int
     {
-        $attempts = $attempts->afterReset()->whereNotNull('submitted_at');
+        $attempts = $attempts->whereNull('lesson_id')->afterReset()->whereNotNull('submitted_at');
         $submitted = (clone $attempts)->count();
 
         return $submitted > 0 ? (int) round((clone $attempts)->where('passed', true)->count() * 100 / $submitted) : null;

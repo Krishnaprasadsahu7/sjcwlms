@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use InvalidArgumentException;
 use Throwable;
 
 /**
@@ -27,39 +28,49 @@ class QuizAttempts
 
     private const MAX_TEXT_LENGTH = 255;
 
-    public function availability(Enrollment $e, CarbonInterface $now): QuizAvailability
+    /** @param  ?QuizDefinition  $quiz  null for the course quiz */
+    public function availability(Enrollment $e, CarbonInterface $now, ?QuizDefinition $quiz = null): QuizAvailability
     {
         $course = $e->course;
+        $quiz ??= QuizDefinition::forCourse($course);
+        if ($quiz->course->getKey() !== $e->course_id) {
+            throw new InvalidArgumentException('The quiz belongs to another course.');
+        }
         // Attempts before a reset are kept as history but no longer count.
-        $submitted = $e->currentAttempts()->whereNotNull('submitted_at')->get();
+        $submitted = $quiz->attempts($e)->whereNotNull('submitted_at')->get();
         $used = $submitted->count();
 
         if ($course->status === CourseStatus::Draft) {
             return new QuizAvailability(false, 'draft', attemptsUsed: $used);
         }
 
-        $open = $e->currentAttempts()->whereNull('submitted_at')->first();
+        $open = $quiz->attempts($e)->whereNull('submitted_at')->first();
         if ($open !== null) {
             return new QuizAvailability(true, null, $open, $used);
         }
 
         // A pass stands even if lessons are added or the question bank is removed later.
-        if ($e->passed_at !== null) {
+        $passed = $quiz->isLesson() ? $submitted->contains('passed', true) : $e->passed_at !== null;
+        if ($passed) {
             return new QuizAvailability(false, 'passed', attemptsUsed: $used);
         }
-        if ($e->completed_lessons_at === null) {
+        if ($quiz->isLesson()) {
+            if ($e->progressFor($quiz->lesson)?->completed_at === null) {
+                return new QuizAvailability(false, 'lesson_incomplete', attemptsUsed: $used);
+            }
+        } elseif ($e->completed_lessons_at === null) {
             return new QuizAvailability(false, 'lessons_incomplete', attemptsUsed: $used);
         }
-        if (! $course->questions()->exists()) {
+        if (! $quiz->questions()->exists()) {
             return new QuizAvailability(false, 'no_questions', attemptsUsed: $used);
         }
-        if ($course->max_attempts !== null && $used >= $course->max_attempts) {
+        if ($quiz->maxAttempts() !== null && $used >= $quiz->maxAttempts()) {
             return new QuizAvailability(false, 'max_attempts', attemptsUsed: $used);
         }
 
         $last = $submitted->sortBy([['submitted_at', 'asc'], ['id', 'asc']])->last();
-        if ($course->cooldown_hours && $last !== null) {
-            $next = $last->submitted_at->copy()->addHours((int) $course->cooldown_hours);
+        if ($quiz->cooldownHours() && $last !== null) {
+            $next = $last->submitted_at->copy()->addHours($quiz->cooldownHours());
             if ($now->lessThan($next)) {
                 return new QuizAvailability(false, 'cooldown', attemptsUsed: $used, nextAllowedAt: $next);
             }
@@ -71,20 +82,23 @@ class QuizAttempts
     /**
      * Resume the open attempt, or start a new one when the quiz is available.
      *
+     * @param  ?QuizDefinition  $quiz  null for the course quiz
+     *
      * @throws QuizUnavailableException
      */
-    public function start(Enrollment $e, CarbonInterface $now): QuizAttempt
+    public function start(Enrollment $e, CarbonInterface $now, ?QuizDefinition $quiz = null): QuizAttempt
     {
         // A refusal is returned out of the transaction, not thrown inside it, so the
         // finalisation of an expired attempt (and any pass it records) is committed.
-        $result = DB::transaction(function () use ($e, $now) {
+        $result = DB::transaction(function () use ($e, $now, $quiz) {
             $e = Enrollment::whereKey($e->getKey())->lockForUpdate()->firstOrFail();
 
             // An abandoned attempt past its grace period is closed before deciding.
             $this->finalizeExpired($e, $now);
             $e->refresh();
 
-            $availability = $this->availability($e, $now);
+            $quiz ??= QuizDefinition::forCourse($e->course);
+            $availability = $this->availability($e, $now, $quiz);
             if ($availability->openAttempt !== null) {
                 return $availability->openAttempt;
             }
@@ -92,16 +106,18 @@ class QuizAttempts
                 return $availability->reason;
             }
 
-            $course = $e->course;
-            $questions = $this->drawQuestions($course->questions()->with(['options', 'blankAnswers'])->get(), $course->questions_per_attempt, (bool) $course->shuffle);
+            $shuffle = $quiz->shuffle();
+            $minutes = $quiz->timeLimitMinutes();
+            $questions = $this->drawQuestions($quiz->questions()->with(['options', 'blankAnswers'])->get(), $quiz->questionsPerAttempt(), $shuffle);
 
             $attempt = $e->attempts()->create([
+                'lesson_id' => $quiz->lesson?->id,
                 'started_at' => $now,
-                'expires_at' => $course->time_limit_minutes ? $now->copy()->addMinutes((int) $course->time_limit_minutes) : null,
-                'pass_percent' => $course->passPercent(),
-                'questions_snapshot' => $questions->map(function (Question $q) use ($course) {
+                'expires_at' => $minutes ? $now->copy()->addMinutes($minutes) : null,
+                'pass_percent' => $quiz->passPercent(),
+                'questions_snapshot' => $questions->map(function (Question $q) use ($shuffle) {
                     $snapshot = $q->toSnapshot();
-                    if ($course->shuffle && $snapshot['type'] === 'mcq') {
+                    if ($shuffle && $snapshot['type'] === 'mcq') {
                         $snapshot['options'] = collect($snapshot['options'])->shuffle()->values()->all();
                     }
 
@@ -181,16 +197,20 @@ class QuizAttempts
                 'submitted_at' => $expired ? $locked->expires_at : $now,
             ]);
 
-            $this->recordPass($enrollment);
+            // Only the course quiz sets passed_at.
+            if ($locked->lesson_id === null) {
+                $this->recordPass($enrollment);
+            }
 
             return $locked->fresh();
         });
     }
 
-    /** Submit any open attempt whose grace period has passed, grading only what was saved in time. */
+    /** Submit any open attempt, course or lesson quiz, whose grace period has passed, grading only what was saved in time. */
     public function finalizeExpired(Enrollment $e, CarbonInterface $now): void
     {
-        $e->currentAttempts()->whereNull('submitted_at')->whereNotNull('expires_at')->get()
+        QuizAttempt::query()->where('enrollment_id', $e->getKey())->afterReset()
+            ->whereNull('submitted_at')->whereNotNull('expires_at')->orderBy('started_at')->get()
             ->filter(fn (QuizAttempt $a) => $this->pastGrace($a, $now))
             ->each(fn (QuizAttempt $a) => $this->submit($a, null, $now));
     }

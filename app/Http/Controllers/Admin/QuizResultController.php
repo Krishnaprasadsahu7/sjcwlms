@@ -34,7 +34,7 @@ class QuizResultController extends Controller
         ]);
         $filters = ['status' => $data['status'] ?? null, 'q' => $data['q'] ?? null];
 
-        $submitted = fn () => QuizAttempt::query()->whereNotNull('submitted_at')
+        $submitted = fn () => QuizAttempt::query()->whereNull('quiz_attempts.lesson_id')->whereNotNull('submitted_at')
             ->whereHas('enrollment', fn ($e) => $e->where('course_id', $course->id));
 
         $attempts = $submitted()
@@ -43,6 +43,7 @@ class QuizResultController extends Controller
             // The attempt's number for its student, counting every attempt they started, as the student pages do.
             ->selectSub(QuizAttempt::query()->from('quiz_attempts as earlier')->selectRaw('count(*)')
                 ->whereColumn('earlier.enrollment_id', 'quiz_attempts.enrollment_id')
+                ->whereNull('earlier.lesson_id')
                 ->whereColumn('earlier.id', '<=', 'quiz_attempts.id'), 'number')
             ->when($filters['status'], fn ($query, $status) => $query->where('passed', $status === 'passed'))
             ->when($filters['q'], function ($query, $term) {
@@ -93,8 +94,8 @@ class QuizResultController extends Controller
             $review[] = QuizReview::question($q, $i + 1, $answers->get($q['id']), true);
         }
 
-        // Only live fill-in questions of this course can take a newly accepted answer.
-        $acceptable = $course->questions()->where('type', QuestionType::FillBlank->value)
+        // Only live fill-in questions of this attempt's quiz can take a newly accepted answer.
+        $acceptable = $attempt->definition()->questions()->where('type', QuestionType::FillBlank->value)
             ->whereIn('id', array_column($review, 'id'))->pluck('id')->flip();
 
         return view('admin.quiz.attempt', [
@@ -102,7 +103,8 @@ class QuizResultController extends Controller
             'enrollment' => $enrollment,
             'course' => $course,
             'student' => $enrollment->user,
-            'number' => $enrollment->attempts()->where('id', '<=', $attempt->id)->count(),
+            'number' => QuizAttempt::query()->where('enrollment_id', $enrollment->id)->where('lesson_id', $attempt->lesson_id)
+                ->where('id', '<=', $attempt->id)->count(),
             'review' => $review,
             'acceptable' => $acceptable,
         ]);
@@ -199,6 +201,7 @@ class QuizResultController extends Controller
             ->join('quiz_attempts', 'quiz_attempts.id', '=', 'quiz_answers.quiz_attempt_id')
             ->join('enrollments', 'enrollments.id', '=', 'quiz_attempts.enrollment_id')
             ->where('enrollments.course_id', $course->id)
+            ->whereNull('quiz_attempts.lesson_id')
             ->whereNotNull('quiz_attempts.submitted_at')
             ->whereIn('quiz_answers.question_id', $questions->keys())
             ->where('quiz_answers.is_correct', false)

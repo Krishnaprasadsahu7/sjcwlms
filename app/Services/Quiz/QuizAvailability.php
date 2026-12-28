@@ -8,7 +8,7 @@ use Carbon\CarbonInterface;
 final readonly class QuizAvailability
 {
     /**
-     * @param  ?string  $reason  one of draft, lessons_incomplete, no_questions, passed, max_attempts, cooldown
+     * @param  ?string  $reason  one of draft, lessons_incomplete, lesson_incomplete, no_questions, passed, max_attempts, cooldown
      */
     public function __construct(
         public bool $canStart,
@@ -24,6 +24,7 @@ final readonly class QuizAvailability
         return match ($this->reason) {
             null => null,
             'lessons_incomplete' => 'Finish all lessons to unlock the quiz.',
+            'lesson_incomplete' => 'Finish this lesson to unlock its quiz.',
             'no_questions' => "Your department hasn't added questions to this quiz yet.",
             'passed' => "You've already passed this quiz.",
             'max_attempts' => "You've used all your attempts. Contact your department.",

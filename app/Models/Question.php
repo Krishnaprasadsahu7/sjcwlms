@@ -17,6 +17,7 @@ class Question extends Model
 
     protected $fillable = [
         'course_id',
+        'lesson_id',
         'type',
         'text',
         'allow_multiple',
@@ -39,6 +40,12 @@ class Question extends Model
     public function course(): BelongsTo
     {
         return $this->belongsTo(Course::class);
+    }
+
+    /** Null for a course quiz question. */
+    public function lesson(): BelongsTo
+    {
+        return $this->belongsTo(Lesson::class);
     }
 
     public function options(): HasMany

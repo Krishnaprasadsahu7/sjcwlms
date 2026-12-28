@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Certificate;
 use App\Models\Enrollment;
+use App\Models\QuizAttempt;
 use App\Services\Quiz\QuizAttempts;
 use App\Support\Audit;
 use Illuminate\Http\RedirectResponse;
@@ -32,7 +33,8 @@ class EnrollmentResetController extends Controller
             }
 
             $now = now();
-            $locked->attempts()->whereNull('submitted_at')->get()
+            // Lesson quiz attempts too: the reset cutoff covers them.
+            QuizAttempt::query()->where('enrollment_id', $locked->id)->whereNull('submitted_at')->get()
                 ->each(fn ($attempt) => $attempts->submit($attempt, null, $now));
 
             $locked->progress()->delete();

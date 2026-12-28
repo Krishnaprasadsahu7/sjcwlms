@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\Quiz\QuizDefinition;
 use Carbon\CarbonInterface;
 use Database\Factories\QuizAttemptFactory;
 use Illuminate\Database\Eloquent\Builder;
@@ -17,6 +18,7 @@ class QuizAttempt extends Model
 
     protected $fillable = [
         'enrollment_id',
+        'lesson_id',
         'started_at',
         'expires_at',
         'submitted_at',
@@ -46,6 +48,20 @@ class QuizAttempt extends Model
     public function enrollment(): BelongsTo
     {
         return $this->belongsTo(Enrollment::class);
+    }
+
+    /** Null for a course quiz attempt. */
+    public function lesson(): BelongsTo
+    {
+        return $this->belongsTo(Lesson::class);
+    }
+
+    /** The quiz this attempt was made on. */
+    public function definition(): QuizDefinition
+    {
+        return $this->lesson_id === null
+            ? QuizDefinition::forCourse($this->enrollment->course)
+            : QuizDefinition::forLesson($this->lesson);
     }
 
     public function answers(): HasMany

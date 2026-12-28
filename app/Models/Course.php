@@ -90,9 +90,10 @@ class Course extends Model
         return $this->hasMany(Enrollment::class);
     }
 
+    /** The course quiz's questions only; lesson quiz questions are on Lesson::questions(). */
     public function questions(): HasMany
     {
-        return $this->hasMany(Question::class)->orderBy('position');
+        return $this->hasMany(Question::class)->whereNull('lesson_id')->orderBy('position');
     }
 
     public function template(): BelongsTo
