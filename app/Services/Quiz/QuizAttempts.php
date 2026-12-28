@@ -9,6 +9,7 @@ use App\Models\Question;
 use App\Models\QuizAnswer;
 use App\Models\QuizAttempt;
 use App\Services\Certificates\CertificateIssuer;
+use App\Services\WatchTracker;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -27,6 +28,8 @@ class QuizAttempts
     public const GRACE_SECONDS = 30;
 
     private const MAX_TEXT_LENGTH = 255;
+
+    public function __construct(private readonly LessonGates $gates = new LessonGates) {}
 
     /** @param  ?QuizDefinition  $quiz  null for the course quiz */
     public function availability(Enrollment $e, CarbonInterface $now, ?QuizDefinition $quiz = null): QuizAvailability
@@ -59,6 +62,14 @@ class QuizAttempts
                 return new QuizAvailability(false, 'lesson_incomplete', attemptsUsed: $used);
             }
         } elseif ($e->completed_lessons_at === null) {
+            // Once completed_lessons_at is set the course quiz never locks again, so a gate is only read before.
+            // refreshCourseCompletion() does not set it while a gate is unpassed; the reason names the gate
+            // once the student has finished its lesson, as passing that quiz is then the next step.
+            $gate = $this->gates->firstUnpassedGate($e);
+            if ($gate !== null && $e->progressFor($gate)?->completed_at !== null) {
+                return new QuizAvailability(false, 'lesson_quiz_required', attemptsUsed: $used, gateLesson: $gate->title);
+            }
+
             return new QuizAvailability(false, 'lessons_incomplete', attemptsUsed: $used);
         }
         if (! $quiz->questions()->exists()) {
@@ -199,9 +210,13 @@ class QuizAttempts
                 'submitted_at' => $expired ? $locked->expires_at : $now,
             ]);
 
-            // Only the course quiz sets passed_at.
+            // Only the course quiz sets passed_at. A lesson pass may open a gate or meet a certificate
+            // requirement, so completion and the certificate are re-checked once this commits.
             if ($locked->lesson_id === null) {
                 $this->recordPass($enrollment);
+            } elseif ($locked->passed) {
+                $id = $enrollment->id;
+                DB::afterCommit(fn () => $this->afterLessonPass($id));
             }
 
             return $locked->fresh();
@@ -269,6 +284,25 @@ class QuizAttempts
                 DB::afterCommit(fn () => $this->issueCertificate($id));
             }
         });
+    }
+
+    /**
+     * After a lesson quiz pass (a submit or an accepted answer): the pass may open the last gate, so
+     * course completion is re-checked, and it may meet the last certificate requirement. Call outside
+     * any transaction; a failure is logged (ids only) and left for the self-heal hooks.
+     */
+    public function afterLessonPass(int $enrollmentId): void
+    {
+        try {
+            $enrollment = Enrollment::find($enrollmentId);
+            if ($enrollment === null) {
+                return;
+            }
+            app(WatchTracker::class)->refreshCourseCompletion($enrollment);
+        } catch (Throwable $ex) {
+            Log::warning('Course completion after a lesson quiz pass failed.', ['enrollment_id' => $enrollmentId, 'exception' => $ex::class]);
+        }
+        $this->issueCertificate($enrollmentId);
     }
 
     /** Runs after commit; any failure is logged (ids only) and left for the self-heal hooks. */

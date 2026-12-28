@@ -31,6 +31,7 @@ export default function watchTracker() {
         sampler: null,
         heartbeat: null,
         sending: false,
+        locked: false, // the server answered 423: a lesson quiz gate locks this lesson
         onHidden: null,
 
         init() {
@@ -184,7 +185,7 @@ export default function watchTracker() {
         },
 
         async send() {
-            if (this.sending) return;
+            if (this.sending || this.locked) return;
             const intervals = this.takeBatch();
             if (!intervals.length) return;
             this.sending = true;
@@ -204,6 +205,10 @@ export default function watchTracker() {
                 });
                 if (res.ok) {
                     this.apply(await res.json());
+                } else if (res.status === 423) {
+                    // Locked by a lesson quiz gate: stop for good, nothing will be accepted on this page.
+                    const data = await res.json().catch(() => ({}));
+                    this.lock(data.message || 'This lesson is locked.');
                 } else if (res.status !== 422) {
                     this.requeue(intervals); // 422 means the server refused them: drop
                 }
@@ -212,6 +217,15 @@ export default function watchTracker() {
             } finally {
                 this.sending = false;
             }
+        },
+
+        lock(message) {
+            this.locked = true;
+            this.buffer = [];
+            clearInterval(this.heartbeat);
+            this.stopSampling();
+            if (this.ready && this.playing) this.player.pauseVideo();
+            this.error = message;
         },
 
         requeue(intervals) {

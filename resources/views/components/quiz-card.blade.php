@@ -1,4 +1,4 @@
-@props(['course', 'enrollment', 'availability', 'done' => 0, 'total' => 0])
+@props(['course', 'enrollment', 'availability', 'done' => 0, 'total' => 0, 'certificateLesson' => null])
 @php
     // The caller has already run finalizeExpired, so $availability is the quiz's real state.
     $bank = $course->questions()->count();
@@ -42,6 +42,7 @@
     $slate = 'bg-slate-100 text-slate-400';
     $states = [
         'lessons_incomplete' => [$slate, 'clock', 'Quiz locked', "Finish all lessons to unlock the quiz. ({$done}/{$total} done)"],
+        'lesson_quiz_required' => [$slate, 'lock', 'Quiz locked', (string) $availability->message()],
         'no_questions' => [$slate, 'clipboard', 'Quiz coming soon', "Your department hasn't added questions yet."],
         'ready' => ['tile-sky', 'sparkles', 'Ready when you are', "You need {$pass}% to pass."],
         'open' => ['tile-amber', 'clock', 'Quiz in progress', isset($answered) ? "{$answered}/{$openCount} answered · {$timeLeft}" : ''],
@@ -84,6 +85,9 @@
                         <a href="{{ route('student.certificates.download', $certificate) }}" class="btn-primary btn-sm"><x-icon name="download" class="h-4 w-4" /> Download certificate</a>
                     @endif
                 </div>
+                @if ($certificate === null && $certificateLesson)
+                    <p class="mt-3 flex items-center gap-2 text-sm text-slate-500"><x-icon name="lock" class="h-4 w-4 shrink-0 text-secondary" /> <span>Pass the quiz in <a href="{{ route('student.lessons.show', $certificateLesson) }}" class="link-action">“{{ $certificateLesson->title }}”</a> to get your certificate.</span></p>
+                @endif
                 @if ($awaitingCertificate)
                     <p class="mt-3 flex items-center gap-2 text-sm text-slate-500"><x-icon name="clock" class="h-4 w-4 text-secondary" /> Certificate pending. It will appear in <a href="{{ route('student.certificates.index') }}" class="link-action">My certificates</a> automatically.</p>
                 @endif

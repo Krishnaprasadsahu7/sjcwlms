@@ -145,13 +145,19 @@
                     @endunless
                 </div>
 
+                @if ($lessonQuiz)
+                    @include('student.lessons._quiz')
+                @endif
+
                 <div class="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
                     @if ($previous)
                         <a href="{{ route('student.lessons.show', $previous) }}" class="btn-secondary btn-sm w-full sm:w-auto"><x-icon name="arrow-left" class="h-4 w-4" /> Previous</a>
                     @else
                         <span class="hidden sm:block"></span>
                     @endif
-                    @if ($next)
+                    @if ($next && isset($locks[$next->id]))
+                        <span class="flex items-center gap-2 text-sm text-slate-500"><x-icon name="lock" class="h-4 w-4 shrink-0" /> Pass the quiz in “{{ $locks[$next->id]->title }}” to unlock the next lesson.</span>
+                    @elseif ($next)
                         <a href="{{ route('student.lessons.show', $next) }}" class="btn-primary btn-sm w-full sm:w-auto">Next lesson</a>
                     @endif
                 </div>
@@ -163,14 +169,19 @@
                     <ul class="divide-y divide-slate-100">
                         @foreach ($lessons as $item)
                             @php($p = $progressByLesson->get($item->id))
+                            @php($lockedBy = $locks[$item->id] ?? null)
                             <li class="flex items-center gap-3 px-5 py-3 {{ $item->id === $lesson->id ? 'bg-slate-50' : '' }}">
                                 @if ($p?->completed_at)
                                     <span class="text-success"><x-icon name="check-circle" class="h-5 w-5" /></span>
+                                @elseif ($lockedBy)
+                                    <span class="text-slate-400"><x-icon name="lock" class="h-5 w-5" /><span class="sr-only">Locked</span></span>
                                 @else
                                     <span class="text-slate-400"><x-icon name="clock" class="h-5 w-5" /></span>
                                 @endif
                                 @if ($item->id === $lesson->id)
                                     <span class="min-w-0 flex-1 break-words text-sm font-semibold text-slate-900" aria-current="page">{{ $item->title }}</span>
+                                @elseif ($lockedBy)
+                                    <span class="min-w-0 flex-1 break-words text-sm text-slate-500" title="Pass the quiz in “{{ $lockedBy->title }}” to unlock">{{ $item->title }}</span>
                                 @else
                                     <a href="{{ route('student.lessons.show', $item) }}" class="link-action min-w-0 flex-1 break-words text-sm">{{ $item->title }}</a>
                                 @endif

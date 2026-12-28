@@ -15,7 +15,7 @@
     $navClass = "answered[%d] ? 'bg-primary text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'";
 @endphp
 <x-app-layout>
-    <x-slot name="header"><x-breadcrumb :items="['Courses', $course->title, 'Quiz']" /></x-slot>
+    <x-slot name="header"><x-breadcrumb :items="$lesson ? ['Courses', $course->title, $lesson->title, 'Quiz'] : ['Courses', $course->title, 'Quiz']" /></x-slot>
 
     <div class="space-y-6">
         <form id="quiz-form" method="POST" action="{{ route('student.quiz.submit', $attempt) }}" class="space-y-6"
@@ -43,7 +43,7 @@
 
                 <div class="flex items-center gap-3 xl:gap-6">
                     <div class="hidden min-w-0 flex-1 xl:block">
-                        <p class="truncate font-display text-base font-semibold text-ink">{{ $course->title }}</p>
+                        <p class="truncate font-display text-base font-semibold text-ink">{{ $lesson ? $lesson->title.' · quiz' : $course->title }}</p>
                         <p class="text-xs text-slate-500">Question set · {{ $n }} {{ Str::plural('question', $n) }}</p>
                     </div>
 

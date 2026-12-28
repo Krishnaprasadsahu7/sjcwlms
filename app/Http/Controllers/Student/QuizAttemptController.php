@@ -6,8 +6,10 @@ use App\Enums\ShowAnswers;
 use App\Http\Controllers\Controller;
 use App\Models\Course;
 use App\Models\Enrollment;
+use App\Models\Lesson;
 use App\Models\QuizAttempt;
 use App\Services\Quiz\QuizAttempts;
+use App\Services\Quiz\QuizDefinition;
 use App\Services\Quiz\QuizUnavailableException;
 use App\Support\QuizReview;
 use Illuminate\Http\JsonResponse;
@@ -41,6 +43,25 @@ class QuizAttemptController extends Controller
         return redirect()->route('student.quiz.attempt', $attempt);
     }
 
+    /** Start or resume a lesson's quiz; a refusal goes back to the lesson with the reason. */
+    public function startLesson(Request $request, Lesson $lesson): RedirectResponse
+    {
+        $enrollment = Enrollment::forStudentOrFail($request->user(), $lesson->course);
+        $definition = QuizDefinition::forLesson($lesson);
+
+        try {
+            $attempt = $this->quiz->start($enrollment, now(), $definition);
+        } catch (QuizUnavailableException) {
+            $message = $this->quiz->availability($enrollment->fresh(), now(), $definition)->message()
+                ?? "This quiz isn't available right now.";
+
+            return redirect()->route('student.lessons.show', $lesson)->with('status', $message)
+                ->with('status_tone', 'warning');
+        }
+
+        return redirect()->route('student.quiz.attempt', $attempt);
+    }
+
     public function show(Request $request, QuizAttempt $attempt): View|RedirectResponse
     {
         $enrollment = $this->ownEnrollment($request, $attempt);
@@ -61,6 +82,7 @@ class QuizAttemptController extends Controller
         return view('student.quiz.attempt', [
             'attempt' => $attempt,
             'course' => $enrollment->course,
+            'lesson' => $attempt->lesson,
             'questions' => $questions,
         ]);
     }
@@ -120,6 +142,7 @@ class QuizAttemptController extends Controller
         return view('student.quiz.result', [
             'attempt' => $attempt,
             'course' => $course,
+            'lesson' => $quiz->lesson,
             'number' => $attempt->numberForStudent(),
             'review' => $review,
             'showAnswers' => $showAnswers,

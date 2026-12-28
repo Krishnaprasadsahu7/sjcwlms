@@ -134,6 +134,7 @@ return [
     'student.courses.show' => 'StudentRoutesTest.php',
     'student.dashboard' => 'StudentRoutesTest.php',
     'student.lessons.progress' => 'StudentRoutesTest.php',
+    'student.lessons.quiz.start' => 'StudentRoutesTest.php',
     'student.lessons.read' => 'StudentRoutesTest.php',
     'student.lessons.show' => 'StudentRoutesTest.php',
     'student.quiz.attempt' => 'StudentRoutesTest.php',

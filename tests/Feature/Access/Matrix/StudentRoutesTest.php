@@ -5,6 +5,7 @@ use App\Models\Course;
 use App\Models\Enrollment;
 use App\Models\Lesson;
 use App\Models\LessonProgress;
+use App\Models\Question;
 use App\Models\QuizAttempt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
@@ -69,7 +70,10 @@ function sectionLessons(MatrixWorld $w): array
 {
     $failures = [];
     $text = Lesson::factory()->textOnly()->for($w->courseA)->create();
-    $rows = ['student.lessons.show' => ['GET', [], $w->lessonA], 'student.lessons.progress' => ['POST', ['intervals' => [[0, 5]]], $w->lessonA], 'student.lessons.read' => ['POST', [], $text]];
+    // A lesson quiz on the text lesson: studentA may start it once the lesson is read (allowed either way: a redirect).
+    Question::factory()->inLesson($text)->trueFalse()->create(['position' => 1]);
+    $rows = ['student.lessons.show' => ['GET', [], $w->lessonA], 'student.lessons.progress' => ['POST', ['intervals' => [[0, 5]]], $w->lessonA], 'student.lessons.read' => ['POST', [], $text],
+        'student.lessons.quiz.start' => ['POST', [], $text]];
     $progress = LessonProgress::factory()->create(['lesson_id' => $w->lessonA->id, 'enrollment_id' => $w->enrollmentA->id, 'watched_intervals' => [], 'last_heartbeat_at' => now()]);
 
     foreach ($rows as $route => [$method, $payload, $lesson]) {
@@ -103,7 +107,8 @@ function sectionCourseStates(MatrixWorld $w): array
     Enrollment::factory()->for($w->studentA)->for($draft)->create();
     $deny = studentExpect([], ['studentA', 'studentB']);
     foreach ([['student.courses.show', 'GET', $draft], ['student.courses.enroll', 'POST', $draft], ['student.quiz.start', 'POST', $draft],
-        ['student.lessons.show', 'GET', $lesson], ['student.lessons.progress', 'POST', $lesson], ['student.lessons.read', 'POST', $lesson]] as [$route, $method, $target]) {
+        ['student.lessons.show', 'GET', $lesson], ['student.lessons.progress', 'POST', $lesson], ['student.lessons.read', 'POST', $lesson],
+        ['student.lessons.quiz.start', 'POST', $lesson]] as [$route, $method, $target]) {
         $failures = array_merge($failures, $w->run($method, "{$route} (draft course)", fn () => route($route, $target), $deny, ['intervals' => [[0, 5]]]));
     }
 

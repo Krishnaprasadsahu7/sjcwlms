@@ -4,7 +4,11 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\LessonQuizSettingsRequest;
+use App\Models\Course;
+use App\Models\Enrollment;
 use App\Models\Lesson;
+use App\Services\Certificates\CertificateIssuer;
+use App\Services\WatchTracker;
 use App\Support\Audit;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -41,7 +45,37 @@ class LessonQuizController extends Controller
             'quiz_required_for_certificate' => ['required', 'boolean'],
         ]);
 
-        return $this->save($lesson, array_map(fn ($v) => (bool) $v, $data), 'lesson_quiz.rules_changed', 'Quiz rules saved.');
+        $before = $lesson->only(['quiz_gates_next', 'quiz_required_for_certificate']);
+        $response = $this->save($lesson, array_map(fn ($v) => (bool) $v, $data), 'lesson_quiz.rules_changed', 'Quiz rules saved.');
+
+        // A switch turned off may release students it was holding back: give them what they are now owed.
+        $gateOff = $before['quiz_gates_next'] && ! $lesson->quiz_gates_next;
+        $certificateOff = $before['quiz_required_for_certificate'] && ! $lesson->quiz_required_for_certificate;
+        if ($gateOff || $certificateOff) {
+            $this->catchUp($lesson->course);
+        }
+
+        return $response;
+    }
+
+    /**
+     * For the course's enrolments only: stamp completion where every lesson is done and the gates now
+     * allow it, then issue certificates the issuer now finds eligible. Issued certificates are untouched.
+     */
+    private function catchUp(Course $course): void
+    {
+        $lessonIds = $course->lessons()->pluck('id');
+        if ($lessonIds->isNotEmpty()) {
+            $tracker = app(WatchTracker::class);
+            // Pre-filter: only enrolments with every current lesson complete can be stamped.
+            Enrollment::query()->where('course_id', $course->id)->whereNull('completed_lessons_at')
+                ->has('progress', '>=', $lessonIds->count(), 'and', fn ($p) => $p->whereNotNull('completed_at')->whereIn('lesson_id', $lessonIds))
+                ->orderBy('id')->each(fn (Enrollment $e) => $tracker->refreshCourseCompletion($e));
+        }
+
+        $issuer = app(CertificateIssuer::class);
+        Enrollment::query()->where('course_id', $course->id)->awaitingCertificate()
+            ->orderBy('id')->each(fn (Enrollment $e) => $issuer->issueIfEligible($e));
     }
 
     /** @param  array<string, mixed>  $values  lesson columns */

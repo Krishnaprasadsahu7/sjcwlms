@@ -7,6 +7,9 @@ use App\Http\Controllers\Controller;
 use App\Models\Enrollment;
 use App\Models\Lesson;
 use App\Models\LessonProgress;
+use App\Services\Quiz\LessonGates;
+use App\Services\Quiz\QuizAttempts;
+use App\Services\Quiz\QuizDefinition;
 use App\Services\WatchTracker;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -15,7 +18,11 @@ use Illuminate\View\View;
 
 class LessonPlayerController extends Controller
 {
-    public function __construct(private readonly WatchTracker $tracker) {}
+    public function __construct(
+        private readonly WatchTracker $tracker,
+        private readonly LessonGates $gates,
+        private readonly QuizAttempts $quiz,
+    ) {}
 
     /** The player's heartbeat interval in seconds, never below 15 (spec section 14). */
     public static function heartbeatSeconds(): int
@@ -23,10 +30,16 @@ class LessonPlayerController extends Controller
         return max(15, (int) config('services.watch.heartbeat_seconds', 15));
     }
 
-    public function show(Request $request, Lesson $lesson): View
+    public function show(Request $request, Lesson $lesson): View|RedirectResponse
     {
         $course = $lesson->course;
         $enrollment = Enrollment::forStudentOrFail($request->user(), $course);
+        // Close an abandoned timed lesson attempt first: a pass in it may open this lesson.
+        $this->quiz->finalizeExpired($enrollment, now());
+        $enrollment->refresh();
+        if ($locked = $this->locked($enrollment, $lesson)) {
+            return $locked;
+        }
         $course->load('department');
 
         // createOrFirst: two tabs opening the lesson at once must not trip the unique key.
@@ -56,7 +69,20 @@ class LessonPlayerController extends Controller
         $lessons = $course->lessons;
         $index = $lessons->search(fn ($l) => $l->id === $lesson->id);
 
+        $lessonQuiz = null;
+        if ($lesson->hasQuiz()) {
+            $definition = QuizDefinition::forLesson($lesson);
+            $lessonQuiz = [
+                'definition' => $definition,
+                'availability' => $this->quiz->availability($enrollment, now(), $definition),
+                'bank' => $lesson->questions()->count(),
+                'attempts' => $definition->attempts($enrollment)->whereNotNull('submitted_at')->get(),
+            ];
+        }
+
         return view('student.lessons.show', [
+            'lessonQuiz' => $lessonQuiz,
+            'locks' => $this->gates->locks($enrollment),
             'course' => $course,
             'lesson' => $lesson,
             'progress' => $progress,
@@ -71,6 +97,11 @@ class LessonPlayerController extends Controller
     public function progress(Request $request, Lesson $lesson): JsonResponse
     {
         $enrollment = Enrollment::forStudentOrFail($request->user(), $lesson->course);
+        $blocker = $this->gates->blockingLesson($enrollment, $lesson);
+        if ($blocker !== null) {
+            // 423 Locked: the player stops sending, nothing is recorded.
+            return response()->json(['message' => self::lockedMessage($blocker)], 423);
+        }
 
         $data = $request->validate([
             'intervals' => ['required', 'array', 'max:50'],
@@ -95,6 +126,9 @@ class LessonPlayerController extends Controller
     public function read(Request $request, Lesson $lesson): RedirectResponse
     {
         $enrollment = Enrollment::forStudentOrFail($request->user(), $lesson->course);
+        if ($locked = $this->locked($enrollment, $lesson)) {
+            return $locked;
+        }
         abort_if($lesson->hasVideo(), 422, 'Video lessons are completed by watching.');
 
         $progress = LessonProgress::createOrFirst(
@@ -104,5 +138,20 @@ class LessonPlayerController extends Controller
         $this->tracker->markRead($progress);
 
         return redirect()->route('student.lessons.show', $lesson)->with('status', 'Lesson marked as read.');
+    }
+
+    /** "Pass the quiz in “<lesson>” to unlock this lesson." */
+    public static function lockedMessage(Lesson $blocker): string
+    {
+        return 'Pass the quiz in “'.$blocker->title.'” to unlock this lesson.';
+    }
+
+    /** A redirect to the course page when a gating lesson quiz still locks $lesson; null when it is open. */
+    private function locked(Enrollment $enrollment, Lesson $lesson): ?RedirectResponse
+    {
+        $blocker = $this->gates->blockingLesson($enrollment, $lesson);
+
+        return $blocker === null ? null : redirect()->route('student.courses.show', $lesson->course)
+            ->with('status', self::lockedMessage($blocker))->with('status_tone', 'warning');
     }
 }

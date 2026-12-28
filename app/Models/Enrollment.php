@@ -141,12 +141,33 @@ class Enrollment extends Model
      * Passed enrolments with all lessons complete and no certificate of any status in the
      * current pass cycle (since attempts_reset_at, or ever when never reset): the ones
      * CertificateIssuer::issueIfEligible may still issue for (a revoke is final until a reset).
+     * Also leaves out enrolments still missing a pass on a lesson quiz the certificate needs, so the
+     * heal loops (which stop at the first refusal) are not held up by them. A pre-filter only: the
+     * issuer re-checks everything under its lock.
      */
     public function scopeAwaitingCertificate(Builder $query): Builder
     {
         return $query
             ->whereNotNull('enrollments.completed_lessons_at')
             ->whereNotNull('enrollments.passed_at')
+            ->whereNotExists(fn ($q) => $q->select(DB::raw(1))->from('lessons as required_lesson')
+                ->whereColumn('required_lesson.course_id', 'enrollments.course_id')
+                ->where('required_lesson.quiz_required_for_certificate', true)
+                ->whereExists(fn ($qq) => $qq->select(DB::raw(1))->from('questions as required_question')
+                    ->whereColumn('required_question.lesson_id', 'required_lesson.id')
+                    ->whereNull('required_question.deleted_at'))
+                // Same cutoffs as lessonAttempts(): the enrolment reset and that lesson quiz's own reset.
+                ->whereNotExists(fn ($qa) => $qa->select(DB::raw(1))->from('quiz_attempts as required_pass')
+                    ->whereColumn('required_pass.enrollment_id', 'enrollments.id')
+                    ->whereColumn('required_pass.lesson_id', 'required_lesson.id')
+                    ->where('required_pass.passed', true)
+                    ->whereNotNull('required_pass.submitted_at')
+                    ->where(fn ($c) => $c->whereNull('enrollments.attempts_reset_at')
+                        ->orWhereColumn('required_pass.started_at', '>=', 'enrollments.attempts_reset_at'))
+                    ->whereNotExists(fn ($r) => $r->select(DB::raw(1))->from('lesson_quiz_resets as required_reset')
+                        ->whereColumn('required_reset.enrollment_id', 'required_pass.enrollment_id')
+                        ->whereColumn('required_reset.lesson_id', 'required_pass.lesson_id')
+                        ->whereColumn('required_reset.reset_at', '>', 'required_pass.started_at'))))
             ->whereNotExists(fn ($q) => $q->select(DB::raw(1))->from('certificates')
                 ->whereColumn('certificates.user_id', 'enrollments.user_id')
                 ->whereColumn('certificates.course_id', 'enrollments.course_id')

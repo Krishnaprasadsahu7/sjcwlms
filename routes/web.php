@@ -157,6 +157,7 @@ Route::middleware(['auth', 'role:student'])
         Route::post('lessons/{lesson}/progress', [LessonPlayerController::class, 'progress'])->middleware('throttle:heartbeat')->name('lessons.progress');
         Route::post('lessons/{lesson}/read', [LessonPlayerController::class, 'read'])->name('lessons.read');
         Route::post('courses/{course:slug}/quiz', [QuizAttemptController::class, 'start'])->name('quiz.start');
+        Route::post('lessons/{lesson}/quiz', [QuizAttemptController::class, 'startLesson'])->name('lessons.quiz.start');
         Route::get('quiz/{attempt}', [QuizAttemptController::class, 'show'])->name('quiz.attempt');
         Route::post('quiz/{attempt}/save', [QuizAttemptController::class, 'save'])->middleware('throttle:quiz-save')->name('quiz.save');
         Route::post('quiz/{attempt}/submit', [QuizAttemptController::class, 'submit'])->name('quiz.submit');
