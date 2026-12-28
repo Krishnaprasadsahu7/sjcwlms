@@ -8,6 +8,7 @@ use App\Models\Question;
 use App\Models\User;
 use App\Services\Quiz\QuestionImporter;
 use Illuminate\Http\UploadedFile;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
@@ -260,4 +261,64 @@ it('shows the upload form and template link on the question list', function () {
         ->assertSee(route('admin.questions.import.template'))
         ->assertSee(route('admin.courses.questions.import', $this->course))
         ->assertSeeText('Upload questions');
+});
+
+it('keeps number-like CSV cells exactly as written', function () {
+    upload(importCsv($this->tmp, implode(',', IMPORT_HEADER)."\nMCQ,1.50,3.10,+5,1e3,-0,007,,A,,\nFILL_BLANK,Version ___,,,,,,,3.10,,\n"))
+        ->assertSessionHas('status', '2 questions added.');
+
+    [$mcq, $fill] = $this->course->questions()->with(['options', 'blankAnswers'])->get()->all();
+    expect($mcq->text)->toBe('1.50')
+        ->and($mcq->options->pluck('text')->all())->toBe(['3.10', '+5', '1e3', '-0', '007'])
+        ->and($fill->blankAnswers->pluck('answer_text')->all())->toBe(['3.10']);
+});
+
+it('does not treat a backslash in a CSV as an escape that swallows the next rows', function () {
+    upload(importCsv($this->tmp, implode(',', IMPORT_HEADER)."\nTRUE_FALSE,Q1,,,,,,,TRUE,,\"Root, on Windows, is C:\\\"\nTRUE_FALSE,Q2,,,,,,,TRUE,,\nTRUE_FALSE,Q3,,,,,,,FALSE,,\"ends \\\"\n"))
+        ->assertSessionHas('status', '3 questions added.');
+
+    expect($this->course->questions()->pluck('text')->all())->toBe(['Q1', 'Q2', 'Q3'])
+        ->and($this->course->questions()->first()->explanation)->toBe('Root, on Windows, is C:\\');
+});
+
+it('reports formula cells instead of importing the formula text', function () {
+    $book = new Spreadsheet;
+    $sheet = $book->getActiveSheet()->setTitle('Questions');
+    $sheet->fromArray([IMPORT_HEADER, mcqRow(), mcqRow()]);
+    $sheet->setCellValue('C3', '=2*3');
+    // Typed text that merely starts with "=" is not a formula.
+    $sheet->setCellValueExplicit('D2', '=x', DataType::TYPE_STRING);
+    (new Xlsx($book))->save($path = $this->tmp.'/formula.xlsx');
+
+    upload(new UploadedFile($path, 'formula.xlsx', null, null, true));
+
+    expect(Question::count())->toBe(0)
+        ->and(importErrors())->toBe([['row' => 3, 'message' => 'Column option_a holds a formula; type the value instead.']]);
+});
+
+it('trims non-breaking spaces pasted from Word or the web', function () {
+    $nbsp = "\u{00A0}";
+    upload(importXlsx($this->tmp, [
+        importRow(['type' => "TRUE_FALSE$nbsp", 'question' => "{$nbsp}Sky is blue$nbsp", 'correct' => "true$nbsp"]),
+        mcqRow(['correct' => "{$nbsp}A,{$nbsp}B$nbsp"]),
+    ]))->assertSessionHas('status', '2 questions added.');
+
+    expect($this->course->questions()->first()->text)->toBe('Sky is blue');
+});
+
+it('recognises the format from the content, as real uploads have a temporary file name', function (string $kind) {
+    $file = $kind === 'xlsx'
+        ? importXlsx($this->tmp, [mcqRow()])
+        : importCsv($this->tmp, implode(',', IMPORT_HEADER)."\nMCQ,Q,a,b,,,,,A,,\n");
+    rename($file->getPathname(), $path = $this->tmp.'/php1A2B.tmp');
+
+    upload(new UploadedFile($path, "questions.$kind", null, null, true))->assertSessionHas('status', '1 question added.');
+})->with(['csv', 'xlsx']);
+
+it('lets assigned faculty upload', function () {
+    $faculty = User::factory()->faculty($this->course->department)->create();
+    $this->course->faculty()->attach($faculty);
+
+    upload(importXlsx($this->tmp, [mcqRow()]), $faculty)->assertSessionHas('status', '1 question added.');
+    expect($this->course->questions()->count())->toBe(1);
 });

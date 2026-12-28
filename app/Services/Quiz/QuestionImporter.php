@@ -8,10 +8,14 @@ use App\Models\User;
 use App\Support\Audit;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\Cell\StringValueBinder;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Reader\Csv;
 use PhpOffice\PhpSpreadsheet\Reader\IReader;
 use PhpOffice\PhpSpreadsheet\Reader\IReadFilter;
+use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
 /** Adds the questions of an uploaded .xlsx or .csv file (see QuestionTemplate) to a quiz: all of them, or none. */
 class QuestionImporter
@@ -29,7 +33,7 @@ class QuestionImporter
     public function import(string $path, Course $course, User $actor, array $extra = []): ImportReport
     {
         $report = new ImportReport;
-        [$rows, $truncated, $badEncoding] = $this->read($path);
+        [$rows, $truncated, $badEncoding, $formulas] = $this->read($path);
         if ($badEncoding) {
             return $this->refuse($report, 'Some characters could not be read. Save the file as "CSV UTF-8" or .xlsx and upload it again.');
         }
@@ -48,10 +52,14 @@ class QuestionImporter
         }
 
         $filled = [];
+        $formulaColumns = [];
         foreach (array_slice($rows, 1, preserve_keys: true) as $index => $raw) {
             $cells = [];
             foreach ($header as $name => $i) {
                 $cells[$name] = $this->text($raw[$i] ?? null);
+                if (isset($formulas[$index][$i])) {
+                    $formulaColumns[$index + 1][] = $name;
+                }
             }
             if (implode('', $cells) !== '') {
                 $filled[$index + 1] = $cells;
@@ -66,7 +74,10 @@ class QuestionImporter
 
         $questions = [];
         foreach ($filled as $row => $cells) {
-            [$data, $problems] = $this->check($cells);
+            // A formula's text is not what the teacher meant, so nothing else about the row is worth checking.
+            [$data, $problems] = isset($formulaColumns[$row])
+                ? [[], array_map(fn (string $name) => "Column $name holds a formula; type the value instead.", $formulaColumns[$row])]
+                : $this->check($cells);
             if ($problems !== []) {
                 $report->errors[] = ['row' => $row, 'message' => implode(' ', $problems)];
             } else {
@@ -103,7 +114,10 @@ class QuestionImporter
         return $report;
     }
 
-    /** @return array{0: list<list<mixed>>|null, 1: bool, 2: bool} rows (null when unreadable), rows left unread, CSV not UTF-8 */
+    /**
+     * @return array{0: list<list<mixed>>|null, 1: bool, 2: bool, 3: array<int, array<int, true>>}
+     *                                                                                             rows (null when unreadable), rows left unread, CSV not UTF-8, formula cells by row and column index
+     */
     private function read(string $path): array
     {
         $filter = new class(self::MAX_SHEET_ROWS) implements IReadFilter
@@ -129,19 +143,33 @@ class QuestionImporter
             $reader = IOFactory::createReaderForFile($path, [IOFactory::READER_XLSX, IOFactory::READER_CSV]);
             // The CSV reader silently mangles other encodings, so refuse them before it gets the chance.
             if ($reader instanceof Csv && ! mb_check_encoding((string) file_get_contents($path), 'UTF-8')) {
-                return [null, false, true];
+                return [null, false, true, []];
             }
             $this->prepare($reader, $path);
             $reader->setReadFilter($filter);
             $book = $reader->load($path);
             $sheet = $book->getSheetByName('Questions') ?? $book->getActiveSheet();
 
-            return [$sheet->toArray(null, false, true, false), $filter->truncated, false];
+            return [$sheet->toArray(null, false, true, false), $filter->truncated, false, $this->formulaCells($sheet)];
         } catch (\Throwable $e) {
             report($e);
 
-            return [null, false, false];
+            return [null, false, false, []];
         }
+    }
+
+    /** @return array<int, array<int, true>> zero-based row and column of every formula, as in toArray() */
+    private function formulaCells(Worksheet $sheet): array
+    {
+        $formulas = [];
+        foreach ($sheet->getCellCollection()->getCoordinates() as $coordinate) {
+            if ($sheet->getCell($coordinate)->getDataType() === DataType::TYPE_FORMULA) {
+                [$column, $row] = Coordinate::indexesFromString($coordinate);
+                $formulas[$row - 1][$column - 1] = true;
+            }
+        }
+
+        return $formulas;
     }
 
     /** Excel saves CSV with ; in some regions. Guessing from the data would trip over the ; and | inside answers. */
@@ -155,6 +183,10 @@ class QuestionImporter
         $counts = [',' => substr_count($header, ','), ';' => substr_count($header, ';'), "\t" => substr_count($header, "\t")];
         arsort($counts);
         $reader->setDelimiter((string) array_key_first($counts));
+        // Excel CSV has no backslash escape; the default would let "C:\" swallow the rows after it.
+        $reader->setEscapeCharacter('');
+        // Keep cells as written: 3.10 must not become 3.1, nor +5 become 5.
+        $reader->setValueBinder(new StringValueBinder);
     }
 
     private function text(mixed $value): string
@@ -164,7 +196,10 @@ class QuestionImporter
             return $value ? 'TRUE' : 'FALSE';
         }
 
-        return trim((string) $value);
+        // Like acceptedAnswers: \p{Z} takes the non-breaking spaces that pasted text carries.
+        $value = (string) $value;
+
+        return preg_replace('/^[\s\p{Z}]+|[\s\p{Z}]+$/u', '', $value) ?? trim($value);
     }
 
     /**
@@ -193,7 +228,7 @@ class QuestionImporter
                 array_pop($options);
             }
             $letters = array_values(array_unique(array_filter(array_map(
-                fn (string $l) => strtoupper(trim($l)), explode(',', $correct)
+                fn (string $l) => strtoupper($this->text($l)), explode(',', $correct)
             ), fn (string $l) => $l !== '')));
             $filled = array_map(fn (int $i) => strtoupper(self::OPTIONS[$i]), array_keys(array_filter($options, fn ($o) => $o !== '')));
 
