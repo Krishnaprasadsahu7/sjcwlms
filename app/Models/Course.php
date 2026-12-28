@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\CourseStatus;
 use App\Enums\Role;
 use App\Enums\ShowAnswers;
+use App\Services\PublicCatalogue;
 use Database\Factories\CourseFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -44,6 +45,10 @@ class Course extends Model
                 $course->slug = Str::slug($course->title).'-'.Str::lower(Str::random(6));
             }
         });
+
+        // The home page must not go on showing an archived or renamed course from its cache.
+        static::saved(fn () => PublicCatalogue::forget());
+        static::deleted(fn () => PublicCatalogue::forget());
 
         // The first publication only: archiving and publishing again keeps the date, so the course is not "new" twice.
         static::saving(function (Course $course) {

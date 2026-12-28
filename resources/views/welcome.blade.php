@@ -145,10 +145,16 @@
                 <p class="mt-4 break-words text-sm text-slate-500">{{ $courses->total() }} {{ \Illuminate\Support\Str::plural('result', $courses->total()) }} for “{{ $q }}”. <a href="{{ route('home') }}#courses" class="link-action">Clear</a></p>
             @endif
 
-            @if ($courses->isEmpty())
+            @if ($courses->total() === 0)
                 <div class="card mt-6">
                     <x-empty-state icon="book" title="No courses match" text="Try a different search or department.">
                         <a href="{{ route('home') }}#courses" class="btn-soft mt-5">Show all courses</a>
+                    </x-empty-state>
+                </div>
+            @elseif ($courses->isEmpty())
+                <div class="card mt-6">
+                    <x-empty-state icon="book" title="There is no such page" text="The list is shorter than that.">
+                        <a href="{{ $courses->url(1) }}" class="btn-soft mt-5">Back to page 1</a>
                     </x-empty-state>
                 </div>
             @else

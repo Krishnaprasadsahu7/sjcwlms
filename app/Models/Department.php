@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\PublicCatalogue;
 use Database\Factories\DepartmentFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
@@ -24,6 +25,12 @@ class Department extends Model
         'default_pass_percent',
         'default_template_id',
     ];
+
+    protected static function booted(): void
+    {
+        static::saved(fn () => PublicCatalogue::forget());
+        static::deleted(fn () => PublicCatalogue::forget());
+    }
 
     protected function casts(): array
     {

@@ -6,6 +6,8 @@ use App\Models\Department;
 use App\Models\Lesson;
 use App\Models\User;
 use App\Services\PublicCatalogue;
+use App\Services\PublishedAtBackfill;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 function liveCourse(string $title, ?Department $dept = null, array $attributes = []): Course
@@ -237,4 +239,59 @@ it('has no inline handlers or unnonced scripts and does not query per course', f
 
     expect($html)->not->toMatch('/\son[a-z]+\s*=\s*["\']/i')->not->toContain('javascript:')
         ->not->toMatch('/<script\b(?![^>]*\s(?:src|nonce)\s*=)[^>]*>/i');
+});
+
+it('backfills the publish date from the first publish audit entry, else the creation date', function () {
+    $this->freezeSecond();
+    $audited = liveCourse('Audited', null, ['created_at' => now()->subDays(200)]);
+    $unaudited = liveCourse('Unaudited', null, ['created_at' => now()->subDays(100)]);
+    $draft = Course::factory()->create();
+    foreach ([['course.published', 150], ['course.published', 3], ['course.updated', 180]] as [$action, $days]) {
+        DB::table('audit_logs')->insert(['action' => $action, 'subject_type' => Course::class,
+            'subject_id' => $audited->id, 'created_at' => now()->subDays($days)]);
+    }
+    DB::table('courses')->update(['published_at' => null, 'updated_at' => now()]);
+
+    PublishedAtBackfill::run();
+
+    expect($audited->fresh()->published_at->equalTo(now()->subDays(150)))->toBeTrue()
+        ->and($unaudited->fresh()->published_at->equalTo(now()->subDays(100)))->toBeTrue()
+        ->and($draft->fresh()->published_at)->toBeNull()
+        ->and(app(PublicCatalogue::class)->justAdded())->toBeEmpty();
+});
+
+it('drops an archived course or a closed department from the cached sections at once', function () {
+    $course = liveCourse('Going away');
+    $other = liveCourse('Closing down');
+    expect(homeSection($this->get('/')->getContent(), 'just-added'))->toContain('Going away')->toContain('Closing down');
+
+    $course->update(['status' => 'archived']);
+    $html = $this->get('/')->getContent();
+    expect(homeSection($html, 'just-added'))->not->toContain('Going away')->toContain('Closing down');
+    expect($html)->not->toContain('Going away');
+
+    $other->department->update(['active' => false]);
+    expect($this->get('/')->getContent())->not->toContain('Closing down')->toContain('Courses are coming soon');
+});
+
+it('offers page one when the page is past the end', function () {
+    liveCourse('Only one', Department::factory()->create(['code' => 'ANAT']));
+
+    $list = homeSection($this->get('/?department=ANAT&page=99')->assertOk()->getContent(), 'courses');
+
+    expect($list)->not->toContain('No courses match')->toContain('Back to page 1')
+        ->toContain('href="'.route('home').'?department=ANAT&amp;page=1#courses"');
+});
+
+it('renders from a cache that serialises its values', function () {
+    config(['cache.stores.array.serialize' => true]);
+    Cache::purge('array');
+    $course = liveCourse('Cached course');
+    $course->faculty()->attach(User::factory()->faculty($course->department)->create(['name' => 'Cached Teacher']));
+
+    $this->get('/')->assertOk();
+    $html = $this->get('/')->assertOk()->getContent();
+
+    expect(homeSection($html, 'just-added'))->toContain('Cached course')->toContain('Cached Teacher');
+    expect(homeSection($html, 'departments'))->toContain($course->department->name);
 });

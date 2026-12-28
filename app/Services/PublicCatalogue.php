@@ -24,6 +24,16 @@ class PublicCatalogue
 
     private const CACHE_SECONDS = 60;
 
+    private const JUST_ADDED = 6;
+
+    /** Drops the cached counts and lists; called whenever a course or department changes. */
+    public static function forget(): void
+    {
+        foreach (['home.stats', 'home.departments', 'home.just-added.'.self::JUST_ADDED] as $key) {
+            Cache::forget($key);
+        }
+    }
+
     /** @return array{courses:int, departments:int, certificates:int, new_this_month:int} */
     public function stats(): array
     {
@@ -36,7 +46,7 @@ class PublicCatalogue
     }
 
     /** Courses published in the last 30 days, newest first. */
-    public function justAdded(int $limit = 6): Collection
+    public function justAdded(int $limit = self::JUST_ADDED): Collection
     {
         return Cache::remember("home.just-added.{$limit}", self::CACHE_SECONDS, fn () => $this->onlyNew($this->cards())
             ->orderByDesc('published_at')->orderByDesc('id')
