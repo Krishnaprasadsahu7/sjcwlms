@@ -9,6 +9,7 @@ import quizAttempt from './quiz-attempt';
 import certificateDesigner from './certificate-designer';
 import appearanceEditor from './appearance-editor';
 import bannerSlider from './banner-slider';
+import coursePreview from './course-preview';
 import { initCertificateFit } from './certificate-fit';
 
 window.Alpine = Alpine;
@@ -19,6 +20,7 @@ Alpine.data('quizAttempt', quizAttempt);
 Alpine.data('certificateDesigner', certificateDesigner);
 Alpine.data('appearanceEditor', appearanceEditor);
 Alpine.data('bannerSlider', bannerSlider);
+Alpine.data('coursePreview', coursePreview);
 
 Alpine.start();
 

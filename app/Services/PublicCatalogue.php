@@ -8,6 +8,7 @@ use App\Enums\UserStatus;
 use App\Models\Certificate;
 use App\Models\Course;
 use App\Models\Department;
+use Closure;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -85,15 +86,18 @@ class PublicCatalogue
     private function cards(): Builder
     {
         return Course::catalogue()
-            ->with([
-                'department',
-                'faculty' => fn ($q) => $q->select(['users.id', 'users.name', 'users.department_id'])
-                    ->where('users.status', UserStatus::Active->value)
-                    ->where('users.role', '!=', Role::Student->value)
-                    ->orderBy('users.name'),
-            ])
+            ->with(['department', 'faculty' => self::teachers()])
             ->withCount('lessons')
             ->withSum('lessons as video_seconds', 'video_duration_seconds');
+    }
+
+    /** Eager-load constraint for the teachers a public page names: active staff, and nothing but their names. */
+    public static function teachers(): Closure
+    {
+        return fn ($q) => $q->select(['users.id', 'users.name', 'users.department_id'])
+            ->where('users.status', UserStatus::Active->value)
+            ->where('users.role', '!=', Role::Student->value)
+            ->orderBy('users.name');
     }
 
     private function onlyPublished(Builder $query): Builder

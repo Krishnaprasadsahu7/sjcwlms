@@ -24,6 +24,7 @@ use App\Http\Controllers\Admin\StudentController;
 use App\Http\Controllers\Admin\StudentImportController;
 use App\Http\Controllers\Admin\TemplateAssetController;
 use App\Http\Controllers\BrandingAssetController;
+use App\Http\Controllers\CoursePreviewController;
 use App\Http\Controllers\DashboardRedirectController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\LessonNotesController;
@@ -39,6 +40,9 @@ use App\Http\Controllers\VerifyController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', HomeController::class)->name('home');
+
+// What a course contains and its free preview lessons, before logging in.
+Route::get('/courses/{course:slug}', CoursePreviewController::class)->name('courses.preview');
 
 // Live theme stylesheet: public, no session or cookies, outside every throttle; long-cached only for ?v=live version id&h=content hash.
 Route::get('/theme.css', ThemeCssController::class)->withoutMiddleware('web')->name('theme.css');

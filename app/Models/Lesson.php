@@ -20,6 +20,7 @@ class Lesson extends Model
         'course_id',
         'position',
         'title',
+        'is_preview',
         'youtube_video_id',
         'video_title',
         'video_thumbnail',
@@ -43,6 +44,7 @@ class Lesson extends Model
     {
         return [
             'position' => 'integer',
+            'is_preview' => 'boolean',
             'video_duration_seconds' => 'integer',
             'video_checked_at' => 'datetime',
             'quiz_pass_percent' => 'integer',
@@ -85,6 +87,12 @@ class Lesson extends Model
         return $query->whereNotNull('youtube_video_id')
             ->where('youtube_video_id', '!=', '')
             ->where('video_status', 'unavailable');
+    }
+
+    /** Whether visitors who are not logged in may play this lesson. Notes are never public. */
+    public function isPublicPreview(): bool
+    {
+        return $this->is_preview && $this->hasVideo();
     }
 
     public function isVideoUnavailable(): bool
