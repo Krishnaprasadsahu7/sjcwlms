@@ -276,11 +276,13 @@ class QuizAttempts
      * An open attempt is submitted first, because after the reset it could no longer be. A lesson
      * submit never sets passed_at, and issued certificates are not touched.
      */
-    public function resetLessonQuiz(Enrollment $e, Lesson $lesson, User $by, CarbonInterface $now): void
+    public function resetLessonQuiz(Enrollment $e, Lesson $lesson, User $by): void
     {
-        DB::transaction(function () use ($e, $lesson, $by, $now) {
+        DB::transaction(function () use ($e, $lesson, $by) {
             // The enrollment lock stops an attempt being started or submitted across the reset.
             $locked = Enrollment::whereKey($e->getKey())->lockForUpdate()->firstOrFail();
+            // Read after the lock: an attempt started while this waited must fall before the cutoff.
+            $now = now();
             $locked->lessonAttempts($lesson)->whereNull('submitted_at')->get()
                 ->each(fn (QuizAttempt $a) => $this->submit($a, null, $now));
 

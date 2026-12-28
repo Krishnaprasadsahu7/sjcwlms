@@ -210,6 +210,36 @@ it('closes an open attempt on reset without ever setting passed_at, and it canno
     expect($open->fresh()->getAttributes())->toBe($closed->getAttributes());
 });
 
+it('grants nothing when the reset closes an open attempt that would have passed', function (array $switches, bool $courseFirst) {
+    $this->l1->update(array_fill_keys($switches, true));
+    ($this->complete)($this->l1, $this->l2, $this->l3);
+    if ($courseFirst) {
+        // Only the lesson quiz now stands between the student and the certificate.
+        ($this->takeCourse)();
+    }
+    $open = ($this->startLesson)();
+    $this->svc->saveDraft($open, ($this->text)($open, 'nucleus'), now());
+    $completed = ($this->e)()->completed_lessons_at?->toDateTimeString();
+    expect($completed === null)->toBe(! $courseFirst);
+
+    ($this->reset)()->assertRedirect();
+
+    expect($open->fresh()->passed)->toBeTrue()
+        ->and(($this->e)()->completed_lessons_at?->toDateTimeString())->toBe($completed)
+        ->and(Certificate::count())->toBe(0);
+    $this->get(route('admin.lessons.quiz.results', [$this->l1, 'tab' => 'students']))->assertSee('Not passed');
+})->with([
+    'both switches' => [['quiz_gates_next', 'quiz_required_for_certificate'], false],
+    'certificate only, course quiz passed' => [['quiz_required_for_certificate'], true],
+]);
+
+it('warns that deleting a lesson with a quiz deletes the quiz and its attempts', function () {
+    $this->actingAs($this->faculty)->get(route('admin.courses.edit', $this->course))->assertOk()
+        ->assertSee('data-confirm="Delete this lesson, every student&#039;s progress on it, its quiz questions and every student&#039;s attempts on them?"', false)
+        // The two lessons without a quiz keep the short text.
+        ->assertSee('data-confirm="Delete this lesson and every student&#039;s progress on it?"', false);
+});
+
 it('refuses to save or submit an open attempt older than the lesson quiz reset', function () {
     ($this->complete)($this->l1);
     $open = ($this->startLesson)();

@@ -6,7 +6,6 @@ use App\Models\Department;
 use App\Models\Lesson;
 use App\Models\User;
 use App\Services\PublicCatalogue;
-use App\Services\PublishedAtBackfill;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
@@ -252,7 +251,7 @@ it('backfills the publish date from the first publish audit entry, else the crea
     }
     DB::table('courses')->update(['published_at' => null, 'updated_at' => now()]);
 
-    PublishedAtBackfill::run();
+    (require database_path('migrations/2026_12_28_000200_add_published_at_to_courses.php'))->backfill();
 
     expect($audited->fresh()->published_at->equalTo(now()->subDays(150)))->toBeTrue()
         ->and($unaudited->fresh()->published_at->equalTo(now()->subDays(100)))->toBeTrue()

@@ -106,7 +106,7 @@
                             {{ $lesson->questions_count ? 'Quiz: '.$lesson->questions_count.' '.\Illuminate\Support\Str::plural('question', $lesson->questions_count) : 'Add quiz' }}
                         </a>
                         <a href="{{ route('admin.lessons.edit', $lesson) }}" class="link-action">Edit</a>
-                        <form method="POST" action="{{ route('admin.lessons.destroy', $lesson) }}" data-confirm="Delete this lesson and every student&#39;s progress on it?">
+                        <form method="POST" action="{{ route('admin.lessons.destroy', $lesson) }}" data-confirm="{{ $lesson->questions_count ? 'Delete this lesson, every student\'s progress on it, its quiz questions and every student\'s attempts on them?' : 'Delete this lesson and every student\'s progress on it?' }}">
                             @csrf
                             @method('DELETE')
                             <button class="link-danger">Delete</button>

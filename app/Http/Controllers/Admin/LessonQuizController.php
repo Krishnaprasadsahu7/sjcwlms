@@ -67,7 +67,7 @@ class LessonQuizController extends Controller
         Gate::authorize('resetLessonQuiz', $lesson->course);
         abort_unless((int) $enrollment->course_id === (int) $lesson->course_id, 404);
 
-        $attempts->resetLessonQuiz($enrollment, $lesson, $request->user(), now());
+        $attempts->resetLessonQuiz($enrollment, $lesson, $request->user());
 
         return redirect()->route('admin.lessons.quiz.results', [$lesson, 'tab' => 'students'])
             ->with('status', "The lesson quiz was reset for {$enrollment->user->name}. They can try it again.");
