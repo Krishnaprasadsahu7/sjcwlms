@@ -63,6 +63,13 @@ function matrixObjectRoutes(): array
         ['admin.lessons.edit', 'GET', ['lesson' => 'lesson'], 'course', [], []],
         ['admin.lessons.update', 'PUT', ['lesson' => 'lesson'], 'course', $lesson, ['lesson']],
         ['admin.lessons.destroy', 'DELETE', ['lesson' => 'lesson'], 'course', [], ['lesson']],
+        // Lesson quizzes: questions and settings follow CoursePolicy::update; the two switches are admins only (manageQuizRules).
+        ['admin.lessons.quiz.edit', 'GET', ['lesson' => 'lesson'], 'course', [], []],
+        ['admin.lessons.quiz.update', 'PUT', ['lesson' => 'lesson'], 'course', ['pass_percent' => 60, 'show_answers' => 'never'], ['lesson']],
+        ['admin.lessons.quiz.rules', 'PUT', ['lesson' => 'lesson'], 'admin', ['quiz_gates_next' => 1, 'quiz_required_for_certificate' => 1], ['lesson']],
+        ['admin.lessons.questions.create', 'GET', ['lesson' => 'lesson'], 'course', [], []],
+        ['admin.lessons.questions.store', 'POST', ['lesson' => 'lesson'], 'course', ['type' => 'true_false', 'text' => 'Q?', 'correct' => 'true', 'marks' => 1], ['lesson']],
+        ['admin.lessons.questions.reorder', 'POST', ['lesson' => 'lesson'], 'course', ['question_ids' => []], ['lesson']],
         ['admin.courses.questions.create', 'GET', ['course' => 'course'], 'course', [], []],
         ['admin.courses.questions.store', 'POST', ['course' => 'course'], 'course', ['type' => 'mcq', 'text' => 'Q?'], ['course']],
         ['admin.courses.questions.import', 'POST', ['course' => 'course'], 'course', [], ['course']],

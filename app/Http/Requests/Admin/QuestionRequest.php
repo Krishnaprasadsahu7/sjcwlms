@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Admin;
 
 use App\Models\Course;
+use App\Models\Lesson;
 use App\Models\Question;
 use App\Services\Quiz\QuestionRules;
 use Illuminate\Contracts\Validation\Validator;
@@ -14,7 +15,12 @@ class QuestionRequest extends FormRequest
     {
         $question = $this->route('question');
 
-        return $question instanceof Question ? $question->course : $this->route('course');
+        if ($question instanceof Question) {
+            return $question->course;
+        }
+        $lesson = $this->route('lesson');
+
+        return $lesson instanceof Lesson ? $lesson->course : $this->route('course');
     }
 
     public function authorize(): bool

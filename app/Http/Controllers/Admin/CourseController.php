@@ -73,7 +73,7 @@ class CourseController extends Controller
     public function edit(Course $course): View
     {
         Gate::authorize('update', $course);
-        $course->load('department', 'faculty', 'lessons')->loadCount('questions');
+        $course->load(['department', 'faculty', 'lessons' => fn ($q) => $q->withCount('questions')])->loadCount('questions');
 
         return view('admin.courses.edit', [
             'course' => $course,

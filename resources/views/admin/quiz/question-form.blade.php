@@ -50,16 +50,19 @@
         QuestionType::FillBlank->value => ['tile-amber', 'clipboard', 'Students type the missing words'],
         QuestionType::TrueFalse->value => ['tile-violet', 'sliders', 'A statement that is true or false'],
     ];
-    $action = $q ? route('admin.questions.update', $q) : route('admin.courses.questions.store', $course);
+    $store = $lesson ? route('admin.lessons.questions.store', $lesson) : route('admin.courses.questions.store', $course);
+    $action = $q ? route('admin.questions.update', $q) : $store;
+    $quizUrl = $lesson ? route('admin.lessons.quiz.edit', $lesson) : route('admin.courses.quiz.edit', $course);
+    $quizTitle = $lesson ? $lesson->title : $course->title;
     $heading = $q ? 'Edit question' : 'New question';
 @endphp
 <x-app-layout>
-    <x-slot name="header"><x-breadcrumb :items="['Manage', 'Courses', $course->title, 'Quiz', $heading]" /></x-slot>
+    <x-slot name="header"><x-breadcrumb :items="array_values(array_filter(['Manage', 'Courses', $course->title, $lesson?->title, 'Quiz', $heading]))" /></x-slot>
 
     <div class="max-w-4xl space-y-6">
-        <x-page-header :title="$heading" :subtitle="'Quiz · '.$course->title">
+        <x-page-header :title="$heading" :subtitle="'Quiz · '.$quizTitle">
             <x-slot name="actions">
-                <a href="{{ route('admin.courses.quiz.edit', $course) }}" class="btn-secondary"><x-icon name="arrow-left" class="h-4 w-4" /> Quiz</a>
+                <a href="{{ $quizUrl }}" class="btn-secondary"><x-icon name="arrow-left" class="h-4 w-4" /> Quiz</a>
             </x-slot>
         </x-page-header>
 
@@ -247,7 +250,7 @@
 
             {{-- 5. Sticky footer --}}
             <div class="sticky bottom-0 z-10 flex items-center justify-end gap-3 rounded-t-xl border-t border-slate-100 bg-white/90 px-4 py-3 backdrop-blur">
-                <a href="{{ route('admin.courses.quiz.edit', $course) }}" class="btn-secondary">Cancel</a>
+                <a href="{{ $quizUrl }}" class="btn-secondary">Cancel</a>
                 <button class="btn-primary">Save question</button>
             </div>
         </form>
