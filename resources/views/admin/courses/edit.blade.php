@@ -16,7 +16,7 @@
             </x-slot>
         </x-page-header>
 
-        @if ($course->status === \App\Enums\CourseStatus::Published && $course->questions_count === 0)
+        @if ($course->requiresFinalQuiz() && $course->status === \App\Enums\CourseStatus::Published && $course->questions_count === 0)
             <div class="alert-warning" role="alert">
                 <x-icon name="clock" class="h-5 w-5 shrink-0" />
                 <div class="flex flex-1 flex-wrap items-center justify-between gap-3">

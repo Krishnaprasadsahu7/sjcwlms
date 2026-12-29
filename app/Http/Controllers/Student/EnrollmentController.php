@@ -48,8 +48,9 @@ class EnrollmentController extends Controller
             $enrollment->refresh();
         }
 
-        if ($enrollment && $enrollment->completed_lessons_at === null) {
-            // Heals completion after a lesson is deleted or two lessons completed at once.
+        if ($enrollment && ($enrollment->completed_lessons_at === null || $enrollment->passed_at === null)) {
+            // Heals completion after a lesson is deleted or two lessons completed at once, and passes a
+            // student of a course that needs no final quiz (a switch turned off after they finished).
             $tracker->refreshCourseCompletion($enrollment);
         }
 
@@ -71,7 +72,10 @@ class EnrollmentController extends Controller
             $certificateThisCycle = Certificate::where('user_id', $enrollment->user_id)->where('course_id', $enrollment->course_id)
                 ->when($enrollment->attempts_reset_at !== null, fn ($q) => $q->where('issued_at', '>=', $enrollment->attempts_reset_at))
                 ->exists();
-            if ($enrollment->passed_at !== null && ! $certificateThisCycle) {
+            // Without a final quiz the certificate lesson quizzes are what is left once the lessons are done.
+            $passedOrLessonsDone = $enrollment->passed_at !== null
+                || (! $course->requiresFinalQuiz() && $enrollment->completed_lessons_at !== null);
+            if ($passedOrLessonsDone && ! $certificateThisCycle) {
                 $certificateLesson = $gates->firstUnpassedForCertificate($enrollment);
             }
 
