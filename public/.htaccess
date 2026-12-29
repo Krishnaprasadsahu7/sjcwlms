@@ -5,6 +5,13 @@
 
     RewriteEngine On
 
+    # Always HTTPS. Requests that arrived over https (directly, or via a proxy that says so) and
+    # Let's Encrypt checks under /.well-known/ are left alone.
+    RewriteCond %{HTTPS} !=on
+    RewriteCond %{HTTP:X-Forwarded-Proto} !=https
+    RewriteCond %{REQUEST_URI} !^/\.well-known/
+    RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
     # Handle Authorization Header
     RewriteCond %{HTTP:Authorization} .
     RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]

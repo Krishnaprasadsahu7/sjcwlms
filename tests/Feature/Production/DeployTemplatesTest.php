@@ -193,3 +193,14 @@ it('guards the trailing-slash redirect against protocol-relative open redirects'
         ->and(preg_match('#^/[/\\\\]#', '/\\evil.example/'))->toBe(1)
         ->and(preg_match('#^/[/\\\\]#', '/login/'))->toBe(0);
 })->with(['deploy/shared-hosting/root.htaccess', 'public/.htaccess']);
+
+it('sends plain http to https in the public .htaccess, except Let\'s Encrypt checks', function () {
+    $htaccess = (string) file_get_contents(public_path('.htaccess'));
+
+    expect($htaccess)->toContain('RewriteCond %{HTTPS} !=on')
+        ->toContain('RewriteCond %{HTTP:X-Forwarded-Proto} !=https')
+        ->toContain('RewriteCond %{REQUEST_URI} !^/\.well-known/')
+        ->toContain('RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]')
+        // Before the front-controller rule, or it would never run.
+        ->and(strpos($htaccess, 'https://%{HTTP_HOST}'))->toBeLessThan(strpos($htaccess, 'RewriteRule ^ index.php'));
+});

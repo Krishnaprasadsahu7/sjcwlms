@@ -55,7 +55,7 @@ checks it and says so. If it is disabled, ask your host to allow `proc_open` for
   MariaDB 10.6 or newer will most likely work too, but the backup-and-restore round trip
   (section 8) has only been tested on MySQL 8, so on MariaDB do one test restore into a spare
   database before you rely on it.
-- **HTTPS** for the site's address (most panels give a free Let's Encrypt certificate).
+- **HTTPS** for the site's address (most panels give a free Let's Encrypt certificate). The app's `public/.htaccess` sends every plain `http://` request to `https://` (Apache and LiteSpeed), so set up the certificate before the first visit.
 - An **SMTP mailbox** the LMS can send from (host, port, user name, password, from-address).
 - A **cron job that runs every minute** (one line, given below). This one line sends the emails,
   runs the daily backup and the other scheduled jobs.
