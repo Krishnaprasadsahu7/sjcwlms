@@ -26,11 +26,12 @@ class CompletionCatchUp
             // Pre-filter: only enrolments with every current lesson complete can be stamped.
             Enrollment::query()->where('course_id', $course->id)->whereNull('completed_lessons_at')
                 ->has('progress', '>=', $lessonIds->count(), 'and', fn ($p) => $p->whereNotNull('completed_at')->whereIn('lesson_id', $lessonIds))
-                ->orderBy('id')->each(fn (Enrollment $e) => $tracker->refreshCourseCompletion($e, issue: false));
+                ->eachById(fn (Enrollment $e) => $tracker->refreshCourseCompletion($e, issue: false));
         }
+        // Both loops page by id, not by offset: each call stamps the column the query filters on.
         if (! $course->requiresFinalQuiz()) {
             Enrollment::query()->where('course_id', $course->id)->whereNotNull('completed_lessons_at')->whereNull('passed_at')
-                ->orderBy('id')->each(fn (Enrollment $e) => $tracker->refreshCourseCompletion($e, issue: false));
+                ->eachById(fn (Enrollment $e) => $tracker->refreshCourseCompletion($e, issue: false));
         }
 
         // Same pattern as the page heal loops: a few per request, stopping at the first refusal;
