@@ -11,11 +11,14 @@ use Illuminate\Database\Eloquent\Factories\Factory;
  */
 class LessonFactory extends Factory
 {
+    /** Lessons made without a position follow creation order; high, so they sort after positions a test sets itself. */
+    private static int $lastPosition = 1000000;
+
     public function definition(): array
     {
         return [
             'course_id' => Course::factory(),
-            'position' => fake()->unique()->numberBetween(1, 1000000),
+            'position' => ++self::$lastPosition,
             'title' => fake()->words(3, true),
             'youtube_video_id' => fake()->regexify('[A-Za-z0-9_-]{11}'),
             'video_duration_seconds' => 300,
