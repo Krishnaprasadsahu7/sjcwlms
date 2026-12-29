@@ -56,7 +56,7 @@
                     @csrf
                     <div>
                         <label class="form-label" for="principal-signature-file">{{ $principal['url'] ? 'Replace the image' : 'Signature image' }}</label>
-                        <input id="principal-signature-file" type="file" name="signature" accept="image/png,image/jpeg,image/webp" @required(! $principal['url'])>
+                        <input id="principal-signature-file" type="file" name="signature" accept="image/png,image/jpeg,image/webp">
                         <p class="form-hint">PNG, JPG or WebP, up to 2 MB. A PNG with a transparent background looks best.</p>
                         @error('signature')<p class="mt-1 text-sm text-danger">{{ $message }}</p>@enderror
                     </div>
