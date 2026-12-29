@@ -4,7 +4,10 @@ use App\Enums\UserStatus;
 use App\Models\User;
 use App\Support\Settings;
 
-beforeEach(fn () => Settings::set('signup_enabled', true));
+beforeEach(function () {
+    Settings::set('signup_enabled', true);
+    Settings::set('signup_requires_approval', true);
+});
 
 test('registration screen can be rendered', function () {
     $this->get('/register')->assertStatus(200);

@@ -9,7 +9,10 @@ use App\Notifications\AccountApproved;
 use App\Support\Settings;
 use Illuminate\Support\Facades\Notification;
 
-beforeEach(fn () => Settings::set('signup_enabled', true));
+beforeEach(function () {
+    Settings::set('signup_enabled', true);
+    Settings::set('signup_requires_approval', true);
+});
 
 function signupData(array $over = []): array
 {

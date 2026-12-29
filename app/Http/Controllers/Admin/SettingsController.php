@@ -24,6 +24,7 @@ class SettingsController extends Controller
 
         return view('admin.settings.edit', [
             'signup_enabled' => (bool) Settings::get('signup_enabled'),
+            'signup_requires_approval' => (bool) Settings::get('signup_requires_approval'),
             'bulk_upload_enabled' => (bool) Settings::get('bulk_upload_enabled'),
             'weekly_summary_enabled' => (bool) Settings::get('weekly_summary_enabled'),
             'mailer' => config('mail.default'),
@@ -45,6 +46,7 @@ class SettingsController extends Controller
 
         $data = $request->validate([
             'signup_enabled' => ['sometimes', 'boolean'],
+            'signup_requires_approval' => ['sometimes', 'boolean'],
             'bulk_upload_enabled' => ['sometimes', 'boolean'],
             'weekly_summary_enabled' => ['sometimes', 'boolean'],
             'allowed_email_domains' => ['nullable', 'string', 'max:5000', function ($attr, $value, $fail) {
@@ -60,6 +62,7 @@ class SettingsController extends Controller
 
         $new = [
             'signup_enabled' => $request->boolean('signup_enabled'),
+            'signup_requires_approval' => $request->boolean('signup_requires_approval'),
             'bulk_upload_enabled' => $request->boolean('bulk_upload_enabled'),
             'weekly_summary_enabled' => $request->boolean('weekly_summary_enabled'),
             'allowed_email_domains' => $domains->all(),
