@@ -296,3 +296,33 @@ it('does not promise lessons on the public preview of an ended course', function
         ->assertSee('This course has ended')
         ->assertDontSee(['Log in to watch', 'Log in to read', 'Log in to start watching']);
 });
+
+it('shows the completion card as ended and drops the unlock hints after the end', function () {
+    [$video] = datesCourseContent();
+    $this->course->forceFill(['final_quiz_required' => false])->save();
+    // Lesson 1 is not done, so lesson 2 is locked by the lesson order.
+    $page = fn () => $this->actingAs($this->student)->get(route('student.courses.show', $this->course))->assertOk();
+    $page()->assertSee(['to unlock', 'In progress']);
+
+    $this->travelTo(Carbon::parse('2026-04-02 10:00', 'UTC'));
+    $page()->assertSee(['Completing the course', 'Course ended', '0/2 lessons done'])
+        ->assertDontSee(['to unlock', 'In progress', 'finish all lessons']);
+});
+
+it('keeps the passed state on the completion card after the end', function () {
+    $this->course->forceFill(['final_quiz_required' => false])->save();
+    $this->enrollment->update(['completed_lessons_at' => now(), 'passed_at' => now()]);
+    $this->travelTo(Carbon::parse('2026-04-02 10:00', 'UTC'));
+
+    $this->actingAs($this->student)->get(route('student.courses.show', $this->course))->assertOk()
+        ->assertSee('Course complete')->assertDontSee('Course ended');
+});
+
+it('marks ended and not yet started courses on the public home page', function (string $now, string $badge) {
+    $this->travelTo(Carbon::parse($now, 'UTC'));
+
+    $this->get('/')->assertOk()->assertSee($this->course->title)->assertSee($badge, false);
+})->with([
+    'before the start' => ['2026-02-20 10:00', 'Starts 01 Mar 2026'],
+    'after the end' => ['2026-04-02 10:00', '>Closed<'],
+]);

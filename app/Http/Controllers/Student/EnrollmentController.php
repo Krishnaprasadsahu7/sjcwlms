@@ -82,7 +82,7 @@ class EnrollmentController extends Controller
             if ($passedOrLessonsDone && ! $certificateThisCycle && ! $course->hasEnded()) {
                 $certificateLesson = $gates->firstUnpassedForCertificate($enrollment);
             }
-            // Without a final quiz card to say so, a "must pass to move on" quiz holding up completion is named here.
+            // Without a final quiz card to say so, an unpassed lesson quiz holding up completion is named here.
             if (! $course->requiresFinalQuiz() && $enrollment->completed_lessons_at === null && ! $course->hasEnded()) {
                 $gateLesson = $gates->firstUnpassedGate($enrollment);
             }

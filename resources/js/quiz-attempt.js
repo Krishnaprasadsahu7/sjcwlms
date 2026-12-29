@@ -135,8 +135,9 @@ export default function quizAttempt() {
                     this.expired = true;
                     this.status = 'expired';
                     this.announce = 'Your session expired. Reload the page to keep your answers.';
-                } else if (res.status === 409) {
-                    // Submitted in another tab or timed out: reloading lands on the result.
+                } else if (res.status === 409 || res.status === 423) {
+                    // Submitted in another tab or timed out (409), or the course has ended (423):
+                    // reloading lands on the result, or on the course page that says why.
                     this.submitting = true;
                     window.location.reload();
                 } else {

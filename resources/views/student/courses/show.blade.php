@@ -65,7 +65,8 @@
                                         @else
                                             <span class="font-medium {{ $lockedBy ? 'text-slate-500' : 'text-slate-900' }}">{{ $lesson->title }}</span>
                                         @endif
-                                        @if ($lockedBy)
+                                        {{-- After the end date nothing can be unlocked any more. --}}
+                                        @if ($lockedBy && ! $course->hasEnded())
                                             <p class="mt-0.5 text-xs text-slate-500">{{ $progress->get($lockedBy->id)?->completed_at ? 'Pass the quiz in' : 'Finish' }} “{{ $lockedBy->title }}” to unlock</p>
                                         @endif
                                         @if ($lesson->questions_count > 0)

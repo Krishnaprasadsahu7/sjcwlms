@@ -21,7 +21,15 @@
         <h3 class="break-words text-base font-semibold leading-snug">
             <a href="{{ $href }}" class="after:absolute after:inset-0 group-hover:text-primary focus:outline-none">{{ $course->title }}</a>
         </h3>
-        <p class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs font-medium text-slate-500">
+        <p class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-medium text-slate-500">
+            @switch ($course->dateState())
+                @case('ended')
+                    <span class="badge-neutral">Closed</span>
+                    @break
+                @case('not_started')
+                    <span class="badge-neutral">Starts {{ $course->starts_on->format('d M Y') }}</span>
+                    @break
+            @endswitch
             <span class="inline-flex items-center gap-1.5"><x-icon name="book" class="h-4 w-4" /> {{ $course->lessons_count }} {{ \Illuminate\Support\Str::plural('lesson', $course->lessons_count) }}</span>
             @if ($seconds >= 30)
                 <span class="inline-flex items-center gap-1.5"><x-icon name="clock" class="h-4 w-4" /> {{ \App\Support\Duration::total($seconds) }}</span>
