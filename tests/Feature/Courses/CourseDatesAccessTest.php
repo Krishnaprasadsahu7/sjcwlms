@@ -45,6 +45,24 @@ function datesCourseContent(): array
     return [$video, $text];
 }
 
+/** Lesson 1 completed and its quiz passed, so lesson 2 is open by the lesson order. */
+function datesFirstLessonDone(Lesson $video): void
+{
+    LessonProgress::updateOrCreate(
+        ['enrollment_id' => test()->enrollment->id, 'lesson_id' => $video->id],
+        ['completed_at' => now(), 'watched_intervals' => [], 'last_heartbeat_at' => now()],
+    );
+    QuizAttempt::factory()->for(test()->enrollment)->create([
+        'lesson_id' => $video->id, 'submitted_at' => now(), 'passed' => true, 'marks_obtained' => 1, 'marks_total' => 1, 'percent' => 100,
+    ]);
+}
+
+/** The href of a lesson link, exactly (lessons/1 must not match lessons/12). */
+function datesLessonHref(Lesson $lesson): string
+{
+    return 'href="'.route('student.lessons.show', $lesson).'"';
+}
+
 /** A course quiz question and an enrolment with every lesson done, ready to take the course quiz. */
 function datesQuizReady(): Question
 {
@@ -65,34 +83,41 @@ function datesPass(Question $q): QuizAttempt
 
 it('refuses lessons, progress, mark read and both quizzes outside the course dates', function (string $now, string $message) {
     [$video, $text] = datesCourseContent();
-    // The video lesson is done, so its quiz would otherwise be open.
+    // Every action below would be allowed inside the dates, so the refusal can only come from them.
+    // Lesson 1 is done but its quiz not passed: lesson 1 and its quiz are open.
     LessonProgress::factory()->create(['enrollment_id' => $this->enrollment->id, 'lesson_id' => $video->id, 'completed_at' => now()]);
     $this->travelTo(Carbon::parse($now, 'UTC'));
     $course = route('student.courses.show', $this->course);
     $this->actingAs($this->student);
 
-    $this->get(route('student.lessons.show', $text))->assertRedirect($course)
+    $this->get(route('student.lessons.show', $video))->assertRedirect($course)
         ->assertSessionHas('status', $message)->assertSessionHas('status_tone', 'warning');
     $this->postJson(route('student.lessons.progress', $video), ['intervals' => [[0, 5]]])
         ->assertStatus(423)->assertExactJson(['message' => $message]);
-    $this->post(route('student.lessons.read', $text))->assertRedirect($course)->assertSessionHas('status', $message);
-    $this->post(route('student.quiz.start', $this->course))->assertRedirect($course)->assertSessionHas('status', $message);
     $this->post(route('student.lessons.quiz.start', $video))->assertRedirect($course)->assertSessionHas('status', $message);
 
+    // Lesson 1's quiz passed: lesson 2 is open by the lesson order, and the course quiz once every lesson is done.
+    datesFirstLessonDone($video);
+    $this->enrollment->update(['completed_lessons_at' => now()]);
+    $this->post(route('student.lessons.read', $text))->assertRedirect($course)->assertSessionHas('status', $message);
+    $this->post(route('student.quiz.start', $this->course))->assertRedirect($course)->assertSessionHas('status', $message);
+
     expect(LessonProgress::where('lesson_id', $text->id)->exists())->toBeFalse()
-        ->and(QuizAttempt::count())->toBe(0);
+        ->and(QuizAttempt::whereNull('lesson_id')->count())->toBe(0)
+        ->and(QuizAttempt::count())->toBe(1);
 })->with([
     'before the start' => ['2026-02-28 18:29:59', DATES_BEFORE],
     'after the end' => ['2026-03-31 18:30:00', DATES_AFTER],
 ]);
 
 it('shows the dates notice on the course page and hides the lesson links', function (string $now, string $message) {
-    [, $text] = datesCourseContent();
+    // Lesson 1, which the lesson order never locks: its link is hidden by the dates alone.
+    [$video] = datesCourseContent();
     $this->travelTo(Carbon::parse($now, 'UTC'));
 
     $html = $this->actingAs($this->student)->get(route('student.courses.show', $this->course))->assertOk()
         ->assertSee($message)
-        ->assertDontSee(route('student.lessons.show', $text))
+        ->assertDontSee(datesLessonHref($video), false)
         ->assertDontSee(route('student.quiz.start', $this->course))
         ->getContent();
     expect(substr_count($html, $message))->toBe(1);
@@ -102,22 +127,22 @@ it('shows the dates notice on the course page and hides the lesson links', funct
 ]);
 
 it('says it only once when a refusal has just flashed the same text', function () {
-    [, $text] = datesCourseContent();
+    [$video] = datesCourseContent();
     $this->travelTo(Carbon::parse('2026-04-02 10:00', 'UTC'));
 
-    $html = $this->actingAs($this->student)->followingRedirects()->get(route('student.lessons.show', $text))->assertOk()->getContent();
+    $html = $this->actingAs($this->student)->followingRedirects()->get(route('student.lessons.show', $video))->assertOk()->getContent();
 
     expect(substr_count($html, DATES_AFTER))->toBe(1);
 });
 
 it('opens the lessons on the start date', function () {
-    [, $text] = datesCourseContent();
+    [$video] = datesCourseContent();
     $this->travelTo(Carbon::parse('2026-02-28 18:30:00', 'UTC'));
 
-    $this->actingAs($this->student)->get(route('student.lessons.show', $text))->assertOk();
+    $this->actingAs($this->student)->get(route('student.lessons.show', $video))->assertOk();
     $this->actingAs($this->student)->get(route('student.courses.show', $this->course))->assertOk()
         ->assertDontSee(DATES_BEFORE)
-        ->assertSee(route('student.lessons.show', $text));
+        ->assertSee(datesLessonHref($video), false);
 });
 
 it('does not accept an attempt left open at the end', function () {
@@ -235,6 +260,7 @@ it('leaves a course without dates unchanged', function () {
 
     $this->get(route('student.lessons.show', $video))->assertOk();
     $this->postJson(route('student.lessons.progress', $video), ['intervals' => [[0, 5]]])->assertOk();
+    datesFirstLessonDone($video);
     $this->post(route('student.lessons.read', $text))->assertRedirect(route('student.lessons.show', $text));
     $this->get(route('student.courses.show', $this->course))->assertOk()
         ->assertDontSee('Lessons open on')->assertDontSee('This course ended on');
