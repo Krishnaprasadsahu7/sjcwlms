@@ -38,7 +38,7 @@ class EnrollmentController extends Controller
         if ($enrollment) {
             abort_if($course->status === CourseStatus::Draft, 404);
         } else {
-            abort_unless($course->isOpenForEnrolment(), 404);
+            abort_unless($course->isListed(), 404);
         }
 
         if ($enrollment) {
@@ -97,7 +97,13 @@ class EnrollmentController extends Controller
 
     public function store(Request $request, Course $course): RedirectResponse
     {
-        abort_unless($course->isOpenForEnrolment(), 404);
+        abort_unless($course->isListed(), 404);
+
+        if (! $course->isOpenForEnrolment()) {
+            return redirect()->route('student.courses.show', $course)
+                ->with('status', $course->enrolmentClosedMessage())
+                ->with('status_tone', 'warning');
+        }
 
         // createOrFirst: a double-click must not trip the unique key.
         Enrollment::createOrFirst(

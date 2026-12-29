@@ -30,6 +30,11 @@
                         @if ($length)
                             <li class="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 shadow-card"><x-icon name="clock" class="h-4 w-4 text-primary" /> {{ $length }}</li>
                         @endif
+                        @foreach (['Starts' => $course->starts_on, 'Ends' => $course->ends_on] as $label => $date)
+                            @if ($date)
+                                <li class="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 shadow-card"><x-icon name="clock" class="h-4 w-4 text-primary" /> {{ $label }} {{ $date->format('d M Y') }}</li>
+                            @endif
+                        @endforeach
                         @if ($hasCourseQuiz)
                             <li class="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 shadow-card"><x-icon name="award" class="h-4 w-4 text-primary" /> Quiz + certificate</li>
                         @endif
@@ -38,10 +43,16 @@
                         <p class="mt-6 max-w-2xl whitespace-pre-line break-words text-slate-500">{{ $course->description }}</p>
                     @endif
 
+                    @if ($course->hasEnded())
+                        <div class="alert-warning mt-6"><x-icon name="clock" /><span>{{ $course->enrolmentClosedMessage() }}</span></div>
+                    @endif
+
                     <div class="mt-8 flex flex-wrap gap-3">
                         @guest
-                            <a href="{{ $courseUrl }}" class="btn-orange px-6 py-3 text-base">Log in to enrol</a>
-                            @if ($signup)<a href="{{ route('register') }}" class="btn-soft px-6 py-3 text-base">Create an account</a>@endif
+                            @if (! $course->hasEnded())
+                                <a href="{{ $courseUrl }}" class="btn-orange px-6 py-3 text-base">Log in to enrol</a>
+                                @if ($signup)<a href="{{ route('register') }}" class="btn-soft px-6 py-3 text-base">Create an account</a>@endif
+                            @endif
                         @else
                             @if ($isStudent)
                                 <a href="{{ $courseUrl }}" class="btn-orange px-6 py-3 text-base">Go to course</a>

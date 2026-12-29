@@ -13,7 +13,7 @@
         <x-page-header :title="$course->title" :subtitle="$course->department->name">
             <x-slot name="actions">
                 <a href="{{ route('student.courses.index') }}" class="btn-secondary btn-sm"><x-icon name="arrow-left" class="h-4 w-4" /> My courses</a>
-                @if (! $enrollment)
+                @if (! $enrollment && ! $course->hasEnded())
                     <form method="POST" action="{{ route('student.courses.enroll', $course) }}">
                         @csrf
                         <button type="submit" class="btn-orange">Enrol</button>
@@ -25,6 +25,11 @@
         </x-page-header>
 
         <x-flash class="!mb-0" />
+
+        {{-- Not repeated when a refused enrolment has just flashed the same text. --}}
+        @if (! $enrollment && $course->hasEnded() && session('status') !== $course->enrolmentClosedMessage())
+            <div class="alert-warning" role="status"><x-icon name="clock" /><span>{{ $course->enrolmentClosedMessage() }}</span></div>
+        @endif
 
         <div class="grid gap-6 lg:grid-cols-3">
             <div class="min-w-0 space-y-6 lg:col-span-2">
