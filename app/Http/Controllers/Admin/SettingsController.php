@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Support\Audit;
+use App\Support\Certificates\PrincipalSignature;
 use App\Support\Health\HealthCheck;
 use App\Support\Settings;
 use Illuminate\Http\RedirectResponse;
@@ -33,6 +34,8 @@ class SettingsController extends Controller
             'failed_emails' => DB::table('failed_jobs')->count(),
             'domains' => implode("\n", (array) Settings::get('allowed_email_domains')),
             'health' => app(HealthCheck::class)->run('web'),
+            'principal' => PrincipalSignature::forPage(),
+            'principal_missing' => PrincipalSignature::departmentsWithoutPrincipal(),
         ]);
     }
 

@@ -5,6 +5,7 @@ use App\Http\Controllers\Admin\AppearancePreviewController;
 use App\Http\Controllers\Admin\ApprovalController;
 use App\Http\Controllers\Admin\AuditLogController;
 use App\Http\Controllers\Admin\CertificateController;
+use App\Http\Controllers\Admin\CertificateSignatureController;
 use App\Http\Controllers\Admin\CertificateTemplateController;
 use App\Http\Controllers\Admin\CourseController;
 use App\Http\Controllers\Admin\DashboardController;
@@ -115,6 +116,8 @@ Route::middleware(['auth', 'role:super_admin,dept_admin,faculty'])
         Route::put('settings', [SettingsController::class, 'update'])->name('settings.update');
         Route::post('settings/test-email', [SettingsController::class, 'testEmail'])->name('settings.test-email');
         Route::post('settings/retry-failed-emails', [SettingsController::class, 'retryFailedEmails'])->name('settings.retry-failed-emails');
+        Route::post('settings/principal-signature', [CertificateSignatureController::class, 'updatePrincipal'])->name('settings.principal-signature.update');
+        Route::delete('settings/principal-signature', [CertificateSignatureController::class, 'destroyPrincipal'])->name('settings.principal-signature.destroy');
         // Appearance: super admin only (checked in the controllers and AppearanceRequest).
         Route::get('appearance', [AppearanceController::class, 'edit'])->name('appearance.edit');
         Route::put('appearance', [AppearanceController::class, 'update'])->name('appearance.update');
@@ -139,6 +142,8 @@ Route::middleware(['auth', 'role:super_admin,dept_admin,faculty'])
         Route::post('certificates/assets', [TemplateAssetController::class, 'store'])->name('template-assets.store');
         Route::post('certificates/assets/logo', [TemplateAssetController::class, 'logo'])->name('template-assets.logo');
         Route::get('certificates/assets/{asset}', [TemplateAssetController::class, 'show'])->name('template-assets.show');
+        Route::get('certificates/principal-signature', [CertificateSignatureController::class, 'showPrincipal'])->name('principal-signature.show');
+        Route::post('certificates/departments/{department}/hod-signature', [CertificateSignatureController::class, 'updateHod'])->name('templates.hod-signature');
         // Issued certificates: viewing follows the learners pages; revoke, reissue and reset are for admins (CertificatePolicy).
         Route::get('certificates', [CertificateController::class, 'index'])->name('certificates.index');
         Route::get('certificates/{certificate}', [CertificateController::class, 'show'])->whereNumber('certificate')->name('certificates.show');

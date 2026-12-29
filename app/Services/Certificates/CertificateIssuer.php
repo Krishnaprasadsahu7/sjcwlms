@@ -13,6 +13,7 @@ use App\Notifications\CertificateIssued;
 use App\Services\Quiz\LessonGates;
 use App\Support\Audit;
 use App\Support\Certificates\FieldValues;
+use App\Support\Certificates\PrincipalSignature;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -208,7 +209,7 @@ class CertificateIssuer
             'quiz_attempt_id' => $attempt->id,
             'number' => $number,
             'verify_code' => $code,
-            'data_snapshot' => $values + ['student_email' => (string) $e->user->email],
+            'data_snapshot' => $values + ['student_email' => (string) $e->user->email] + PrincipalSignature::snapshotFor($version),
             'pdf_path' => $path,
             'issued_at' => $now,
         ]);

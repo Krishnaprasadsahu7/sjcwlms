@@ -26,6 +26,58 @@
                 </div>
             </x-form-card>
         </div>
+        <div class="card card-body mt-6" id="principal-signature">
+            <h2 class="text-base font-semibold text-slate-900">Principal's signature</h2>
+            <p class="form-hint">Set once for the whole college. It prints wherever a certificate template has a "College Principal" signature, as the standard layout does at the bottom right. Each department adds its own Head of Department signature on its certificate templates page. Certificates already issued never change.</p>
+            @if ($principal_missing->isNotEmpty())
+                <div class="mt-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900" data-principal-missing>
+                    <p><strong>{{ $principal_missing->count() }} {{ Str::plural('department', $principal_missing->count()) }}</strong> {{ $principal_missing->count() === 1 ? 'has a default template' : 'have default templates' }} that {{ $principal_missing->count() === 1 ? 'does' : 'do' }} not print this signature: {{ $principal_missing->pluck('name')->implode(', ') }}.</p>
+                    <p class="mt-1">Open each template in the designer and set a signature to "College Principal (set in Settings)".</p>
+                </div>
+            @endif
+            <div class="mt-4 grid gap-6 sm:grid-cols-[12rem_1fr]">
+                <div>
+                    <div class="flex aspect-[3/1] items-center justify-center overflow-hidden rounded-lg bg-slate-50 ring-1 ring-slate-200">
+                        @if ($principal['url'])
+                            <img src="{{ $principal['url'] }}" alt="Current Principal's signature" class="h-full w-full object-contain p-2">
+                        @else
+                            <span class="text-xs text-slate-400">No signature yet</span>
+                        @endif
+                    </div>
+                    @if ($principal['url'])
+                        <form method="POST" action="{{ route('admin.settings.principal-signature.destroy') }}" class="mt-2" data-confirm="Remove the Principal's signature image? New certificates then print only the name and title.">
+                            @csrf
+                            @method('DELETE')
+                            <button type="submit" class="link-action text-sm">Remove image</button>
+                        </form>
+                    @endif
+                </div>
+                <form method="POST" action="{{ route('admin.settings.principal-signature.update') }}" enctype="multipart/form-data" class="space-y-4">
+                    @csrf
+                    <div>
+                        <label class="form-label" for="principal-signature-file">{{ $principal['url'] ? 'Replace the image' : 'Signature image' }}</label>
+                        <input id="principal-signature-file" type="file" name="signature" accept="image/png,image/jpeg,image/webp">
+                        <p class="form-hint">PNG, JPG or WebP, up to 2 MB. A PNG with a transparent background looks best.</p>
+                        @error('signature')<p class="mt-1 text-sm text-danger">{{ $message }}</p>@enderror
+                    </div>
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        <div>
+                            <label class="form-label" for="principal-name">Principal's name</label>
+                            <input id="principal-name" name="name" value="{{ old('name', $principal['name']) }}" maxlength="100" class="form-input" placeholder="e.g. Dr. A. Kumar">
+                            @error('name')<p class="mt-1 text-sm text-danger">{{ $message }}</p>@enderror
+                        </div>
+                        <div>
+                            <label class="form-label" for="principal-title">Title</label>
+                            <input id="principal-title" name="title" value="{{ old('title', $principal['title']) }}" maxlength="100" class="form-input" placeholder="Principal">
+                            @error('title')<p class="mt-1 text-sm text-danger">{{ $message }}</p>@enderror
+                        </div>
+                    </div>
+                    <div class="flex justify-end">
+                        <button type="submit" class="btn-primary">Save signature</button>
+                    </div>
+                </form>
+            </div>
+        </div>
         <div class="card card-body mt-6">
             <h2 class="text-base font-semibold text-slate-900">Email</h2>
             <dl class="mt-3 grid gap-3 text-sm sm:grid-cols-2">

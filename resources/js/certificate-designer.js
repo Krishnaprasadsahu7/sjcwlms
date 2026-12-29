@@ -18,6 +18,7 @@ const FAMILIES = {
 };
 const ASSET_TYPES = { image: ['image', 'logo'], signature: ['signature'] };
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+const HOD_TITLE = 'Head of Department';
 
 const round1 = (n) => Math.round(n * 10) / 10;
 const clamp = (n, lo, hi) => Math.min(Math.max(n, lo), Math.max(lo, hi));
@@ -44,6 +45,8 @@ export default function certificateDesigner(initial) {
         assets: initial.assets || [],
         versions: initial.versions || [],
         departmentId: initial.departmentId,
+        // The college-wide Principal's signature (Admin → Settings): { name, title, url|null }.
+        principal: initial.principal || { name: '', title: 'Principal', url: null },
         me: initial.me,
         limits: initial.limits,
         urls: initial.urls,
@@ -144,6 +147,34 @@ export default function certificateDesigner(initial) {
         assetsFor(type) {
             return this.assets.filter((a) => (ASSET_TYPES[type] || []).includes(a.type));
         },
+        // ---- Signatures: "department" (own image, name, title) or the college "principal" ----
+        isPrincipal(el) {
+            return !!el && el.type === 'signature' && el.source === 'principal';
+        },
+        sigUrl(el) {
+            return this.isPrincipal(el) ? this.principal.url : this.assetUrl(el.asset_id);
+        },
+        sigName(el) {
+            return this.isPrincipal(el) ? this.principal.name : el.name;
+        },
+        sigTitle(el) {
+            return this.isPrincipal(el) ? this.principal.title : el.title;
+        },
+        setSource(el, source) {
+            if (!el || el.type !== 'signature' || (el.source || 'department') === source) return;
+            if (source === 'principal') {
+                // The Principal element keeps no image, name or title of its own.
+                delete el.asset_id;
+                delete el.name;
+                delete el.title;
+                el.source = 'principal';
+            } else {
+                el.source = 'department';
+                el.asset_id = null;
+                el.name = '';
+                el.title = HOD_TITLE;
+            }
+        },
         fill(sentence) {
             return String(sentence || '').replace(/\{([a-z_]+)\}/g, (m, key) =>
                 this.fields.some((f) => f.key === key) && key in this.values ? this.values[key] : m);
@@ -161,7 +192,7 @@ export default function certificateDesigner(initial) {
                 case 'field': return this.fieldLabel(el.field);
                 case 'sentence': return cut((el.text || '').replace(/\s+/g, ' ').trim() || 'Empty sentence');
                 case 'image': return cut(this.asset(el.asset_id)?.type === 'logo' ? 'Logo' : this.asset(el.asset_id)?.original_name || 'Image (none chosen)');
-                case 'signature': return cut(el.name || el.title || 'Signature');
+                case 'signature': return this.isPrincipal(el) ? 'Principal (college)' : cut(el.name || el.title || 'Signature');
                 case 'qr': return 'QR code';
                 default: return el.type;
             }
@@ -233,7 +264,7 @@ export default function certificateDesigner(initial) {
                 field: [150, 16, { font: 'serif', size: 24 }, { field: 'student_name' }],
                 sentence: [200, 24, { font: 'serif', size: 14 }, { text: 'This is to certify that {student_name} has completed {course_title}.' }],
                 image: [40, 40, {}, { asset_id: null }],
-                signature: [60, 30, { size: 11 }, { asset_id: null, name: 'Full name', title: 'Designation' }],
+                signature: [60, 30, { size: 11 }, { source: 'department', asset_id: null, name: 'Full name', title: 'Designation' }],
                 qr: [27, 27, {}, {}],
             };
             const [w, h, style, extra] = presets[type];

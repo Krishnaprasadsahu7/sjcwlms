@@ -5,6 +5,7 @@ namespace App\Services\Certificates;
 use App\Models\Certificate;
 use App\Models\CertificateTemplateVersion;
 use App\Models\TemplateAsset;
+use App\Support\Certificates\PrincipalSignature;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -49,6 +50,49 @@ class CertificateThumbnail
         return $this->assetCache[$version->id] = $urls;
     }
 
+    /**
+     * assetUrls() of the certificate's version plus, under 'principal', the Principal's
+     * signature the certificate was issued with (data_snapshot). A certificate issued before
+     * the snapshot existed falls back to the current Principal.
+     *
+     * @return array<int|string, string>
+     */
+    public function certificateAssetUrls(Certificate $certificate): array
+    {
+        $version = $certificate->templateVersion;
+        if ($version === null) {
+            return [];
+        }
+        $urls = $this->assetUrls($version);
+        if (PrincipalSignature::usedBy($version->elements ?? [])) {
+            $snapshot = $certificate->data_snapshot ?? [];
+            $bytes = array_key_exists('principal_signature_path', $snapshot)
+                ? PrincipalSignature::bytesAt((string) $snapshot['principal_signature_path'])
+                : PrincipalSignature::bytes();
+            if ($bytes !== null) {
+                $urls['principal'] = 'data:image/png;base64,'.base64_encode($bytes);
+            }
+        }
+
+        return $urls;
+    }
+
+    /**
+     * The Principal's name and title as issued (data_snapshot), or null for a certificate
+     * issued before the snapshot existed (the canvas then shows the current Principal).
+     *
+     * @return array{name: string, title: string}|null
+     */
+    public function principal(Certificate $certificate): ?array
+    {
+        $snapshot = $certificate->data_snapshot ?? [];
+        if (! array_key_exists('principal_name', $snapshot)) {
+            return null;
+        }
+
+        return ['name' => (string) $snapshot['principal_name'], 'title' => (string) ($snapshot['principal_title'] ?? '')];
+    }
+
     /** The real verification QR code as a PNG data URI. */
     public function qrUrl(Certificate $certificate): string
     {
@@ -81,8 +125,11 @@ class CertificateThumbnail
      */
     public function values(Certificate $certificate): array
     {
+        // The Principal snapshot is read through principal() and certificateAssetUrls(), never shown as a value.
+        $values = array_diff_key($certificate->data_snapshot ?? [], array_flip(PrincipalSignature::SNAPSHOT_KEYS));
+
         return array_replace(
-            array_map(fn ($v) => (string) $v, $certificate->data_snapshot ?? []),
+            array_map(fn ($v) => (string) $v, $values),
             ['certificate_number' => $certificate->number],
         );
     }

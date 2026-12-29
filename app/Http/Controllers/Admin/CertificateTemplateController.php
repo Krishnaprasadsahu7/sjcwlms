@@ -12,11 +12,13 @@ use App\Support\Audit;
 use App\Support\Certificates\DefaultLayout;
 use App\Support\Certificates\FieldValues;
 use App\Support\Certificates\PageSize;
+use App\Support\Certificates\PrincipalSignature;
 use App\Support\Certificates\TemplateElements;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
@@ -48,7 +50,33 @@ class CertificateTemplateController extends Controller
                 ->get();
         }
 
-        return view('admin.certificates.templates.index', compact('department', 'departments', 'templates'));
+        $signatures = $department ? $this->signatureCard($department, $templates) : null;
+
+        return view('admin.certificates.templates.index', compact('department', 'departments', 'templates', 'signatures'));
+    }
+
+    /**
+     * The "Signatures on certificates" card: the default template's HoD signature (image URL
+     * and name) and the college-wide Principal's, read only.
+     *
+     * @param  Collection<int, CertificateTemplate>  $templates
+     * @return array{template: CertificateTemplate|null, has_hod: bool, uses_principal: bool, archived: bool, hod_name: string, hod_url: string|null, principal: array{name: string, title: string, url: string|null}}
+     */
+    private function signatureCard(Department $department, Collection $templates): array
+    {
+        $template = $templates->firstWhere('id', $department->default_template_id);
+        $elements = $template?->latestVersion?->elements ?? [];
+        $hod = ($i = CertificateSignatureController::hodIndexes($elements)[0] ?? null) === null ? null : $elements[$i];
+
+        return [
+            'template' => $template,
+            'has_hod' => $hod !== null,
+            'uses_principal' => PrincipalSignature::usedBy($elements),
+            'archived' => (bool) $template?->is_archived,
+            'hod_name' => (string) ($hod['name'] ?? ''),
+            'hod_url' => isset($hod['asset_id']) ? route('admin.template-assets.show', (int) $hod['asset_id']) : null,
+            'principal' => PrincipalSignature::forPage(),
+        ];
     }
 
     /** Create a template with version 1 in the default layout. */
@@ -126,6 +154,7 @@ class CertificateTemplateController extends Controller
             'assets' => $assets,
             'versions' => $versions,
             'departmentId' => $template->department_id,
+            'principal' => PrincipalSignature::forPage(),
             'me' => $request->user()->name,
             'limits' => [
                 'elements' => TemplateElements::MAX_ELEMENTS,

@@ -2,7 +2,9 @@
     A static, scaled HTML render of a certificate layout that mirrors CertificateRenderer:
     boxes in mm from the top-left, text anchored at the top of its box and shrunk to fit
     (resources/js/certificate-fit.js), rotation 90 turning the content clockwise inside the
-    box, signatures as an image in the top 60% with name and title lines below.
+    box, signatures as an image in the top 60% with name and title lines below (a "principal"
+    signature uses the college-wide Principal from Settings, or :principal (name, title) and
+    asset-urls key 'principal' for an issued certificate's snapshot).
 
     Pass either :version (a CertificateTemplateVersion) or page-size / orientation /
     background-url / elements. asset-urls maps asset id → URL; when it is not given, staff
@@ -18,13 +20,16 @@
     'values' => [],
     'assetUrls' => null,
     'qrUrl' => null,
+    'principal' => null,
 ])
 @php
     use App\Support\Certificates\FieldValues;
     use App\Support\Certificates\PageSize;
+    use App\Support\Certificates\PrincipalSignature;
     use App\Support\Certificates\TemplateElements;
 
     $backgroundId = null;
+    $principal = is_array($principal) ? $principal : null;
     if ($version) {
         $pageSize = $version->page_size;
         $orientation = $version->orientation;
@@ -97,6 +102,13 @@
                 default => null,
             };
             $src = in_array($type, ['image', 'signature'], true) ? $assetUrl($el['asset_id'] ?? null) : null;
+            if ($type === 'signature' && ($el['source'] ?? null) === TemplateElements::SOURCE_PRINCIPAL) {
+                // The college-wide Principal (Settings), as the PDF draws it.
+                // An issued certificate passes the name and title it was issued with.
+                $principal ??= PrincipalSignature::get();
+                $el = array_replace($el, ['name' => $principal['name'], 'title' => $principal['title']]);
+                $src = is_array($assetUrls) ? ($assetUrls['principal'] ?? null) : PrincipalSignature::url();
+            }
         @endphp
         <div class="absolute" style="left: {{ $pct($x, $pageW) }}; top: {{ $pct($y, $pageH) }}; width: {{ $pct($w, $pageW) }}; height: {{ $pct($h, $pageH) }};">
             <div class="absolute overflow-hidden" style="{{ $inner }}">

@@ -254,16 +254,16 @@
 
                                         <template x-if="el.type === 'signature'">
                                             <div class="absolute inset-0">
-                                                <template x-if="assetUrl(el.asset_id)">
-                                                    <img :src="assetUrl(el.asset_id)" alt="" draggable="false" class="absolute inset-x-0 top-0 h-[60%] w-full object-contain">
+                                                <template x-if="sigUrl(el)">
+                                                    <img :src="sigUrl(el)" alt="" draggable="false" class="absolute inset-x-0 top-0 h-[60%] w-full object-contain">
                                                 </template>
-                                                <template x-if="!assetUrl(el.asset_id)">
+                                                <template x-if="!sigUrl(el)">
                                                     <div class="absolute inset-x-[15%] top-0 h-[60%] border-b border-dashed border-slate-300"></div>
                                                 </template>
                                                 <div class="absolute inset-x-0 bottom-0 h-[40%] overflow-hidden">
                                                     <div data-fit x-effect="refit(el, $el)" style="overflow-wrap: anywhere;">
-                                                        <div x-show="el.name" :style="textStyle(el.style, 1, 'center')" x-text="el.name"></div>
-                                                        <div x-show="el.title" :style="textStyle(el.style, 0.85, 'center', false)" x-text="el.title"></div>
+                                                        <div x-show="sigName(el)" :style="textStyle(el.style, 1, 'center')" x-text="sigName(el)"></div>
+                                                        <div x-show="sigTitle(el)" :style="textStyle(el.style, 0.85, 'center', false)" x-text="sigTitle(el)"></div>
                                                     </div>
                                                 </div>
                                             </div>
@@ -361,7 +361,30 @@
                                     </div>
                                 </template>
 
-                                <template x-if="selected.type === 'image' || selected.type === 'signature'">
+                                <template x-if="selected.type === 'signature'">
+                                    <div>
+                                        <span class="form-label">Signature of</span>
+                                        <div class="mt-1.5 grid gap-1 rounded-lg bg-slate-100 p-1" role="group" aria-label="Signature of">
+                                            <button type="button" class="{{ $segment }} justify-start" :class="!isPrincipal(selected) ? '{{ $segOn }}' : '{{ $segOff }}'"
+                                                    :aria-pressed="!isPrincipal(selected)" @click="setSource(selected, 'department')">This department (HoD)</button>
+                                            <button type="button" class="{{ $segment }} justify-start" :class="isPrincipal(selected) ? '{{ $segOn }}' : '{{ $segOff }}'"
+                                                    :aria-pressed="isPrincipal(selected)" @click="setSource(selected, 'principal')">College Principal (set in Settings)</button>
+                                        </div>
+                                    </div>
+                                </template>
+
+                                <template x-if="selected.type === 'signature' && isPrincipal(selected)">
+                                    <div class="space-y-2 rounded-lg bg-slate-50 p-3 text-sm ring-1 ring-slate-200">
+                                        <template x-if="principal.url">
+                                            <img :src="principal.url" alt="The Principal's signature" class="h-12 w-full object-contain">
+                                        </template>
+                                        <p><span class="font-medium text-slate-900" x-text="principal.name || 'Name not set'"></span><br><span class="text-slate-500" x-text="principal.title"></span></p>
+                                        <p x-show="!principal.url" class="form-hint">Upload the Principal's signature in Settings (super admin). Until then certificates print the name and title only.</p>
+                                        <p x-show="principal.url" class="form-hint">The same for every department. Changed only in Settings by the super admin.</p>
+                                    </div>
+                                </template>
+
+                                <template x-if="selected.type === 'image' || (selected.type === 'signature' && !isPrincipal(selected))">
                                     <div class="space-y-3">
                                         <div>
                                             <div class="flex items-center justify-between">
