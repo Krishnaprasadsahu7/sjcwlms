@@ -103,6 +103,8 @@ function matrixObjectRoutes(): array
         ['admin.templates.unarchive', 'POST', ['template' => 'template'], 'admin', [], ['template']],
         ['admin.templates.default', 'POST', ['template' => 'template'], 'admin', [], ['template']],
         ['admin.template-assets.show', 'GET', ['asset' => 'asset'], 'admin', [], []],
+        // Quick HoD signature card: a new version of the department's default template.
+        ['admin.templates.hod-signature', 'POST', ['department' => 'dept'], 'admin', ['hod_name' => 'Dr Matrix'], ['dept', 'template']],
         ['admin.grade-bands.edit', 'GET', ['department' => 'dept'], 'admin', [], []],
         ['admin.grade-bands.update', 'PUT', ['department' => 'dept'], 'admin', ['bands' => []], ['dept']],
 
@@ -146,6 +148,8 @@ function matrixPlainRoutes(): array
         ['admin.templates.store', 'POST', $admins, []],
         ['admin.template-assets.store', 'POST', $admins, []],
         ['admin.template-assets.logo', 'POST', $admins, []],
+        // The college-wide Principal signature: seen by everyone who designs certificates, set by the super admin only.
+        ['admin.principal-signature.show', 'GET', $admins, []],
         ['admin.staff.index', 'GET', $admins, []],
         ['admin.staff.create', 'GET', $admins, []],
         ['admin.staff.store', 'POST', $admins, []],
@@ -160,6 +164,9 @@ function matrixPlainRoutes(): array
         ['admin.settings.update', 'PUT', $super, []],
         ['admin.settings.test-email', 'POST', $super, ['email' => 'someone@example.test']],
         ['admin.settings.retry-failed-emails', 'POST', $super, []],
+        ['admin.settings.principal-signature.update', 'POST', $super, ['name' => 'Dr Matrix']],
+        // Last of the Principal rows: an allowed remove deletes the file, which the savepoint does not bring back.
+        ['admin.settings.principal-signature.destroy', 'DELETE', $super, []],
         ['admin.appearance.edit', 'GET', $super, []],
         ['admin.appearance.update', 'PUT', $super, []],
         ['admin.appearance.publish', 'POST', $super, []],

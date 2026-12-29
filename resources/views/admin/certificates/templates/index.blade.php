@@ -35,6 +35,10 @@
 
         @include('admin.certificates._tabs', ['active' => 'templates'])
 
+        @if ($department && $signatures)
+            @include('admin.certificates.templates._signatures', ['department' => $department, 'signatures' => $signatures, 'isSuper' => $isSuper])
+        @endif
+
         @if (! $department)
             <div class="card">
                 <x-empty-state icon="building" title="No departments yet" text="Create a department first, then design its certificates." />

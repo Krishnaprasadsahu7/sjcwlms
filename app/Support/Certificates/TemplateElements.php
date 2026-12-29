@@ -74,6 +74,14 @@ final class TemplateElements
         'align' => 'center',
     ];
 
+    /** Where a signature's image, name and title come from. */
+    public const SOURCE_DEPARTMENT = 'department';
+
+    /** The college-wide Principal's signature (App\Support\Certificates\PrincipalSignature). */
+    public const SOURCE_PRINCIPAL = 'principal';
+
+    public const SIGNATURE_SOURCES = [self::SOURCE_DEPARTMENT, self::SOURCE_PRINCIPAL];
+
     /** Asset types each element type may reference. */
     public const ASSET_TYPES = [
         'image' => ['image', 'logo'],
@@ -207,6 +215,19 @@ final class TemplateElements
 
                 case 'image':
                 case 'signature':
+                    if ($type === 'signature') {
+                        $source = $el['source'] ?? self::SOURCE_DEPARTMENT;
+                        if (! is_string($source) || ! in_array($source, self::SIGNATURE_SOURCES, true)) {
+                            $err('source', 'the signature source must be department (this department\'s HoD) or principal (the college Principal).');
+                            $source = self::SOURCE_DEPARTMENT;
+                        }
+                        $normal['source'] = $source;
+                        if ($source === self::SOURCE_PRINCIPAL) {
+                            // Image, name and title come from the college-wide setting at render time.
+                            break;
+                        }
+                    }
+
                     $assetId = $el['asset_id'] ?? null;
                     if ($assetId === null || $assetId === '') {
                         if ($type === 'image') {

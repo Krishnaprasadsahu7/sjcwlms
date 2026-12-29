@@ -13,6 +13,8 @@ use App\Models\Question;
 use App\Models\QuizAttempt;
 use App\Models\TemplateAsset;
 use App\Models\User;
+use App\Support\Certificates\PrincipalSignature;
+use App\Support\Settings;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
@@ -158,6 +160,10 @@ final class MatrixWorld
             'template_version_id' => $w->templateA->latestVersion->id,
         ]);
         Storage::disk('local')->put($w->certificateA2->pdf_path, '%PDF-1.4 certificate A2');
+
+        // The college-wide Principal signature, so its image route has something to serve.
+        Storage::disk('local')->put('principal-signature/matrix.png', (string) base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='));
+        Settings::set(PrincipalSignature::KEY, ['path' => 'principal-signature/matrix.png', 'name' => 'Dr Principal', 'title' => 'Principal']);
 
         $w->appearanceVersion = AppearanceVersion::create(['data' => [], 'published_by' => $w->superAdmin->id]);
         AppearanceVersion::create(['data' => [], 'published_by' => $w->superAdmin->id]);

@@ -6,6 +6,7 @@ use App\Models\CertificateTemplateVersion;
 use App\Models\TemplateAsset;
 use App\Support\Certificates\FieldValues;
 use App\Support\Certificates\PageSize;
+use App\Support\Certificates\PrincipalSignature;
 use App\Support\Certificates\TemplateElements;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
@@ -186,7 +187,8 @@ class CertificateRenderer
 
     /**
      * The signature image fills the top 60% of the box; the name and then the title are
-     * centred lines below. Without an asset only the two lines are drawn.
+     * centred lines below. Without an asset only the two lines are drawn. A "principal"
+     * signature takes its image, name and title from the college-wide setting.
      *
      * @param  array<int, TemplateAsset>  $assets
      * @param  array<string, mixed>  $el
@@ -194,9 +196,17 @@ class CertificateRenderer
      */
     private function signatureDrawer(Mpdf $mpdf, array $assets, array $el, array $style, CertificateTemplateVersion $version): callable
     {
-        $key = isset($el['asset_id'])
-            ? $this->imageVar($mpdf, $assets, (int) $el['asset_id'], $version, (string) ($el['id'] ?? ''))
-            : null;
+        if (($el['source'] ?? TemplateElements::SOURCE_DEPARTMENT) === TemplateElements::SOURCE_PRINCIPAL) {
+            // The college-wide Principal: the element's own name, title and asset are ignored.
+            $principal = PrincipalSignature::get();
+            $el = array_replace($el, ['name' => $principal['name'], 'title' => $principal['title']]);
+            unset($el['asset_id']);
+            $key = $this->principalVar($mpdf, $version, (string) ($el['id'] ?? ''));
+        } else {
+            $key = isset($el['asset_id'])
+                ? $this->imageVar($mpdf, $assets, (int) $el['asset_id'], $version, (string) ($el['id'] ?? ''))
+                : null;
+        }
 
         $lines = [];
         if (($el['name'] ?? '') !== '') {
@@ -269,6 +279,31 @@ class CertificateRenderer
         return $key;
     }
 
+    /** Register the Principal's signature image (Settings) as an image var, or null when none is set. */
+    private function principalVar(Mpdf $mpdf, CertificateTemplateVersion $version, string $elementId): ?string
+    {
+        $key = 'principal_signature';
+        if (isset($mpdf->imageVars[$key])) {
+            return $key;
+        }
+        if (PrincipalSignature::get()['path'] === null) {
+            return null; // not set yet: the name and title lines only
+        }
+
+        $bytes = PrincipalSignature::bytes();
+        if ($bytes === null || getimagesizefromstring($bytes) === false) {
+            Log::warning('The Principal signature could not be drawn; skipping it.', [
+                'template_version_id' => $version->id,
+                'element_id' => $elementId,
+            ]);
+
+            return null;
+        }
+        $mpdf->imageVars[$key] = $bytes;
+
+        return $key;
+    }
+
     /**
      * The background and element assets of the version, keyed by id.
      *
@@ -276,7 +311,9 @@ class CertificateRenderer
      */
     private function loadAssets(CertificateTemplateVersion $version): array
     {
-        $ids = collect($version->elements ?? [])->pluck('asset_id')
+        $ids = collect($version->elements ?? [])
+            ->reject(fn ($el) => is_array($el) && ($el['source'] ?? null) === TemplateElements::SOURCE_PRINCIPAL)
+            ->pluck('asset_id')
             ->push($version->background_asset_id)
             ->filter()->map(fn ($id) => (int) $id)->unique()->values();
 

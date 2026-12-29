@@ -5,6 +5,8 @@ namespace App\Services\Certificates;
 use App\Models\Certificate;
 use App\Models\CertificateTemplateVersion;
 use App\Models\TemplateAsset;
+use App\Support\Certificates\PrincipalSignature;
+use App\Support\Certificates\TemplateElements;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -14,14 +16,16 @@ use Illuminate\Support\Facades\Storage;
  */
 class CertificateThumbnail
 {
-    /** @var array<int, array<int, string>> data URIs per template version id */
+    /** @var array<int, array<int|string, string>> data URIs per template version id */
     private array $assetCache = [];
 
     /**
-     * The version's background and image/signature assets as PNG data URIs, keyed by asset id.
-     * Missing files are left out (the canvas then draws nothing for them).
+     * The version's background and image/signature assets as PNG data URIs, keyed by asset id,
+     * plus 'principal' for the college-wide Principal signature when the version uses it (the
+     * current one: the stored PDF keeps the one it was issued with). Missing files are left out
+     * (the canvas then draws nothing for them).
      *
-     * @return array<int, string>
+     * @return array<int|string, string>
      */
     public function assetUrls(CertificateTemplateVersion $version): array
     {
@@ -44,6 +48,12 @@ class CertificateThumbnail
                     $urls[$asset->id] = 'data:image/png;base64,'.base64_encode((string) $disk->get($asset->path));
                 }
             }
+        }
+
+        $principal = collect($version->elements ?? [])->contains(fn ($el) => is_array($el)
+            && ($el['type'] ?? null) === 'signature' && ($el['source'] ?? null) === TemplateElements::SOURCE_PRINCIPAL);
+        if ($principal && ($uri = PrincipalSignature::dataUri()) !== null) {
+            $urls['principal'] = $uri;
         }
 
         return $this->assetCache[$version->id] = $urls;
