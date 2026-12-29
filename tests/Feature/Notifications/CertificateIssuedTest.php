@@ -120,3 +120,14 @@ it('drops queued notifications whose models were deleted', function () {
         expect((new ReflectionClass($class))->getDefaultProperties()['deleteWhenMissingModels'] ?? false)->toBeTrue();
     }
 });
+
+it('leaves the score line out of the email when the certificate has no score, and shows what there is', function () {
+    $cert = Certificate::factory()->withoutQuizAttempt()->create(['user_id' => $this->student->id, 'course_id' => $this->course->id]);
+    $lines = fn (array $snapshot) => (new CertificateIssued(tap($cert)->forceFill(['data_snapshot' => $snapshot + $cert->data_snapshot])))
+        ->toMail($this->student)->introLines;
+
+    expect(collect($lines(['score_marks' => '', 'score_percent' => '']))->filter(fn ($l) => str_contains($l, 'Score'))->all())->toBe([])
+        ->and($lines(['score_marks' => '18 out of 20', 'score_percent' => '90%']))->toContain('Score: 18 out of 20 (90%)')
+        ->and($lines(['score_marks' => '18 out of 20', 'score_percent' => '']))->toContain('Score: 18 out of 20')
+        ->and($lines(['score_marks' => '', 'score_percent' => '90%']))->toContain('Score: 90%');
+});

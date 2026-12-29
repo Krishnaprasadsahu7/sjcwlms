@@ -33,10 +33,22 @@ class CertificateIssued extends Notification implements ShouldQueue
         $snapshot = $this->certificate->data_snapshot ?? [];
         $course = $snapshot['course_title'] ?? '';
 
-        return (new MailMessage)
+        $marks = trim((string) ($snapshot['score_marks'] ?? ''));
+        $percent = trim((string) ($snapshot['score_percent'] ?? ''));
+        // A course completed without any quiz has no score: no line rather than "Score:  ()".
+        $score = match (true) {
+            $marks !== '' && $percent !== '' => $marks.' ('.$percent.')',
+            default => $marks.$percent,
+        };
+
+        $mail = (new MailMessage)
             ->subject('Your certificate for '.$course.($this->reissued ? ' has been reissued' : ''))
-            ->line('Certificate number: '.$this->certificate->number)
-            ->line('Score: '.($snapshot['score_marks'] ?? '').' ('.($snapshot['score_percent'] ?? '').')')
+            ->line('Certificate number: '.$this->certificate->number);
+        if ($score !== '') {
+            $mail->line('Score: '.$score);
+        }
+
+        return $mail
             ->action(
                 $current->isRevoked() ? 'My certificates' : 'Download certificate',
                 $current->isRevoked() ? route('student.certificates.index') : route('student.certificates.download', $this->certificate)
