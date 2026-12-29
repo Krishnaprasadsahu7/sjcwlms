@@ -18,6 +18,11 @@
         <div class="flex flex-wrap items-center gap-2">
             <span class="badge-orange">{{ $course->department->name }}</span>
             <span class="badge-primary">{{ $total }} {{ \Illuminate\Support\Str::plural('lesson', $total) }}</span>
+            @if ($course->hasEnded())
+                <span class="badge-neutral">Closed</span>
+            @elseif (! $course->hasStarted())
+                <span class="badge-neutral">Starts {{ $course->starts_on->format('d M Y') }}</span>
+            @endif
         </div>
         <a href="{{ route('student.courses.show', $course) }}" class="mt-3 font-display text-lg font-semibold text-ink hover:text-primary">{{ $course->title }}</a>
 
@@ -31,7 +36,7 @@
         <div class="mt-auto pt-4">
             @if ($enrollment)
                 <a href="{{ route('student.courses.show', $course) }}" class="btn-primary btn-sm">Continue</a>
-            @else
+            @elseif (! $course->hasEnded())
                 <form method="POST" action="{{ route('student.courses.enroll', $course) }}">
                     @csrf
                     <button type="submit" class="btn-orange btn-sm">Enrol</button>

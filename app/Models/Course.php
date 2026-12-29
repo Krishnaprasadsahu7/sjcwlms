@@ -191,7 +191,19 @@ class Course extends Model
     /** Students may enrol before the start date, but not after the end date. */
     public function isOpenForEnrolment(): bool
     {
-        return $this->status === CourseStatus::Published && $this->department->active && ! $this->hasEnded();
+        return $this->isListed() && ! $this->hasEnded();
+    }
+
+    /** Whether students can see the course at all: published, in an active department. Ended courses stay listed. */
+    public function isListed(): bool
+    {
+        return $this->status === CourseStatus::Published && $this->department->active;
+    }
+
+    /** What a student is told instead of being offered enrolment, once the course has an end date behind it. */
+    public function enrolmentClosedMessage(): string
+    {
+        return "Enrolment for this course closed on {$this->ends_on?->format('d M Y')}.";
     }
 
     public function scopeCatalogue(Builder $query): Builder
