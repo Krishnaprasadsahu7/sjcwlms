@@ -22,6 +22,7 @@ class Certificate extends Model
         'course_id',
         'department_id',
         'template_version_id',
+        'enrollment_id',
         'quiz_attempt_id',
         'number',
         'verify_code',
@@ -62,6 +63,12 @@ class Certificate extends Model
         return $this->belongsTo(CertificateTemplateVersion::class, 'template_version_id');
     }
 
+    public function enrollment(): BelongsTo
+    {
+        return $this->belongsTo(Enrollment::class);
+    }
+
+    /** The passing final quiz attempt of record; null when the course was completed without a final quiz. */
     public function quizAttempt(): BelongsTo
     {
         return $this->belongsTo(QuizAttempt::class);

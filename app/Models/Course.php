@@ -38,6 +38,11 @@ class Course extends Model
         'show_answers',
     ];
 
+    /** A new course needs its final quiz, as the column's default says, before it is first saved too. */
+    protected $attributes = [
+        'final_quiz_required' => true,
+    ];
+
     protected static function booted(): void
     {
         static::creating(function (Course $course) {
@@ -66,6 +71,7 @@ class Course extends Model
             'watch_percent' => 'integer',
             'pass_percent' => 'integer',
             'shuffle' => 'boolean',
+            'final_quiz_required' => 'boolean',
             'show_answers' => ShowAnswers::class,
         ];
     }
@@ -112,6 +118,15 @@ class Course extends Model
         $default = $this->department->defaultTemplate;
 
         return $default !== null && ! $default->is_archived ? $default : null;
+    }
+
+    /**
+     * Whether students must pass the final (course) quiz to complete the course. When not, the
+     * lessons (and the lesson quizzes the certificate needs) complete it. Set by department admins.
+     */
+    public function requiresFinalQuiz(): bool
+    {
+        return $this->final_quiz_required !== false;
     }
 
     public function passPercent(): int

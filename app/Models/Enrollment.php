@@ -9,9 +9,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Database\Eloquent\Relations\HasOne;
-use Illuminate\Database\Eloquent\Relations\HasOneThrough;
 use Illuminate\Support\Facades\DB;
 
 class Enrollment extends Model
@@ -94,21 +92,16 @@ class Enrollment extends Model
         );
     }
 
-    /**
-     * The user's certificates for this course. Every certificate points at one of the
-     * enrolment's quiz attempts, so they are reached through the attempts.
-     */
-    public function certificates(): HasManyThrough
+    /** The user's certificates for this course, with or without a final quiz attempt. */
+    public function certificates(): HasMany
     {
-        return $this->hasManyThrough(Certificate::class, QuizAttempt::class, 'enrollment_id', 'quiz_attempt_id');
+        return $this->hasMany(Certificate::class);
     }
 
     /** The non-revoked certificate, if any (at most one exists per user and course). */
-    public function activeCertificate(): HasOneThrough
+    public function activeCertificate(): HasOne
     {
-        return $this->hasOneThrough(Certificate::class, QuizAttempt::class, 'enrollment_id', 'quiz_attempt_id')
-            ->whereNull('certificates.revoked_at')
-            ->latest('certificates.id');
+        return $this->hasOne(Certificate::class)->whereNull('certificates.revoked_at')->latest('certificates.id');
     }
 
     public function progressFor(Lesson $lesson): ?LessonProgress

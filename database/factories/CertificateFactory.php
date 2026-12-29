@@ -28,6 +28,9 @@ class CertificateFactory extends Factory
             'template_version_id' => fn (array $a) => CertificateTemplate::factory()->withVersion()
                 ->create(['department_id' => $a['department_id']])->latestVersion->id,
             'quiz_attempt_id' => fn (array $a) => $this->passingAttempt($a['user_id'], $a['course_id'])->id,
+            'enrollment_id' => fn (array $a) => $a['quiz_attempt_id'] !== null
+                ? QuizAttempt::findOrFail($a['quiz_attempt_id'])->enrollment_id
+                : $this->enrollment($a['user_id'], $a['course_id'])->id,
             'number' => 'TEST-2026-'.str_pad((string) fake()->unique()->numberBetween(1, 999999), 6, '0', STR_PAD_LEFT),
             'verify_code' => Str::random(12),
             'data_snapshot' => fn (array $a) => $this->snapshot($a),
@@ -41,13 +44,25 @@ class CertificateFactory extends Factory
         return $this->state(fn () => ['revoked_at' => now(), 'revoke_reason' => $reason]);
     }
 
-    /** The enrolment's first passing attempt, creating the enrolment and a passing attempt when missing. */
-    private function passingAttempt(int $userId, int $courseId): QuizAttempt
+    /** A certificate of a course completed without a final quiz: no quiz attempt, no score. */
+    public function withoutQuizAttempt(): static
     {
-        $enrollment = Enrollment::firstOrCreate(
+        return $this->state(fn () => ['quiz_attempt_id' => null]);
+    }
+
+    /** The user's enrolment in the course, created passed when missing. */
+    private function enrollment(int $userId, int $courseId): Enrollment
+    {
+        return Enrollment::firstOrCreate(
             ['user_id' => $userId, 'course_id' => $courseId],
             ['enrolled_at' => now()->subDays(2), 'completed_lessons_at' => now()->subDay(), 'passed_at' => now()],
         );
+    }
+
+    /** The enrolment's first passing attempt, creating the enrolment and a passing attempt when missing. */
+    private function passingAttempt(int $userId, int $courseId): QuizAttempt
+    {
+        $enrollment = $this->enrollment($userId, $courseId);
 
         return $enrollment->firstPassingAttempt() ?? QuizAttempt::factory()->for($enrollment)->create([
             'started_at' => now()->subMinutes(20),
@@ -69,7 +84,7 @@ class CertificateFactory extends Factory
     {
         $user = User::with('department')->findOrFail($a['user_id']);
         $course = Course::with('department')->findOrFail($a['course_id']);
-        $attempt = QuizAttempt::findOrFail($a['quiz_attempt_id']);
+        $attempt = $a['quiz_attempt_id'] !== null ? QuizAttempt::findOrFail($a['quiz_attempt_id']) : null;
         $date = fn ($d) => $d->format('j F Y');
 
         return [
@@ -78,11 +93,11 @@ class CertificateFactory extends Factory
             'student_department' => (string) $user->department?->name,
             'course_title' => $course->title,
             'course_department' => $course->department->name,
-            'score_marks' => $attempt->marks_obtained.'/'.$attempt->marks_total,
-            'score_percent' => $attempt->percent.'%',
+            'score_marks' => $attempt ? $attempt->marks_obtained.'/'.$attempt->marks_total : '',
+            'score_percent' => $attempt ? $attempt->percent.'%' : '',
             'grade' => '',
             'issue_date' => $date(now()),
-            'completion_date' => $date($attempt->submitted_at),
+            'completion_date' => $date($attempt?->submitted_at ?? now()),
             'certificate_number' => $a['number'],
             'course_duration' => '1 h 30 min',
             'student_email' => $user->email,
