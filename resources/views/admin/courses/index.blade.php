@@ -25,7 +25,7 @@
 
         <div class="table-wrap">
             <table class="data-table">
-                <thead><tr><th>Course</th><th>Department</th><th>Lessons</th><th>Status</th><th class="text-right">Actions</th></tr></thead>
+                <thead><tr><th>Course</th><th>Department</th><th>Lessons</th><th>Dates</th><th>Status</th><th class="text-right">Actions</th></tr></thead>
                 <tbody>
                 @forelse ($courses as $course)
                     <tr>
@@ -41,6 +41,7 @@
                         </td>
                         <td>{{ $course->department->name }}</td>
                         <td>{{ $course->lessons_count }}</td>
+                        <td class="whitespace-nowrap">@include('admin.courses._dates')</td>
                         <td><x-status-badge :status="$course->status" /></td>
                         <td>
                             <div class="flex items-center justify-end gap-4">
@@ -50,7 +51,7 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="5"><x-empty-state icon="book" title="No courses yet" text="Courses you create or are assigned to will appear here." /></td></tr>
+                    <tr><td colspan="6"><x-empty-state icon="book" title="No courses yet" text="Courses you create or are assigned to will appear here." /></td></tr>
                 @endforelse
                 </tbody>
             </table>

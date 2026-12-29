@@ -92,7 +92,7 @@ it('uses the media route in the course card and admin lists', function () {
 it('serves a cover uploaded through the course form', function () {
     $d = Department::factory()->create();
     $admin = User::factory()->deptAdmin($d)->create();
-    $this->actingAs($admin)->post(route('admin.courses.store'), ['title' => 'T', 'cover' => UploadedFile::fake()->image('c.png', 800, 450)])->assertRedirect();
+    $this->actingAs($admin)->post(route('admin.courses.store'), ['title' => 'T', 'cover' => UploadedFile::fake()->image('c.png', 800, 450), 'starts_on' => '2026-01-01', 'ends_on' => '2030-12-31'])->assertRedirect();
 
     $this->get(PublicMedia::url(Course::firstWhere('title', 'T')->cover_path))->assertOk()->assertHeader('Content-Type', 'image/webp');
 });

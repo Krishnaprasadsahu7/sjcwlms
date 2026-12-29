@@ -3,6 +3,7 @@
     <div class="max-w-3xl space-y-6">
         <x-page-header :title="$course->title" :subtitle="$course->department->name">
             <x-slot name="actions">
+                @include('admin.courses._dates')
                 <x-status-badge :status="$course->status" />
                 <a href="{{ route('admin.courses.learners', $course) }}" class="btn-secondary btn-sm"><x-icon name="chart" class="h-4 w-4" /> Learners</a>
                 <a href="{{ route('admin.courses.quiz.edit', $course) }}" class="btn-secondary btn-sm"><x-icon name="clipboard" class="h-4 w-4" /> Quiz <span class="badge-neutral !px-1.5 !py-0">{{ $course->questions_count }}</span><span class="sr-only">{{ \Illuminate\Support\Str::plural('question', $course->questions_count) }}</span></a>

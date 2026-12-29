@@ -45,7 +45,7 @@ function matrixObjectRoutes(): array
 {
     $reason = ['reason' => 'Issued in error by mistake'];
     $lesson = ['title' => 'Edited lesson', 'notes_text' => 'x'];
-    $course = ['title' => 'Edited course', 'description' => 'd'];
+    $course = ['title' => 'Edited course', 'description' => 'd', 'starts_on' => '2026-01-01', 'ends_on' => '2030-12-31'];
 
     return [
         // Courses: CoursePolicy. Faculty can edit/publish/archive assigned courses (design §3, "Create, edit, publish courses: courses assigned to them").

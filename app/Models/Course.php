@@ -188,6 +188,21 @@ class Course extends Model
         return $this->hasStarted($now) && ! $this->hasEnded($now);
     }
 
+    /** One of `no_dates`, `not_started`, `running` or `ended`, for the badges. */
+    public function dateState(?CarbonInterface $now = null): string
+    {
+        if ($this->starts_on === null && $this->ends_on === null) {
+            return 'no_dates';
+        }
+        $now ??= now();
+
+        return match (true) {
+            ! $this->hasStarted($now) => 'not_started',
+            $this->hasEnded($now) => 'ended',
+            default => 'running',
+        };
+    }
+
     /** Students may enrol before the start date, but not after the end date. */
     public function isOpenForEnrolment(): bool
     {

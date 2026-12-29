@@ -43,6 +43,8 @@ class CourseRequest extends FormRequest
         $rules = [
             'title' => ['required', 'string', 'max:150'],
             'description' => ['nullable', 'string', 'max:5000'],
+            'starts_on' => ['required', 'date'],
+            'ends_on' => ['required', 'date', 'after_or_equal:starts_on'],
             'watch_percent' => ['nullable', 'integer', 'between:0,100'],
             'cover' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:2048'],
         ];
@@ -68,6 +70,11 @@ class CourseRequest extends FormRequest
 
     public function messages(): array
     {
-        return ['template_id.exists' => "Choose a template of this course's department that is not archived."];
+        return [
+            'starts_on.required' => 'Choose the date the course starts.',
+            'ends_on.required' => 'Choose the date the course ends.',
+            'ends_on.after_or_equal' => "The end date can't be before the start date.",
+            'template_id.exists' => "Choose a template of this course's department that is not archived.",
+        ];
     }
 }
