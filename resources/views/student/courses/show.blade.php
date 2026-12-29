@@ -4,8 +4,10 @@
     $done = $progress->filter(fn ($p) => $p->completed_at)->count();
     $percent = $total > 0 ? (int) floor($done / $total * 100) : 0;
     $next = $enrollment ? $lessons->first(fn ($l) => ! $progress->get($l->id)?->completed_at) : null;
-    // A locked next lesson: continue at the lesson whose quiz unlocks it.
+    // A locked next lesson: continue at the lesson that unlocks it (its quiz still to pass).
     $next = $next ? ($locks[$next->id] ?? $next) : null;
+    // Before the start date or after the end date the lessons are closed to an enrolled student.
+    $closedMessage = $enrollment ? $course->accessClosedMessage() : null;
 @endphp
 <x-app-layout>
     <x-slot name="header"><x-breadcrumb :items="['Courses', $course->title]" /></x-slot>
@@ -13,18 +15,26 @@
         <x-page-header :title="$course->title" :subtitle="$course->department->name">
             <x-slot name="actions">
                 <a href="{{ route('student.courses.index') }}" class="btn-secondary btn-sm"><x-icon name="arrow-left" class="h-4 w-4" /> My courses</a>
-                @if (! $enrollment)
+                @if (! $enrollment && ! $course->hasEnded())
                     <form method="POST" action="{{ route('student.courses.enroll', $course) }}">
                         @csrf
                         <button type="submit" class="btn-orange">Enrol</button>
                     </form>
-                @elseif ($next)
+                @elseif ($next && ! $closedMessage)
                     <a href="{{ route('student.lessons.show', $next) }}" class="btn-primary">Continue</a>
                 @endif
             </x-slot>
         </x-page-header>
 
         <x-flash class="!mb-0" />
+
+        {{-- Not repeated when a refused enrolment has just flashed the same text. --}}
+        @if (! $enrollment && $course->hasEnded() && session('status') !== $course->enrolmentClosedMessage())
+            <div class="alert-warning" role="status"><x-icon name="clock" /><span>{{ $course->enrolmentClosedMessage() }}</span></div>
+        @endif
+        @if ($closedMessage && session('status') !== $closedMessage)
+            <div class="alert-warning" role="status"><x-icon name="clock" /><span>{{ $closedMessage }}</span></div>
+        @endif
 
         <div class="grid gap-6 lg:grid-cols-3">
             <div class="min-w-0 space-y-6 lg:col-span-2">
@@ -50,13 +60,14 @@
                                         <span class="text-slate-400"><x-icon name="clock" class="h-5 w-5" /></span>
                                     @endif
                                     <div class="min-w-0 flex-1 break-words">
-                                        @if ($enrollment && ! $lockedBy)
+                                        @if ($enrollment && ! $lockedBy && ! $closedMessage)
                                             <a href="{{ route('student.lessons.show', $lesson) }}" class="link-action">{{ $lesson->title }}</a>
                                         @else
                                             <span class="font-medium {{ $lockedBy ? 'text-slate-500' : 'text-slate-900' }}">{{ $lesson->title }}</span>
                                         @endif
-                                        @if ($lockedBy)
-                                            <p class="mt-0.5 text-xs text-slate-500">Pass the quiz in “{{ $lockedBy->title }}” to unlock</p>
+                                        {{-- After the end date nothing can be unlocked any more. --}}
+                                        @if ($lockedBy && ! $course->hasEnded())
+                                            <p class="mt-0.5 text-xs text-slate-500">{{ $progress->get($lockedBy->id)?->completed_at ? 'Pass the quiz in' : 'Finish' }} “{{ $lockedBy->title }}” to unlock</p>
                                         @endif
                                         @if ($lesson->questions_count > 0)
                                             <div class="mt-1 flex flex-wrap gap-1.5">
@@ -64,12 +75,6 @@
                                                     <span class="badge-success"><x-icon name="check-circle" class="h-3.5 w-3.5" /> Quiz passed</span>
                                                 @else
                                                     <span class="badge-neutral"><x-icon name="clipboard" class="h-3.5 w-3.5" /> Quiz</span>
-                                                @endif
-                                                @if ($lesson->quiz_gates_next)
-                                                    <span class="badge-neutral">Must pass to move on</span>
-                                                @endif
-                                                @if ($lesson->quiz_required_for_certificate)
-                                                    <span class="badge-neutral">Needed for the certificate</span>
                                                 @endif
                                             </div>
                                         @endif

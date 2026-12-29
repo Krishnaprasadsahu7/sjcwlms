@@ -21,6 +21,17 @@
     <textarea id="description" name="description" rows="5" maxlength="5000" class="form-input">{{ old('description', $c?->description) }}</textarea>
 </div>
 
+<div class="grid gap-4 sm:grid-cols-2">
+    <div>
+        <label class="form-label" for="starts_on">Start date</label>
+        <input id="starts_on" type="date" name="starts_on" value="{{ old('starts_on', $c?->starts_on?->toDateString()) }}" required class="form-input">
+    </div>
+    <div>
+        <label class="form-label" for="ends_on">End date</label>
+        <input id="ends_on" type="date" name="ends_on" value="{{ old('ends_on', $c?->ends_on?->toDateString()) }}" required class="form-input">
+    </div>
+</div>
+
 <div>
     <label class="form-label" for="watch_percent">Watch % override</label>
     <input id="watch_percent" type="number" min="0" max="100" name="watch_percent" value="{{ old('watch_percent', $c?->watch_percent) }}" class="form-input" placeholder="Department default">

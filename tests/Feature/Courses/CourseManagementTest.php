@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Storage;
 it('lets a dept admin create a course in their own department only', function () {
     [$own, $other] = Department::factory()->count(2)->create();
     $admin = User::factory()->deptAdmin($own)->create();
-    $this->actingAs($admin)->post(route('admin.courses.store'), ['title' => 'Pharma 101', 'department_id' => $other->id, 'watch_percent' => 90])
+    $this->actingAs($admin)->post(route('admin.courses.store'), ['title' => 'Pharma 101', 'department_id' => $other->id, 'watch_percent' => 90, 'starts_on' => '2026-01-01', 'ends_on' => '2030-12-31'])
         ->assertRedirect();
     $course = Course::firstWhere('title', 'Pharma 101');
     expect($course->department_id)->toBe($own->id)->and($course->status)->toBe(CourseStatus::Draft)
@@ -24,10 +24,10 @@ it('forbids staff from other departments and unassigned faculty', function () {
     $otherAdmin = User::factory()->deptAdmin(Department::factory()->create())->create();
     $faculty = User::factory()->faculty($course->department)->create();
     $this->actingAs($otherAdmin)->get(route('admin.courses.edit', $course))->assertForbidden();
-    $this->actingAs($faculty)->put(route('admin.courses.update', $course), ['title' => 'X'])->assertForbidden();
+    $this->actingAs($faculty)->put(route('admin.courses.update', $course), ['title' => 'X', 'starts_on' => '2026-01-01', 'ends_on' => '2030-12-31'])->assertForbidden();
     $course->faculty()->attach($faculty);
-    $this->actingAs($faculty)->put(route('admin.courses.update', $course), ['title' => 'Renamed'])->assertRedirect();
-    $this->actingAs($faculty)->post(route('admin.courses.store'), ['title' => 'New'])->assertForbidden();
+    $this->actingAs($faculty)->put(route('admin.courses.update', $course), ['title' => 'Renamed', 'starts_on' => '2026-01-01', 'ends_on' => '2030-12-31'])->assertRedirect();
+    $this->actingAs($faculty)->post(route('admin.courses.store'), ['title' => 'New', 'starts_on' => '2026-01-01', 'ends_on' => '2030-12-31'])->assertForbidden();
     $this->actingAs($faculty)->put(route('admin.courses.faculty', $course), ['faculty_ids' => [$faculty->id]])->assertForbidden();
 });
 
@@ -72,10 +72,10 @@ it('validates watch percent and re-encodes the cover', function () {
     Storage::fake('public');
     $d = Department::factory()->create();
     $admin = User::factory()->deptAdmin($d)->create();
-    $this->actingAs($admin)->post(route('admin.courses.store'), ['title' => 'T', 'watch_percent' => 101])->assertSessionHasErrors('watch_percent');
-    $this->actingAs($admin)->post(route('admin.courses.store'), ['title' => 'T', 'cover' => UploadedFile::fake()->image('c.png', 800, 450)])->assertRedirect();
+    $this->actingAs($admin)->post(route('admin.courses.store'), ['title' => 'T', 'watch_percent' => 101, 'starts_on' => '2026-01-01', 'ends_on' => '2030-12-31'])->assertSessionHasErrors('watch_percent');
+    $this->actingAs($admin)->post(route('admin.courses.store'), ['title' => 'T', 'cover' => UploadedFile::fake()->image('c.png', 800, 450), 'starts_on' => '2026-01-01', 'ends_on' => '2030-12-31'])->assertRedirect();
     Storage::disk('public')->assertExists(Course::firstWhere('title', 'T')->cover_path);
-    $this->actingAs($admin)->post(route('admin.courses.store'), ['title' => 'S', 'cover' => UploadedFile::fake()->create('x.svg', 5, 'image/svg+xml')])->assertSessionHasErrors('cover');
+    $this->actingAs($admin)->post(route('admin.courses.store'), ['title' => 'S', 'cover' => UploadedFile::fake()->create('x.svg', 5, 'image/svg+xml'), 'starts_on' => '2026-01-01', 'ends_on' => '2030-12-31'])->assertSessionHasErrors('cover');
 });
 
 it('rejects invalid status moves with 422', function () {
@@ -90,6 +90,7 @@ it('rejects a corrupt cover with a validation error and stores nothing', functio
     $admin = User::factory()->deptAdmin(Department::factory()->create())->create();
     $this->actingAs($admin)->post(route('admin.courses.store'), [
         'title' => 'Corrupt',
+        'starts_on' => '2026-01-01', 'ends_on' => '2030-12-31',
         'cover' => UploadedFile::fake()->createWithContent('c.png', "\x89PNG\r\n\x1a\n".'junk'),
     ])->assertSessionHasErrors('cover');
     expect(Course::where('title', 'Corrupt')->exists())->toBeFalse()
@@ -101,6 +102,7 @@ it('rejects a cover with too many pixels instead of running out of memory', func
     $admin = User::factory()->deptAdmin(Department::factory()->create())->create();
     $this->actingAs($admin)->post(route('admin.courses.store'), [
         'title' => 'Huge',
+        'starts_on' => '2026-01-01', 'ends_on' => '2030-12-31',
         'cover' => UploadedFile::fake()->createWithContent('c.png', largePng(7000, 100)),
     ])->assertSessionHasErrors(['cover' => 'This image is too large — use one at most 6000 pixels a side and 16 megapixels in all.']);
     expect(Course::where('title', 'Huge')->exists())->toBeFalse()

@@ -40,7 +40,7 @@ class QuizController extends Controller
             ->with('status', $changed === [] ? 'No changes to save.' : 'Quiz settings saved.');
     }
 
-    /** "Final quiz needed to complete the course": department admins and super admins only, like the lesson quiz rules. */
+    /** "Final quiz needed to complete the course": department admins and super admins only. */
     public function updateRequired(Request $request, Course $course): RedirectResponse
     {
         // Before validation, so anyone else is refused whatever they post.

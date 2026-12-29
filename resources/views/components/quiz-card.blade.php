@@ -12,6 +12,8 @@
     $state = match (true) {
         $open !== null => 'open',
         $availability->canStart => 'ready',
+        // The course's dates close the quiz, but a pass stands and keeps its certificate link.
+        in_array($availability->reason, ['not_started', 'ended'], true) && $enrollment->passed_at !== null => 'passed',
         default => $availability->reason,
     };
 
@@ -41,6 +43,9 @@
 
     $slate = 'bg-slate-100 text-slate-400';
     $states = [
+        // The dates notice at the top of the course page gives the date.
+        'not_started' => [$slate, 'clock', 'Quiz locked', 'The quiz opens with the lessons.'],
+        'ended' => [$slate, 'clock', 'Quiz closed', 'The course has ended.'],
         'lessons_incomplete' => [$slate, 'clock', 'Quiz locked', "Finish all lessons to unlock the quiz. ({$done}/{$total} done)"],
         'lesson_quiz_required' => [$slate, 'lock', 'Quiz locked', (string) $availability->message()],
         'no_questions' => [$slate, 'clipboard', 'Quiz coming soon', "Your department hasn't added questions yet."],

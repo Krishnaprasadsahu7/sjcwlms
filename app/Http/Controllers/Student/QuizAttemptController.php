@@ -52,10 +52,13 @@ class QuizAttemptController extends Controller
         try {
             $attempt = $this->quiz->start($enrollment, now(), $definition);
         } catch (QuizUnavailableException) {
-            $message = $this->quiz->availability($enrollment->fresh(), now(), $definition)->message()
-                ?? "This quiz isn't available right now.";
+            $availability = $this->quiz->availability($enrollment->fresh(), now(), $definition);
+            $message = $availability->message() ?? "This quiz isn't available right now.";
+            // Before the start date or after the end date the lesson itself is closed: back to the course page.
+            $back = in_array($availability->reason, ['not_started', 'ended'], true)
+                ? route('student.courses.show', $lesson->course) : route('student.lessons.show', $lesson);
 
-            return redirect()->route('student.lessons.show', $lesson)->with('status', $message)
+            return redirect($back)->with('status', $message)
                 ->with('status_tone', 'warning');
         }
 
@@ -70,6 +73,9 @@ class QuizAttemptController extends Controller
 
         if (! $attempt->isOpen()) {
             return redirect()->route('student.quiz.result', $attempt);
+        }
+        if ($enrollment->course->hasEnded()) {
+            return $this->endedRedirect($enrollment);
         }
         if ($attempt->predatesLessonReset()) {
             return $this->discarded($attempt);
@@ -97,6 +103,10 @@ class QuizAttemptController extends Controller
     {
         $enrollment = $this->ownEnrollment($request, $attempt);
         $request->validate(['answers' => ['present', 'array']]);
+        if ($enrollment->course->hasEnded()) {
+            // As a lock: the page stops saving and nothing is stored.
+            return response()->json(['message' => Course::endedMessage($enrollment->course->ends_on)], 423);
+        }
 
         $this->quiz->finalizeExpired($enrollment, now());
         $attempt->refresh();
@@ -113,6 +123,9 @@ class QuizAttemptController extends Controller
     public function submit(Request $request, QuizAttempt $attempt): RedirectResponse
     {
         $enrollment = $this->ownEnrollment($request, $attempt);
+        if ($attempt->isOpen() && $enrollment->course->hasEnded()) {
+            return $this->endedRedirect($enrollment);
+        }
         if ($attempt->isOpen() && $this->notRequired($attempt, $enrollment)) {
             return $this->notRequiredRedirect($enrollment);
         }
@@ -178,6 +191,13 @@ class QuizAttemptController extends Controller
     {
         return redirect()->route('student.courses.show', $enrollment->course)
             ->with('status', 'No final quiz: finish all lessons to complete this course.')->with('status_tone', 'warning');
+    }
+
+    /** An attempt still open after the course's end date: neither shown, saved nor submitted. */
+    private function endedRedirect(Enrollment $enrollment): RedirectResponse
+    {
+        return redirect()->route('student.courses.show', $enrollment->course)
+            ->with('status', Course::endedMessage($enrollment->course->ends_on))->with('status_tone', 'warning');
     }
 
     /** An open attempt that a lesson quiz reset has discarded: back to the lesson. */

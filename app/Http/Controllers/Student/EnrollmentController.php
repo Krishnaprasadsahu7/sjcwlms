@@ -38,7 +38,7 @@ class EnrollmentController extends Controller
         if ($enrollment) {
             abort_if($course->status === CourseStatus::Draft, 404);
         } else {
-            abort_unless($course->isOpenForEnrolment(), 404);
+            abort_unless($course->isListed(), 404);
         }
 
         if ($enrollment) {
@@ -78,11 +78,12 @@ class EnrollmentController extends Controller
             // Without a final quiz the certificate lesson quizzes are what is left once the lessons are done.
             $passedOrLessonsDone = $enrollment->passed_at !== null
                 || (! $course->requiresFinalQuiz() && $enrollment->completed_lessons_at !== null);
-            if ($passedOrLessonsDone && ! $certificateThisCycle) {
+            // After the end date no lesson quiz can be passed any more, so none is named as the way to the certificate.
+            if ($passedOrLessonsDone && ! $certificateThisCycle && ! $course->hasEnded()) {
                 $certificateLesson = $gates->firstUnpassedForCertificate($enrollment);
             }
-            // Without a final quiz card to say so, a "must pass to move on" quiz holding up completion is named here.
-            if (! $course->requiresFinalQuiz() && $enrollment->completed_lessons_at === null) {
+            // Without a final quiz card to say so, an unpassed lesson quiz holding up completion is named here.
+            if (! $course->requiresFinalQuiz() && $enrollment->completed_lessons_at === null && ! $course->hasEnded()) {
                 $gateLesson = $gates->firstUnpassedGate($enrollment);
             }
 
@@ -97,7 +98,18 @@ class EnrollmentController extends Controller
 
     public function store(Request $request, Course $course): RedirectResponse
     {
-        abort_unless($course->isOpenForEnrolment(), 404);
+        abort_unless($course->isListed(), 404);
+
+        if (! $course->isOpenForEnrolment()) {
+            // Already enrolled: the course page says what is still open to them.
+            if (Enrollment::where('user_id', $request->user()->id)->where('course_id', $course->id)->exists()) {
+                return redirect()->route('student.courses.show', $course);
+            }
+
+            return redirect()->route('student.courses.show', $course)
+                ->with('status', $course->enrolmentClosedMessage())
+                ->with('status_tone', 'warning');
+        }
 
         // createOrFirst: a double-click must not trip the unique key.
         Enrollment::createOrFirst(

@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\LessonQuizSettingsRequest;
 use App\Models\Enrollment;
 use App\Models\Lesson;
-use App\Services\Quiz\CompletionCatchUp;
 use App\Services\Quiz\QuizAttempts;
 use App\Support\Audit;
 use Illuminate\Http\RedirectResponse;
@@ -14,7 +13,10 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 
-/** A lesson's quiz: course editors manage its questions and settings; the two switches are for department admins. */
+/**
+ * A lesson's quiz: course editors manage its questions and settings; department admins reset a student's attempts.
+ * Every lesson quiz gates the next lesson and the course completion (LessonGates), so there are no per-lesson switches.
+ */
 class LessonQuizController extends Controller
 {
     public function edit(Lesson $lesson): View
@@ -33,28 +35,6 @@ class LessonQuizController extends Controller
     public function update(LessonQuizSettingsRequest $request, Lesson $lesson): RedirectResponse
     {
         return $this->save($lesson, $request->settings(), 'lesson_quiz.settings_updated', 'Quiz settings saved.');
-    }
-
-    public function updateRules(Request $request, Lesson $lesson): RedirectResponse
-    {
-        // Before validation, so anyone else is refused whatever they post.
-        Gate::authorize('manageQuizRules', $lesson->course);
-        $data = $request->validate([
-            'quiz_gates_next' => ['required', 'boolean'],
-            'quiz_required_for_certificate' => ['required', 'boolean'],
-        ]);
-
-        $before = $lesson->only(['quiz_gates_next', 'quiz_required_for_certificate']);
-        $response = $this->save($lesson, array_map(fn ($v) => (bool) $v, $data), 'lesson_quiz.rules_changed', 'Quiz rules saved.');
-
-        // A switch turned off may release students it was holding back: give them what they are now owed.
-        $gateOff = $before['quiz_gates_next'] && ! $lesson->quiz_gates_next;
-        $certificateOff = $before['quiz_required_for_certificate'] && ! $lesson->quiz_required_for_certificate;
-        if ($gateOff || $certificateOff) {
-            app(CompletionCatchUp::class)->run($lesson->course);
-        }
-
-        return $response;
     }
 
     public function reset(Request $request, Lesson $lesson, Enrollment $enrollment, QuizAttempts $attempts): RedirectResponse

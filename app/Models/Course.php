@@ -6,6 +6,8 @@ use App\Enums\CourseStatus;
 use App\Enums\Role;
 use App\Enums\ShowAnswers;
 use App\Services\PublicCatalogue;
+use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Database\Factories\CourseFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -27,6 +29,8 @@ class Course extends Model
         'description',
         'cover_path',
         'status',
+        'starts_on',
+        'ends_on',
         'watch_percent',
         'template_id',
         'pass_percent',
@@ -68,6 +72,8 @@ class Course extends Model
         return [
             'status' => CourseStatus::class,
             'published_at' => 'datetime',
+            'starts_on' => 'date:Y-m-d',
+            'ends_on' => 'date:Y-m-d',
             'watch_percent' => 'integer',
             'pass_percent' => 'integer',
             'shuffle' => 'boolean',
@@ -139,9 +145,105 @@ class Course extends Model
         return $this->watch_percent ?? $this->department->default_watch_percent;
     }
 
+    /*
+     * The start and end dates are calendar days in the college's time zone (lms.schedule_timezone),
+     * while the app's clock is UTC. A course without a date has always started and never ends.
+     */
+
+    /** 00:00 on the start date, as a UTC instant; null without a start date. */
+    public function startsAt(): ?CarbonImmutable
+    {
+        return $this->starts_on === null ? null : CarbonImmutable::parse(
+            $this->starts_on->toDateString(), config('lms.schedule_timezone'),
+        )->utc();
+    }
+
+    /** 23:59:59 on the end date, the last second the course runs, as a UTC instant; null without an end date. */
+    public function endsAt(): ?CarbonImmutable
+    {
+        return $this->ends_on === null ? null : CarbonImmutable::parse(
+            $this->ends_on->toDateString().' 23:59:59', config('lms.schedule_timezone'),
+        )->utc();
+    }
+
+    public function hasStarted(?CarbonInterface $now = null): bool
+    {
+        $startsAt = $this->startsAt();
+
+        return $startsAt === null || ($now ?? now())->greaterThanOrEqualTo($startsAt);
+    }
+
+    public function hasEnded(?CarbonInterface $now = null): bool
+    {
+        $endsAt = $this->endsAt();
+
+        // Whole seconds: a moment inside the last second is still on the end date.
+        return $endsAt !== null && ($now ?? now())->getTimestamp() > $endsAt->getTimestamp();
+    }
+
+    public function isRunning(?CarbonInterface $now = null): bool
+    {
+        $now ??= now();
+
+        return $this->hasStarted($now) && ! $this->hasEnded($now);
+    }
+
+    /** One of `no_dates`, `not_started`, `running` or `ended`, for the badges. */
+    public function dateState(?CarbonInterface $now = null): string
+    {
+        if ($this->starts_on === null && $this->ends_on === null) {
+            return 'no_dates';
+        }
+        $now ??= now();
+
+        return match (true) {
+            ! $this->hasStarted($now) => 'not_started',
+            $this->hasEnded($now) => 'ended',
+            default => 'running',
+        };
+    }
+
+    /**
+     * Why an enrolled student cannot use the lessons and quizzes now: "Lessons open on …" before the
+     * start date, "This course ended on …" after the end date; null while the course runs.
+     */
+    public function accessClosedMessage(?CarbonInterface $now = null): ?string
+    {
+        $now ??= now();
+
+        return match (true) {
+            ! $this->hasStarted($now) => self::notStartedMessage($this->starts_on),
+            $this->hasEnded($now) => self::endedMessage($this->ends_on),
+            default => null,
+        };
+    }
+
+    public static function notStartedMessage(?CarbonInterface $startsOn): string
+    {
+        return "Lessons open on {$startsOn?->format('d M Y')}.";
+    }
+
+    public static function endedMessage(?CarbonInterface $endsOn): string
+    {
+        return "This course ended on {$endsOn?->format('d M Y')}.";
+    }
+
+    /** Students may enrol before the start date, but not after the end date. */
     public function isOpenForEnrolment(): bool
     {
+        return $this->isListed() && ! $this->hasEnded();
+    }
+
+    /** Whether students can see the course at all: published, in an active department. Ended courses stay listed. */
+    public function isListed(): bool
+    {
         return $this->status === CourseStatus::Published && $this->department->active;
+    }
+
+    /** What a student is told instead of being offered enrolment, once the course has an end date behind it. */
+    public function enrolmentClosedMessage(): string
+    {
+        return "Enrolment for this course closed on {$this->ends_on?->format('d M Y')}.";
     }
 
     public function scopeCatalogue(Builder $query): Builder

@@ -299,6 +299,9 @@ class CertificateIssuer
     {
         return $e->completed_lessons_at !== null
             && $e->passed_at !== null
+            // Passed by the end of the course's end date: the completion time counts, so a certificate
+            // that could not be issued at pass time is still issued after the end.
+            && $e->passedInTime()
             && $this->gates->certificateQuizzesPassed($e)
             && $this->latestVersion($e) !== null;
     }

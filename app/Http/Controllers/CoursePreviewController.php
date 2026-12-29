@@ -15,7 +15,7 @@ class CoursePreviewController extends Controller
 {
     public function __invoke(Course $course): View
     {
-        abort_unless($course->isOpenForEnrolment(), 404);
+        abort_unless($course->isListed(), 404);
 
         $course->load(['department', 'faculty' => PublicCatalogue::teachers()]);
         // Only these columns: notes must not even reach the view.

@@ -4,11 +4,6 @@
     $perAttemptValue = $perAttempt && $perAttempt < $count ? "$perAttempt of $count" : 'All';
     $studentsGet = $perAttempt && $perAttempt < $count ? "Students get $perAttempt of $count questions" : null;
     $passPercent = $lesson->quiz_pass_percent ?? $course->passPercent();
-    $canSetRules = Gate::allows('manageQuizRules', $course);
-    $switches = [
-        'quiz_gates_next' => ['Must pass to move on', 'Later lessons and the course quiz stay locked until the student passes.'],
-        'quiz_required_for_certificate' => ['Must pass for the certificate', 'No certificate is issued until the student passes.'],
-    ];
 @endphp
 <x-app-layout>
     <x-slot name="header"><x-breadcrumb :items="['Manage', 'Courses', $course->title, $lesson->title, 'Quiz']" /></x-slot>
@@ -33,45 +28,14 @@
 
         <div class="grid items-start gap-6 xl:grid-cols-[22rem_minmax(0,1fr)]">
             <div class="space-y-6">
-                {{-- The switches: a form only for those who may change them. --}}
                 <div class="card">
                     <div class="card-head"><h2 class="font-display text-base font-semibold text-ink">Quiz rules</h2></div>
-                    @if ($canSetRules)
-                        <form method="POST" action="{{ route('admin.lessons.quiz.rules', $lesson) }}">
-                            @csrf
-                            @method('PUT')
-                    @endif
-                    <div class="space-y-4 p-6">
-                        @foreach ($switches as $name => [$label, $hint])
-                            <div>
-                                @if ($canSetRules)<input type="hidden" name="{{ $name }}" value="0">@endif
-                                <label class="flex items-start justify-between gap-4 {{ $canSetRules ? 'cursor-pointer' : '' }}">
-                                    <span>
-                                        <span class="form-label">{{ $label }}</span>
-                                        <span class="form-hint block">{{ $hint }}</span>
-                                    </span>
-                                    <span class="relative mt-0.5 inline-flex shrink-0 {{ $canSetRules ? '' : 'opacity-60' }}">
-                                        <input type="checkbox" name="{{ $name }}" value="1" class="peer sr-only" role="switch" @checked($lesson->{$name}) @disabled(! $canSetRules)>
-                                        <span class="h-6 w-11 rounded-full bg-slate-200 transition peer-checked:bg-primary peer-focus-visible:ring-4 peer-focus-visible:ring-primary/20"></span>
-                                        <span class="pointer-events-none absolute start-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition peer-checked:translate-x-5"></span>
-                                    </span>
-                                </label>
-                                @error($name)<p class="mt-1 text-sm text-danger">{{ $message }}</p>@enderror
-                            </div>
-                        @endforeach
-                        @unless ($canSetRules)
-                            <p class="text-sm font-medium text-slate-600">Set by your department admin</p>
-                        @endunless
+                    <div class="space-y-2 p-6">
+                        <p class="text-sm text-slate-600">Students must pass this quiz to open the next lesson.</p>
                         @if ($count === 0)
-                            <p class="form-hint">These take effect once the quiz has a question.</p>
+                            <p class="form-hint">This takes effect once the quiz has a question.</p>
                         @endif
                     </div>
-                    @if ($canSetRules)
-                            <div class="rounded-b-2xl border-t border-slate-100 bg-slate-50 px-6 py-4">
-                                <button class="btn-primary w-full">Save rules</button>
-                            </div>
-                        </form>
-                    @endif
                 </div>
 
                 @include('admin.quiz._settings', [

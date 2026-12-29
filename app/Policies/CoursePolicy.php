@@ -39,7 +39,7 @@ class CoursePolicy
         return $this->update($user, $course);
     }
 
-    /** The lesson quiz switches: whether it gates later lessons and whether the certificate needs it. */
+    /** Quiz rules a course editor may not change: the final quiz switch, and resetting a student's lesson quiz. */
     public function manageQuizRules(User $user, Course $course): bool
     {
         return $this->assignFaculty($user, $course);

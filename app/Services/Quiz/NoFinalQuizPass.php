@@ -12,9 +12,9 @@ use Throwable;
 
 /**
  * Passing a course that needs no final quiz: once the lessons are complete (completed_lessons_at,
- * which already waits for the "must pass to move on" lesson quizzes) and every lesson quiz the
- * certificate needs is passed, passed_at is stamped at that moment, once. The final quiz pass
- * (QuizAttempts::recordPass) is the only other way passed_at is set.
+ * which already waits for every lesson quiz) and every lesson quiz is still passed (a reset may undo
+ * one), passed_at is stamped at that moment, once. The final quiz pass (QuizAttempts::recordPass)
+ * is the only other way passed_at is set.
  */
 class NoFinalQuizPass
 {

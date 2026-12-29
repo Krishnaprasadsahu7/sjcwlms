@@ -22,6 +22,8 @@ class LessonNotesController extends Controller
 
         if ($user->role === Role::Student) {
             $enrollment = Enrollment::forStudentOrFail($user, $course);
+            // Notes are closed with the lessons before the start date and after the end date.
+            abort_if($course->accessClosedMessage() !== null, 404);
             // Notes of a lesson locked by a lesson quiz gate are locked too.
             abort_if(app(LessonGates::class)->blockingLesson($enrollment, $lesson) !== null, 404);
         } else {

@@ -3,6 +3,7 @@
     <div class="max-w-3xl space-y-6">
         <x-page-header :title="$course->title" :subtitle="$course->department->name">
             <x-slot name="actions">
+                @include('admin.courses._dates')
                 <x-status-badge :status="$course->status" />
                 <a href="{{ route('admin.courses.learners', $course) }}" class="btn-secondary btn-sm"><x-icon name="chart" class="h-4 w-4" /> Learners</a>
                 <a href="{{ route('admin.courses.quiz.edit', $course) }}" class="btn-secondary btn-sm"><x-icon name="clipboard" class="h-4 w-4" /> Quiz <span class="badge-neutral !px-1.5 !py-0">{{ $course->questions_count }}</span><span class="sr-only">{{ \Illuminate\Support\Str::plural('question', $course->questions_count) }}</span></a>
@@ -78,13 +79,6 @@
                         </span>
                         @if ($lesson->isVideoUnavailable())
                             <span class="badge-danger ms-2" title="YouTube reports this video as private or missing. Set it to Public or Unlisted, or replace the link.">Video unavailable</span>
-                        @endif
-                        {{-- The switches only take effect on a lesson that has questions. --}}
-                        @if ($lesson->questions_count && $lesson->quiz_gates_next)
-                            <span class="badge-orange ms-2">Must pass to move on</span>
-                        @endif
-                        @if ($lesson->questions_count && $lesson->quiz_required_for_certificate)
-                            <span class="badge-purple ms-2">Needed for certificate</span>
                         @endif
                     </div>
                     <div class="flex items-center gap-3">

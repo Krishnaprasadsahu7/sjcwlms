@@ -97,10 +97,14 @@ class LessonPlayerController extends Controller
     public function progress(Request $request, Lesson $lesson): JsonResponse
     {
         $enrollment = Enrollment::forStudentOrFail($request->user(), $lesson->course);
+        if ($closed = $lesson->course->accessClosedMessage()) {
+            // Before the start date or after the end date: as a lock, nothing is recorded.
+            return response()->json(['message' => $closed], 423);
+        }
         $blocker = $this->gates->blockingLesson($enrollment, $lesson);
         if ($blocker !== null) {
             // 423 Locked: the player stops sending, nothing is recorded.
-            return response()->json(['message' => self::lockedMessage($blocker)], 423);
+            return response()->json(['message' => self::lockedMessage($enrollment, $blocker)], 423);
         }
 
         $data = $request->validate([
@@ -140,18 +144,31 @@ class LessonPlayerController extends Controller
         return redirect()->route('student.lessons.show', $lesson)->with('status', 'Lesson marked as read.');
     }
 
-    /** "Pass the quiz in “<lesson>” to unlock this lesson." */
-    public static function lockedMessage(Lesson $blocker): string
+    /**
+     * Why a lesson is locked: "Finish “<lesson>” to unlock this lesson." while the blocking lesson is
+     * not completed, otherwise "Pass the quiz in “<lesson>” to unlock this lesson."
+     */
+    public static function lockedMessage(Enrollment $enrollment, Lesson $blocker): string
     {
-        return 'Pass the quiz in “'.$blocker->title.'” to unlock this lesson.';
+        return $enrollment->progressFor($blocker)?->completed_at === null
+            ? 'Finish “'.$blocker->title.'” to unlock this lesson.'
+            : 'Pass the quiz in “'.$blocker->title.'” to unlock this lesson.';
     }
 
-    /** A redirect to the course page when a gating lesson quiz still locks $lesson; null when it is open. */
+    /**
+     * A redirect to the course page when $lesson is closed: first by the course dates (before the start
+     * date, after the end date), then by an earlier lesson or its quiz; null when it is open. The one
+     * place a student's lesson lock is decided.
+     */
     private function locked(Enrollment $enrollment, Lesson $lesson): ?RedirectResponse
     {
+        if ($closed = $lesson->course->accessClosedMessage()) {
+            return redirect()->route('student.courses.show', $lesson->course)
+                ->with('status', $closed)->with('status_tone', 'warning');
+        }
         $blocker = $this->gates->blockingLesson($enrollment, $lesson);
 
         return $blocker === null ? null : redirect()->route('student.courses.show', $lesson->course)
-            ->with('status', self::lockedMessage($blocker))->with('status_tone', 'warning');
+            ->with('status', self::lockedMessage($enrollment, $blocker))->with('status_tone', 'warning');
     }
 }

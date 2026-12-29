@@ -179,7 +179,7 @@ it('lets admins, not faculty, choose a course template', function () {
     $archived = CertificateTemplate::factory()->for($this->dept)->withVersion()->archived()->create();
     $foreign = CertificateTemplate::factory()->withVersion()->create();
     $course = Course::factory()->for($this->dept)->create();
-    $put = fn (User $u, $templateId) => $this->actingAs($u)->put(route('admin.courses.update', $course), ['title' => $course->title, 'template_id' => $templateId]);
+    $put = fn (User $u, $templateId) => $this->actingAs($u)->put(route('admin.courses.update', $course), ['title' => $course->title, 'template_id' => $templateId, 'starts_on' => '2026-01-01', 'ends_on' => '2030-12-31']);
 
     $put($this->admin, $foreign->id)->assertSessionHasErrors('template_id');
     $put($this->admin, $archived->id)->assertSessionHasErrors('template_id');

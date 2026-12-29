@@ -53,12 +53,8 @@ beforeEach(function () {
         }
         app(WatchTracker::class)->refreshCourseCompletion(($this->e)());
     };
-    $this->addQuiz = function (Lesson $l, bool $gates = false, bool $required = false): Question {
-        $q = Question::factory()->inLesson($l)->trueFalse(true)->create(['position' => 1]);
-        $l->update(['quiz_gates_next' => $gates, 'quiz_required_for_certificate' => $required]);
-
-        return $q;
-    };
+    // Every lesson quiz gates the next lesson and the course completion: there are no switches.
+    $this->addQuiz = fn (Lesson $l): Question => Question::factory()->inLesson($l)->trueFalse(true)->create(['position' => 1]);
     $this->answerTf = fn (QuizAttempt $a, bool $value) => [
         $a->questions_snapshot[0]['id'] => [collect($a->questions_snapshot[0]['options'])->firstWhere('text', $value ? 'True' : 'False')['id']],
     ];
@@ -109,9 +105,9 @@ it('refuses a lesson quiz start before the lesson is complete, back on the lesso
     expect(QuizAttempt::count())->toBe(0);
 });
 
-it('locks later lessons behind a gating quiz until it is passed (show, progress, read)', function () {
+it('locks later lessons behind a lesson quiz until it is passed (show, progress, read)', function () {
     $video = Lesson::factory()->video(300)->for($this->course)->create(['position' => 4, 'title' => 'Systems']);
-    ($this->addQuiz)($this->l2, gates: true);
+    ($this->addQuiz)($this->l2);
     ($this->complete)($this->l1, $this->l2);
     $message = 'Pass the quiz in “Tissues” to unlock this lesson.';
 
@@ -139,10 +135,10 @@ it('locks later lessons behind a gating quiz until it is passed (show, progress,
     expect($this->gates->blockingLesson(($this->e)(), $video))->toBeNull();
 });
 
-it('keeps a lesson open that was completed before the gate was switched on', function () {
+it('keeps a lesson open that was completed before the quiz was added', function () {
     ($this->complete)($this->l1, $this->l2, $this->l3);
     $l4 = Lesson::factory()->textOnly()->for($this->course)->create(['position' => 4, 'title' => 'Systems']);
-    ($this->addQuiz)($this->l2, gates: true);
+    ($this->addQuiz)($this->l2);
 
     ($this->as)()->get(route('student.lessons.show', $this->l3))->assertOk();
     expect($this->gates->blockingLesson(($this->e)(), $this->l3))->toBeNull()
@@ -150,8 +146,8 @@ it('keeps a lesson open that was completed before the gate was switched on', fun
     ($this->as)()->get(route('student.lessons.show', $l4))->assertRedirect(route('student.courses.show', $this->course));
 });
 
-it('keeps the course quiz locked by a gate on the last lesson after every lesson is complete', function () {
-    ($this->addQuiz)($this->l3, gates: true);
+it('keeps the course quiz locked by a quiz on the last lesson after every lesson is complete', function () {
+    ($this->addQuiz)($this->l3);
     foreach ([$this->l1, $this->l2, $this->l3] as $l) {
         ($this->as)()->post(route('student.lessons.read', $l))->assertRedirect(route('student.lessons.show', $l));
     }
@@ -179,8 +175,8 @@ it('keeps the course quiz locked by a gate on the last lesson after every lesson
         ->and($this->svc->availability(($this->e)(), now())->canStart)->toBeTrue();
 });
 
-it('says to finish the lessons while the gating lesson itself is not complete', function () {
-    ($this->addQuiz)($this->l3, gates: true);
+it('says to finish the lessons while the quiz lesson itself is not complete', function () {
+    ($this->addQuiz)($this->l3);
     ($this->complete)($this->l1);
     expect($this->svc->availability(($this->e)(), now())->reason)->toBe('lessons_incomplete');
 });
@@ -189,15 +185,15 @@ it('never re-locks the course quiz once it was unlocked', function () {
     ($this->complete)($this->l1, $this->l2, $this->l3);
     expect(($this->e)()->completed_lessons_at)->not->toBeNull();
 
-    ($this->addQuiz)($this->l3, gates: true);
+    ($this->addQuiz)($this->l3);
     expect($this->svc->availability(($this->e)(), now())->canStart)->toBeTrue();
     ($this->as)()->post(route('student.quiz.start', $this->course))->assertRedirect();
     expect(QuizAttempt::whereNull('lesson_id')->count())->toBe(1);
 });
 
-it('holds the certificate until a required lesson quiz is passed, then issues it with the course score', function () {
-    ($this->addQuiz)($this->l2, required: true);
+it('holds the certificate until a lesson quiz added after completion is passed, then issues it with the course score', function () {
     ($this->complete)($this->l1, $this->l2, $this->l3);
+    ($this->addQuiz)($this->l2);
     $course = ($this->takeCourse)();
 
     $e = ($this->e)();
@@ -217,50 +213,36 @@ it('holds the certificate until a required lesson quiz is passed, then issues it
         ->and($cert->data_snapshot['score_percent'])->toBe('100%');
 });
 
-it('never touches an issued certificate when the certificate rule is switched on later', function () {
+it('never touches an issued certificate when a lesson quiz is added later', function () {
     ($this->complete)($this->l1, $this->l2, $this->l3);
     ($this->takeCourse)();
     $cert = Certificate::sole();
     $before = $cert->getAttributes();
 
-    $admin = User::factory()->deptAdmin($this->dept)->create();
     ($this->addQuiz)($this->l2);
-    $this->actingAs($admin)->put(route('admin.lessons.quiz.rules', $this->l2), ['quiz_gates_next' => '1', 'quiz_required_for_certificate' => '1'])
-        ->assertRedirect();
     app(CertificateIssuer::class)->issueIfEligible(($this->e)());
 
     expect($cert->fresh()->getAttributes())->toEqual($before)->and(Certificate::count())->toBe(1);
     ($this->as)()->get(route('student.courses.show', $this->course))->assertOk()->assertSee('Download certificate');
 });
 
-it('blocks nothing for a failed lesson quiz that neither gates nor is required', function () {
-    ($this->addQuiz)($this->l1);
-    ($this->complete)($this->l1);
-    ($this->takeLesson)($this->l1, false);
-
-    ($this->as)()->get(route('student.lessons.show', $this->l2))->assertOk();
-    ($this->complete)($this->l2, $this->l3);
-    expect(($this->e)()->completed_lessons_at)->not->toBeNull();
-    ($this->takeCourse)();
-    expect(Certificate::count())->toBe(1);
-});
-
 it('shows locks and lesson quiz status on the course page', function () {
     ($this->addQuiz)($this->l1);
-    ($this->addQuiz)($this->l2, gates: true, required: true);
+    ($this->addQuiz)($this->l2);
     ($this->complete)($this->l1, $this->l2);
     ($this->takeLesson)($this->l1);
 
     $html = ($this->as)()->get(route('student.courses.show', $this->course))->assertOk()
         ->assertSee('Quiz passed')
-        ->assertSee('Must pass to move on')
+        ->assertDontSee('Must pass to move on')
         ->assertSee('Pass the quiz in “Tissues” to unlock')
         ->assertSee(route('student.lessons.show', $this->l2))
         ->getContent();
     expect($html)->not->toContain('href="'.route('student.lessons.show', $this->l3).'"');
 
     // The lesson page's list shows the lock too, and its Next button does not lead into the locked lesson.
-    $lessonPage = ($this->as)()->get(route('student.lessons.show', $this->l2))->assertOk()->assertSee('Must pass to move on')->getContent();
+    $lessonPage = ($this->as)()->get(route('student.lessons.show', $this->l2))->assertOk()
+        ->assertSee('Pass the quiz in “Tissues” to unlock the next lesson.')->getContent();
     expect($lessonPage)->not->toContain('href="'.route('student.lessons.show', $this->l3).'"');
 });
 
@@ -275,40 +257,18 @@ it('returns lesson attempts to the lesson: Try again starts the lesson quiz, bac
         ->assertSee('Back to lesson')
         ->assertDontSee(route('student.quiz.start', $this->course));
 
-    // A course attempt still goes back to the course.
+    // A course attempt still goes back to the course (once the lesson quiz is passed, as completion needs it).
+    ($this->takeLesson)($this->l1);
     ($this->complete)($this->l2, $this->l3);
     $c = ($this->takeCourse)(false);
     ($this->as)()->get(route('student.quiz.result', $c))->assertOk()
         ->assertSee(route('student.quiz.start', $this->course))->assertSee('Back to course');
 });
 
-it('lets students who now qualify through when a department admin switches a rule off (this course only)', function () {
-    $admin = User::factory()->deptAdmin($this->dept)->create();
-    ($this->addQuiz)($this->l3, gates: true);
-    ($this->addQuiz)($this->l2, required: true);
+it('issues the certificate when accepting an answer makes a lesson attempt pass', function () {
+    // The quiz is added after the lessons were completed, so the course quiz is open while it is unpassed.
     ($this->complete)($this->l1, $this->l2, $this->l3);
-    expect(($this->e)()->completed_lessons_at)->toBeNull();
-
-    // A second student, held only by the certificate rule.
-    $other = Enrollment::factory()->for(User::factory()->create())->for($this->course)->create(['completed_lessons_at' => now(), 'passed_at' => now()]);
-    QuizAttempt::factory()->for($other)->create(['submitted_at' => now(), 'passed' => true, 'marks_obtained' => 1, 'marks_total' => 1, 'percent' => 100]);
-    // Another course's student who would be eligible is left alone.
-    $elsewhere = Course::factory()->for($this->dept)->published()->create();
-    $outside = Enrollment::factory()->for(User::factory()->create())->for($elsewhere)->create(['completed_lessons_at' => now(), 'passed_at' => now()]);
-    QuizAttempt::factory()->for($outside)->create(['submitted_at' => now(), 'passed' => true, 'marks_obtained' => 1, 'marks_total' => 1, 'percent' => 100]);
-
-    $this->actingAs($admin)->put(route('admin.lessons.quiz.rules', $this->l3), ['quiz_gates_next' => '0', 'quiz_required_for_certificate' => '0'])->assertRedirect();
-    expect(($this->e)()->completed_lessons_at)->not->toBeNull()->and(Certificate::count())->toBe(0);
-
-    $this->actingAs($admin)->put(route('admin.lessons.quiz.rules', $this->l2), ['quiz_gates_next' => '0', 'quiz_required_for_certificate' => '0'])->assertRedirect();
-    expect(Certificate::where('course_id', $this->course->id)->where('user_id', $other->user_id)->exists())->toBeTrue()
-        ->and(Certificate::where('course_id', $elsewhere->id)->exists())->toBeFalse();
-});
-
-it('issues the certificate when accepting an answer makes a required lesson attempt pass', function () {
     $q = Question::factory()->inLesson($this->l2)->fillBlank('A group of cells is a ___.', [['tissue']])->create(['position' => 1]);
-    $this->l2->fresh()->update(['quiz_required_for_certificate' => true]);
-    ($this->complete)($this->l1, $this->l2, $this->l3);
     $lessonAttempt = $this->svc->submit($this->svc->start(($this->e)(), now(), QuizDefinition::forLesson($this->l2->fresh())), [$q->id => ['tisue']], now());
     $course = ($this->takeCourse)();
     expect($lessonAttempt->passed)->toBeFalse()->and(Certificate::count())->toBe(0);
@@ -321,8 +281,9 @@ it('issues the certificate when accepting an answer makes a required lesson atte
 
 it('keeps accept-answer on a course question away from lesson attempts, and the reverse', function () {
     $courseFill = Question::factory()->for($this->course)->fillBlank('Course ___.', [['alpha']])->create(['position' => 2]);
-    $lessonFill = Question::factory()->inLesson($this->l1)->fillBlank('Lesson ___.', [['beta']])->create(['position' => 1]);
+    // The lesson quiz is added after the lessons were completed, so the course quiz is open while it is unpassed.
     ($this->complete)($this->l1, $this->l2, $this->l3);
+    $lessonFill = Question::factory()->inLesson($this->l1)->fillBlank('Lesson ___.', [['beta']])->create(['position' => 1]);
     $lessonAttempt = $this->svc->submit($this->svc->start(($this->e)(), now(), QuizDefinition::forLesson($this->l1->fresh())), [$lessonFill->id => ['shared']], now());
     $courseAttempt = $this->svc->start(($this->e)(), now());
     $courseAttempt = $this->svc->submit($courseAttempt, [$courseFill->id => ['shared']], now());
@@ -340,7 +301,7 @@ it('keeps accept-answer on a course question away from lesson attempts, and the 
 });
 
 it('never shows a pass or issues a certificate from a passing lesson attempt alone', function () {
-    ($this->addQuiz)($this->l1, gates: true, required: true);
+    ($this->addQuiz)($this->l1);
     ($this->complete)($this->l1, $this->l2, $this->l3);
     ($this->takeLesson)($this->l1);
 
@@ -354,7 +315,7 @@ it('never shows a pass or issues a certificate from a passing lesson attempt alo
 });
 
 it('finalises an expired lesson attempt and lets a pass unlock the course quiz', function () {
-    ($this->addQuiz)($this->l3, gates: true);
+    ($this->addQuiz)($this->l3);
     $this->l3->update(['quiz_time_limit_minutes' => 1]);
     ($this->complete)($this->l1, $this->l2, $this->l3);
     $a = $this->svc->start(($this->e)(), now(), QuizDefinition::forLesson($this->l3->fresh()));
@@ -370,7 +331,7 @@ it('finalises an expired lesson attempt and lets a pass unlock the course quiz',
 it('locks the notes PDF of a locked lesson for students', function () {
     Storage::disk('local')->put('lesson-notes/organs.pdf', '%PDF-notes');
     $this->l3->update(['notes_pdf_path' => 'lesson-notes/organs.pdf']);
-    ($this->addQuiz)($this->l2, gates: true);
+    ($this->addQuiz)($this->l2);
     ($this->complete)($this->l1, $this->l2);
 
     ($this->as)()->get(route('lessons.notes', $this->l3))->assertNotFound();
@@ -382,14 +343,14 @@ it('does not promise a certificate after this cycle\'s certificate was revoked',
     ($this->complete)($this->l1, $this->l2, $this->l3);
     ($this->takeCourse)();
     Certificate::sole()->update(['revoked_at' => now(), 'revoke_reason' => 'Test']);
-    ($this->addQuiz)($this->l2, required: true);
+    ($this->addQuiz)($this->l2);
 
     ($this->as)()->get(route('student.courses.show', $this->course))->assertOk()
         ->assertDontSeeText('to get your certificate');
 });
 
-it('counts a required lesson pass made before that lesson quiz was reset as missing', function () {
-    ($this->addQuiz)($this->l2, required: true);
+it('counts a lesson quiz pass made before that lesson quiz was reset as missing', function () {
+    ($this->addQuiz)($this->l2);
     ($this->complete)($this->l1, $this->l2, $this->l3);
     ($this->takeLesson)($this->l2);
     $this->enrollment->update(['passed_at' => now()]);
@@ -399,28 +360,4 @@ it('counts a required lesson pass made before that lesson quiz was reset as miss
     LessonQuizReset::create(['enrollment_id' => $this->enrollment->id, 'lesson_id' => $this->l2->id, 'reset_at' => now()]);
     expect(Enrollment::whereKey($this->enrollment->id)->awaitingCertificate()->exists())->toBeFalse()
         ->and($this->gates->certificateQuizzesPassed(($this->e)()))->toBeFalse();
-});
-
-it('issues at most five certificates per rules change, and none without a template', function () {
-    $admin = User::factory()->deptAdmin($this->dept)->create();
-    ($this->addQuiz)($this->l2, required: true);
-    $held = collect(range(1, 6))->map(function () {
-        $e = Enrollment::factory()->for(User::factory()->create())->for($this->course)->create(['completed_lessons_at' => now(), 'passed_at' => now()]);
-        QuizAttempt::factory()->for($e)->create(['submitted_at' => now(), 'passed' => true, 'marks_obtained' => 1, 'marks_total' => 1, 'percent' => 100]);
-
-        return $e;
-    });
-
-    $template = $this->dept->default_template_id;
-    $this->dept->update(['default_template_id' => null]);
-    $this->actingAs($admin)->put(route('admin.lessons.quiz.rules', $this->l2), ['quiz_gates_next' => '0', 'quiz_required_for_certificate' => '0'])
-        ->assertRedirect(route('admin.lessons.quiz.edit', $this->l2));
-    expect(Certificate::count())->toBe(0);
-
-    $this->dept->update(['default_template_id' => $template]);
-    $this->l2->fresh()->update(['quiz_required_for_certificate' => true]);
-    $this->actingAs($admin)->put(route('admin.lessons.quiz.rules', $this->l2), ['quiz_gates_next' => '0', 'quiz_required_for_certificate' => '0'])
-        ->assertRedirect(route('admin.lessons.quiz.edit', $this->l2));
-    expect(Certificate::count())->toBe(5)
-        ->and(Certificate::where('user_id', $held->last()->user_id)->exists())->toBeFalse();
 });

@@ -69,7 +69,8 @@ function sectionCertificates(MatrixWorld $w): array
 function sectionLessons(MatrixWorld $w): array
 {
     $failures = [];
-    $text = Lesson::factory()->textOnly()->for($w->courseA)->create();
+    // After lessonA: with strict lesson order an earlier unfinished lesson would lock lessonA.
+    $text = Lesson::factory()->textOnly()->for($w->courseA)->create(['position' => $w->lessonA->position + 1]);
     // A lesson quiz on the text lesson: studentA may start it once the lesson is read (allowed either way: a redirect).
     Question::factory()->inLesson($text)->trueFalse()->create(['position' => 1]);
     $rows = ['student.lessons.show' => ['GET', [], $w->lessonA], 'student.lessons.progress' => ['POST', ['intervals' => [[0, 5]]], $w->lessonA], 'student.lessons.read' => ['POST', [], $text],

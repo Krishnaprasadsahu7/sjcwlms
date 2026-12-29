@@ -1,11 +1,13 @@
 {{-- A course that needs no final quiz: the lessons (and the lesson quizzes the certificate needs) complete it. --}}
 @props(['course', 'enrollment', 'done' => 0, 'total' => 0, 'certificateLesson' => null, 'gateLesson' => null])
 @php
-    // Every lesson done but completion held up by a "must pass to move on" quiz, or the certificate lesson quiz left.
+    // Every lesson done but completion held up by an unpassed lesson quiz, or the certificate lesson quiz left.
     $blocker = $enrollment->completed_lessons_at === null ? ($done >= $total ? $gateLesson : null) : $certificateLesson;
 @endphp
 @php
     $passed = $enrollment->passed_at !== null;
+    // Past the end date nothing is left to do; a pass stays a pass.
+    $ended = ! $passed && $course->hasEnded();
     if ($passed) {
         $score = \App\Services\Quiz\LessonQuizScore::for($enrollment);
         $certificate = \App\Models\Certificate::active()->where('user_id', $enrollment->user_id)->where('course_id', $enrollment->course_id)->latest('id')->first();
@@ -22,7 +24,9 @@
     </div>
 
     <div class="card-body space-y-4">
-        <p class="text-sm text-slate-600">No final quiz: finish all lessons to complete this course.</p>
+        @unless ($ended)
+            <p class="text-sm text-slate-600">No final quiz: finish all lessons to complete this course.</p>
+        @endunless
 
         <div class="rounded-xl border border-slate-100 bg-slate-50/60 p-4">
             <div class="flex items-start gap-4">
@@ -31,6 +35,12 @@
                     <div class="min-w-0">
                         <p class="font-display text-base font-semibold text-ink">Course complete</p>
                         <p class="mt-0.5 text-sm text-slate-500">{{ $score ? 'Lesson quizzes: '.$score->obtained.' out of '.$score->total.' marks ('.$score->percent().'%)' : 'Completed on '.$enrollment->passed_at->format('j M Y') }}</p>
+                    </div>
+                @elseif ($ended)
+                    <span class="tile bg-slate-100 text-slate-400 h-12 w-12 rounded-xl"><x-icon name="lock" class="h-6 w-6" /></span>
+                    <div class="min-w-0">
+                        <p class="font-display text-base font-semibold text-ink">Course ended</p>
+                        <p class="mt-0.5 text-sm text-slate-500">{{ $done }}/{{ $total }} {{ \Illuminate\Support\Str::plural('lesson', $total) }} done</p>
                     </div>
                 @elseif ($blocker)
                     <span class="tile bg-slate-100 text-slate-400 h-12 w-12 rounded-xl"><x-icon name="lock" class="h-6 w-6" /></span>
