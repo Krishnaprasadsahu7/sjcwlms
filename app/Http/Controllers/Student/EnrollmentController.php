@@ -46,6 +46,8 @@ class EnrollmentController extends Controller
             // state; a lesson quiz pass in it may also open a gate before completion is checked below.
             $quiz->finalizeExpired($enrollment, now());
             $enrollment->refresh();
+            // The course is already loaded: the completion and pass checks below need not load it again.
+            $enrollment->setRelation('course', $course);
         }
 
         if ($enrollment && ($enrollment->completed_lessons_at === null || $enrollment->passed_at === null)) {
@@ -62,6 +64,7 @@ class EnrollmentController extends Controller
         $locks = [];
         $lessonQuizPassed = [];
         $certificateLesson = null;
+        $gateLesson = null;
         if ($enrollment) {
             $availability = $quiz->availability($enrollment, now());
             $locks = $gates->locks($enrollment);
@@ -78,6 +81,10 @@ class EnrollmentController extends Controller
             if ($passedOrLessonsDone && ! $certificateThisCycle) {
                 $certificateLesson = $gates->firstUnpassedForCertificate($enrollment);
             }
+            // Without a final quiz card to say so, a "must pass to move on" quiz holding up completion is named here.
+            if (! $course->requiresFinalQuiz() && $enrollment->completed_lessons_at === null) {
+                $gateLesson = $gates->firstUnpassedGate($enrollment);
+            }
 
             if ($enrollment->passed_at !== null && $enrollment->completed_lessons_at !== null) {
                 // Heals a certificate that could not be issued at pass time (no template, render failure).
@@ -85,7 +92,7 @@ class EnrollmentController extends Controller
             }
         }
 
-        return view('student.courses.show', compact('course', 'enrollment', 'lessons', 'progress', 'availability', 'locks', 'lessonQuizPassed', 'certificateLesson'));
+        return view('student.courses.show', compact('course', 'enrollment', 'lessons', 'progress', 'availability', 'locks', 'lessonQuizPassed', 'certificateLesson', 'gateLesson'));
     }
 
     public function store(Request $request, Course $course): RedirectResponse

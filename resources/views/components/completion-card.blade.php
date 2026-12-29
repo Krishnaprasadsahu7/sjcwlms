@@ -1,5 +1,9 @@
 {{-- A course that needs no final quiz: the lessons (and the lesson quizzes the certificate needs) complete it. --}}
-@props(['course', 'enrollment', 'done' => 0, 'total' => 0, 'certificateLesson' => null])
+@props(['course', 'enrollment', 'done' => 0, 'total' => 0, 'certificateLesson' => null, 'gateLesson' => null])
+@php
+    // Every lesson done but completion held up by a "must pass to move on" quiz, or the certificate lesson quiz left.
+    $blocker = $enrollment->completed_lessons_at === null ? ($done >= $total ? $gateLesson : null) : $certificateLesson;
+@endphp
 @php
     $passed = $enrollment->passed_at !== null;
     if ($passed) {
@@ -28,11 +32,11 @@
                         <p class="font-display text-base font-semibold text-ink">Course complete</p>
                         <p class="mt-0.5 text-sm text-slate-500">{{ $score ? 'Lesson quizzes: '.$score->obtained.' out of '.$score->total.' marks ('.$score->percent().'%)' : 'Completed on '.$enrollment->passed_at->format('j M Y') }}</p>
                     </div>
-                @elseif ($enrollment->completed_lessons_at !== null && $certificateLesson)
+                @elseif ($blocker)
                     <span class="tile bg-slate-100 text-slate-400 h-12 w-12 rounded-xl"><x-icon name="lock" class="h-6 w-6" /></span>
                     <div class="min-w-0">
                         <p class="font-display text-base font-semibold text-ink">One step left</p>
-                        <p class="mt-0.5 text-sm text-slate-500">Pass the quiz in <a href="{{ route('student.lessons.show', $certificateLesson) }}" class="link-action">“{{ $certificateLesson->title }}”</a> to complete this course.</p>
+                        <p class="mt-0.5 text-sm text-slate-500">Pass the quiz in <a href="{{ route('student.lessons.show', $blocker) }}" class="link-action">“{{ $blocker->title }}”</a> to complete this course.</p>
                     </div>
                 @else
                     <span class="tile bg-slate-100 text-slate-400 h-12 w-12 rounded-xl"><x-icon name="clock" class="h-6 w-6" /></span>

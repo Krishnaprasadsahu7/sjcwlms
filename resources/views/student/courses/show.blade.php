@@ -107,7 +107,7 @@
                     @if ($course->requiresFinalQuiz())
                         <x-quiz-card :course="$course" :enrollment="$enrollment" :availability="$availability" :done="$done" :total="$total" :certificate-lesson="$certificateLesson" />
                     @else
-                        <x-completion-card :course="$course" :enrollment="$enrollment" :done="$done" :total="$total" :certificate-lesson="$certificateLesson" />
+                        <x-completion-card :course="$course" :enrollment="$enrollment" :done="$done" :total="$total" :certificate-lesson="$certificateLesson" :gate-lesson="$gateLesson" />
                     @endif
                 @else
                     <div class="card">
