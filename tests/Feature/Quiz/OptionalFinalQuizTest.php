@@ -12,6 +12,7 @@ use App\Models\LessonProgress;
 use App\Models\Question;
 use App\Models\QuizAttempt;
 use App\Models\User;
+use App\Services\Certificates\CertificateIssuer;
 use App\Services\Quiz\QuizAttempts;
 use App\Services\Quiz\QuizDefinition;
 use App\Services\WatchTracker;
@@ -365,4 +366,23 @@ it('issues at most five certificates per switch change, and none without a templ
     $this->actingAs($this->admin)->put(route('admin.courses.quiz.final', $this->course), ['final_quiz_required' => 0])->assertRedirect();
     expect(Certificate::count())->toBe(5)
         ->and(Certificate::where('user_id', $held->last()->user_id)->exists())->toBeFalse();
+});
+
+it('leaves other courses alone when the switch is turned off', function () {
+    $elsewhere = Course::factory()->for($this->dept)->published()->create();
+    // Awaiting a certificate: lessons done and the final quiz passed.
+    $outside = Enrollment::factory()->for(User::factory()->create())->for($elsewhere)->create(['completed_lessons_at' => now(), 'passed_at' => now()]);
+    QuizAttempt::factory()->for($outside)->create(['submitted_at' => now(), 'passed' => true, 'marks_obtained' => 1, 'marks_total' => 1, 'percent' => 100]);
+    // Would pass now if its own course's switch were turned off.
+    $noQuiz = Course::factory()->for($this->dept)->published()->create(['final_quiz_required' => false]);
+    $waiting = Enrollment::factory()->for(User::factory()->create())->for($noQuiz)->create(['completed_lessons_at' => now()]);
+    $mine = Enrollment::factory()->for(User::factory()->create())->for($this->course)->create(['completed_lessons_at' => now()]);
+
+    $this->actingAs($this->admin)->put(route('admin.courses.quiz.final', $this->course), ['final_quiz_required' => 0])->assertRedirect();
+
+    expect(Certificate::where('user_id', $mine->user_id)->exists())->toBeTrue()
+        ->and(Certificate::whereIn('course_id', [$elsewhere->id, $noQuiz->id])->exists())->toBeFalse()
+        ->and($waiting->fresh()->passed_at)->toBeNull();
+    // They were eligible all along: their own heal paths issue them.
+    expect(app(CertificateIssuer::class)->issueIfEligible($outside->fresh()))->not->toBeNull();
 });
