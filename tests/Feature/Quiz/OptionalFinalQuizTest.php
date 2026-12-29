@@ -298,3 +298,53 @@ it('hides the no-quiz-yet warning when no final quiz is needed', function () {
     $this->actingAs($this->admin)->get(route('admin.courses.edit', $this->course))->assertOk()->assertDontSee('No quiz yet');
     $this->actingAs($this->admin)->get(route('admin.courses.quiz.edit', $this->course))->assertOk()->assertDontSee("Students can't finish this course until the quiz has questions.", false);
 });
+
+it('closes the door on a course quiz attempt left open when the switch is turned off', function () {
+    Question::factory()->for($this->course)->trueFalse(true)->create(['position' => 1]);
+    ($this->complete)($this->l1, $this->l2);
+    $attempt = $this->svc->start(($this->e)(), now());
+    ($this->switchOff)();
+    $message = 'No final quiz: finish all lessons to complete this course.';
+
+    $this->actingAs($this->student)->get(route('student.quiz.attempt', $attempt))
+        ->assertRedirect(route('student.courses.show', $this->course))->assertSessionHas('status', $message);
+    $this->actingAs($this->student)->postJson(route('student.quiz.save', $attempt), ['answers' => []])->assertStatus(409);
+    $this->actingAs($this->student)->post(route('student.quiz.submit', $attempt), ['answers' => []])
+        ->assertRedirect(route('student.courses.show', $this->course));
+    expect($attempt->fresh()->submitted_at)->toBeNull();
+});
+
+it('dates the certificate of a caught-up student by when they finished, not when the switch was turned off', function () {
+    ($this->addQuiz)($this->l2, required: true);
+    ($this->complete)($this->l1, $this->l2);
+    $this->travelTo(Carbon::parse('2026-12-31 09:00'));
+    ($this->takeLesson)($this->l2, 1);
+
+    $this->travelTo(Carbon::parse('2027-01-20 09:00'));
+    $this->actingAs($this->admin)->put(route('admin.courses.quiz.final', $this->course), ['final_quiz_required' => 0]);
+
+    expect(($this->e)()->passed_at->toDateString())->toBe('2027-01-20')
+        ->and(Certificate::sole()->data_snapshot['completion_date'])->toBe('31 December 2026');
+});
+
+it('names the gating lesson quiz that holds up completion on the student card', function () {
+    ($this->switchOff)();
+    Question::factory()->inLesson($this->l2)->trueFalse(true)->create(['position' => 1]);
+    $this->l2->update(['quiz_gates_next' => true]);
+    ($this->complete)($this->l1, $this->l2);
+    expect(($this->e)()->completed_lessons_at)->toBeNull();
+
+    $this->actingAs($this->student)->get(route('student.courses.show', $this->course))->assertOk()
+        ->assertSee('Pass the quiz in')->assertSee('Tissues');
+});
+
+it('counts students who passed without a final quiz as passed in the learners report', function () {
+    ($this->switchOff)();
+    ($this->complete)($this->l1, $this->l2);
+    $other = Enrollment::factory()->for(User::factory()->create(['name' => 'Still Learning']))->for($this->course)->create();
+
+    $this->actingAs($this->admin)->get(route('admin.courses.learners', [$this->course, 'quiz' => 'passed']))->assertOk()
+        ->assertSee($this->student->name)->assertDontSee('Still Learning')->assertSee('Passed without final quiz');
+    $this->actingAs($this->admin)->get(route('admin.courses.learners', [$this->course, 'quiz' => 'not_attempted']))->assertOk()
+        ->assertDontSee($this->student->name)->assertSee('Still Learning')->assertSee('No final quiz');
+});

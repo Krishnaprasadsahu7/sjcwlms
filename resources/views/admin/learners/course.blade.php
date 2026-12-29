@@ -107,8 +107,8 @@
                                     @endif
                                 </td>
                                 <td class="whitespace-nowrap">
-                                    @if ($e->passingAttempt)<span class="badge-success">{{ \App\Services\LearnerReport::quizStatus($e) }}</span>
-                                    @elseif ($e->submitted_attempts_count > 0)<span class="badge-warning">{{ \App\Services\LearnerReport::quizStatus($e) }}</span>
+                                    @if (($tone = \App\Services\LearnerReport::quizTone($e)) === 'success')<span class="badge-success">{{ \App\Services\LearnerReport::quizStatus($e) }}</span>
+                                    @elseif ($tone === 'warning')<span class="badge-warning">{{ \App\Services\LearnerReport::quizStatus($e) }}</span>
                                     @else<span class="text-slate-400">{{ \App\Services\LearnerReport::quizStatus($e) }}</span>@endif
                                 </td>
                                 <td class="whitespace-nowrap text-slate-600">{{ ($best = \App\Services\LearnerReport::bestPercent($e)) !== null ? $best.'%' : '—' }}</td>

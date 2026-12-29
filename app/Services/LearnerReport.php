@@ -64,11 +64,15 @@ class LearnerReport
         };
 
         $submitted = fn ($a) => $a->whereNotNull('submitted_at');
+        $passing = fn ($a) => $a->where('passed', true)->whereNotNull('submitted_at');
+        // On a course that needs no final quiz, passing the course (passed_at) is what "passed" means.
+        $passedWithoutQuiz = fn ($q) => $q->whereNotNull('enrollments.passed_at')
+            ->whereHas('course', fn ($c) => $c->where('final_quiz_required', false));
         match ($filters['quiz'] ?? null) {
-            'passed' => $query->whereHas('currentAttempts', fn ($a) => $a->where('passed', true)->whereNotNull('submitted_at')),
-            'failed' => $query->whereHas('currentAttempts', $submitted)
-                ->whereDoesntHave('currentAttempts', fn ($a) => $a->where('passed', true)->whereNotNull('submitted_at')),
-            'not_attempted' => $query->whereDoesntHave('currentAttempts', $submitted),
+            'passed' => $query->where(fn ($q) => $q->whereHas('currentAttempts', $passing)->orWhere($passedWithoutQuiz)),
+            'failed' => $query->whereHas('currentAttempts', $submitted)->whereDoesntHave('currentAttempts', $passing)
+                ->whereHas('course', fn ($c) => $c->where('final_quiz_required', true)),
+            'not_attempted' => $query->whereDoesntHave('currentAttempts', $submitted)->whereNot($passedWithoutQuiz),
             default => null,
         };
 
@@ -164,19 +168,33 @@ class LearnerReport
         return $enrollment->certificate_number.($enrollment->certificate_revoked_at !== null ? ' (revoked)' : '');
     }
 
-    /** "Passed 18/20 (90%)", "Failed (2 attempts)", "Not attempted", or "No final quiz" on a course that needs none. */
+    /**
+     * "Passed 18/20 (90%)", "Failed (2 attempts)" or "Not attempted"; on a course that needs no final
+     * quiz, "Passed without final quiz" once the course is passed and "No final quiz" before.
+     */
     public static function quizStatus(Enrollment $enrollment): string
     {
         $pass = $enrollment->passingAttempt;
         if ($pass) {
             return 'Passed '.$pass->marks_obtained.'/'.$pass->marks_total.' ('.(int) $pass->percent.'%)';
         }
-        if ($enrollment->relationLoaded('course') && ! $enrollment->course->requiresFinalQuiz()) {
-            return 'No final quiz';
+        if (! $enrollment->course->requiresFinalQuiz()) {
+            return $enrollment->passed_at !== null ? 'Passed without final quiz' : 'No final quiz';
         }
         $n = (int) $enrollment->submitted_attempts_count;
 
         return $n > 0 ? 'Failed ('.$n.' '.($n === 1 ? 'attempt' : 'attempts').')' : 'Not attempted';
+    }
+
+    /** How the quiz status is shown: success (passed), warning (attempted, not passed) or none. */
+    public static function quizTone(Enrollment $enrollment): string
+    {
+        return match (true) {
+            $enrollment->passingAttempt !== null => 'success',
+            ! $enrollment->course->requiresFinalQuiz() => $enrollment->passed_at !== null ? 'success' : 'none',
+            (int) $enrollment->submitted_attempts_count > 0 => 'warning',
+            default => 'none',
+        };
     }
 
     /** Best percent over submitted attempts, or null when none. */
