@@ -79,6 +79,16 @@ class LessonGates
         return $this->firstUnpassedForCertificate($e) === null;
     }
 
+    /**
+     * The lessons whose quiz the certificate needs (switch on and a quiz), in course order.
+     *
+     * @return Collection<int, Lesson>
+     */
+    public function certificateLessons(Enrollment $e): Collection
+    {
+        return $this->withQuiz($e, 'quiz_required_for_certificate');
+    }
+
     /** Whether the student has passed this lesson's quiz. */
     public function passed(Enrollment $e, Lesson $l): bool
     {

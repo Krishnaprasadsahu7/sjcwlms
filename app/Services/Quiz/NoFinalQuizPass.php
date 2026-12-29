@@ -4,6 +4,8 @@ namespace App\Services\Quiz;
 
 use App\Models\Enrollment;
 use App\Services\Certificates\CertificateIssuer;
+use Carbon\CarbonInterface;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -45,6 +47,27 @@ class NoFinalQuizPass
 
             return true;
         });
+    }
+
+    /**
+     * When the student actually finished a course passed without a final quiz: the later of the lessons
+     * being complete and the first pass of each lesson quiz the certificate needs, never after passed_at.
+     * passed_at alone would date a student caught up by the switch to the day it was turned off.
+     */
+    public function completedAt(Enrollment $e): ?CarbonInterface
+    {
+        if ($e->completed_lessons_at === null) {
+            return $e->passed_at;
+        }
+        $at = $e->completed_lessons_at;
+        foreach ($this->gates->certificateLessons($e) as $lesson) {
+            $pass = $e->lessonAttempts($lesson)->where('passed', true)->whereNotNull('submitted_at')->min('submitted_at');
+            if ($pass !== null && Carbon::parse($pass)->greaterThan($at)) {
+                $at = Carbon::parse($pass);
+            }
+        }
+
+        return $e->passed_at !== null && $e->passed_at->lessThan($at) ? $e->passed_at : $at;
     }
 
     private function issue(int $enrollmentId): void

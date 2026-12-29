@@ -5,6 +5,7 @@ namespace App\Support\Certificates;
 use App\Models\Enrollment;
 use App\Models\QuizAttempt;
 use App\Services\Quiz\LessonQuizScore;
+use App\Services\Quiz\NoFinalQuizPass;
 use Carbon\CarbonInterface;
 
 /**
@@ -18,7 +19,7 @@ final class FieldValues
     /**
      * The score is the passing final quiz attempt's. Without one (a course completed without a final
      * quiz) it is the total of the lesson quizzes (LessonQuizScore), or blank when nothing counts,
-     * and the completion date is the day the course was passed.
+     * and the completion date is when the student finished (NoFinalQuizPass::completedAt).
      *
      * @return array<string, string> keyed by FieldKey
      */
@@ -34,7 +35,7 @@ final class FieldValues
         } else {
             $lessons = LessonQuizScore::for($enrollment);
             $score = $lessons ? [$lessons->obtained, $lessons->total, $lessons->percent()] : null;
-            $completed = $enrollment->passed_at ?? $enrollment->completed_lessons_at;
+            $completed = app(NoFinalQuizPass::class)->completedAt($enrollment);
         }
 
         return [
