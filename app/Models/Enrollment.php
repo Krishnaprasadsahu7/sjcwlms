@@ -141,7 +141,7 @@ class Enrollment extends Model
      * Passed enrolments with all lessons complete and no certificate of any status in the
      * current pass cycle (since attempts_reset_at, or ever when never reset): the ones
      * CertificateIssuer::issueIfEligible may still issue for (a revoke is final until a reset).
-     * Also leaves out enrolments still missing a pass on a lesson quiz the certificate needs, so the
+     * Also leaves out enrolments still missing a pass on any lesson quiz (every one is needed), so the
      * heal loops (which stop at the first refusal) are not held up by them. A pre-filter only: the
      * issuer re-checks everything under its lock.
      */
@@ -157,7 +157,6 @@ class Enrollment extends Model
                     ->orWhereRaw('enrollments.passed_at < DATE_ADD(dated_course.ends_on, INTERVAL ? SECOND)', [self::endOfDayUtcSeconds()])))
             ->whereNotExists(fn ($q) => $q->select(DB::raw(1))->from('lessons as required_lesson')
                 ->whereColumn('required_lesson.course_id', 'enrollments.course_id')
-                ->where('required_lesson.quiz_required_for_certificate', true)
                 ->whereExists(fn ($qq) => $qq->select(DB::raw(1))->from('questions as required_question')
                     ->whereColumn('required_question.lesson_id', 'required_lesson.id')
                     ->whereNull('required_question.deleted_at'))

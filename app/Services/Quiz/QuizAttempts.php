@@ -79,10 +79,10 @@ class QuizAttempts
                 return new QuizAvailability(false, 'lesson_incomplete', attemptsUsed: $used);
             }
         } elseif ($e->completed_lessons_at === null) {
-            // Once completed_lessons_at is set the course quiz never locks again, so a gate is only read before.
-            // refreshCourseCompletion() does not set it while a gate is unpassed; the reason names the gate
-            // once the student has finished its lesson, as passing that quiz is then the next step.
-            $gate = $this->gates->firstUnpassedGate($e);
+            // Once completed_lessons_at is set the course quiz never locks again, so the lessons are only read before.
+            // refreshCourseCompletion() does not set it while a lesson quiz is unpassed; the reason names that
+            // quiz when the first lesson not done is completed, as passing its quiz is then the next step.
+            $gate = $this->gates->firstNotDone($e);
             if ($gate !== null && $e->progressFor($gate)?->completed_at !== null) {
                 return new QuizAvailability(false, 'lesson_quiz_required', attemptsUsed: $used, gateLesson: $gate->title);
             }

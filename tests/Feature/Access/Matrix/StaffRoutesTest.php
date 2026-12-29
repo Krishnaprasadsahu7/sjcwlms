@@ -63,10 +63,9 @@ function matrixObjectRoutes(): array
         ['admin.lessons.edit', 'GET', ['lesson' => 'lesson'], 'course', [], []],
         ['admin.lessons.update', 'PUT', ['lesson' => 'lesson'], 'course', $lesson, ['lesson']],
         ['admin.lessons.destroy', 'DELETE', ['lesson' => 'lesson'], 'course', [], ['lesson']],
-        // Lesson quizzes: questions and settings follow CoursePolicy::update; the two switches are admins only (manageQuizRules).
+        // Lesson quizzes: questions and settings follow CoursePolicy::update.
         ['admin.lessons.quiz.edit', 'GET', ['lesson' => 'lesson'], 'course', [], []],
         ['admin.lessons.quiz.update', 'PUT', ['lesson' => 'lesson'], 'course', ['pass_percent' => 60, 'show_answers' => 'never'], ['lesson']],
-        ['admin.lessons.quiz.rules', 'PUT', ['lesson' => 'lesson'], 'admin', ['quiz_gates_next' => 1, 'quiz_required_for_certificate' => 1], ['lesson']],
         ['admin.lessons.quiz.results', 'GET', ['lesson' => 'lesson'], 'course', [], []],
         // CoursePolicy::resetLessonQuiz: admins only, so assigned faculty see the results but cannot reset.
         ['admin.lessons.quiz.reset', 'POST', ['lesson' => 'lesson', 'enrollment' => 'enrollment'], 'admin', [], ['enrollment']],
@@ -84,7 +83,7 @@ function matrixObjectRoutes(): array
         ['admin.questions.accept-answer', 'POST', ['question' => 'question'], 'course', ['answer' => 'x'], ['question']],
         ['admin.courses.quiz.edit', 'GET', ['course' => 'course'], 'course', [], []],
         ['admin.courses.quiz.update', 'PUT', ['course' => 'course'], 'course', ['pass_percent' => 60], ['course']],
-        // The final quiz switch is for admins only (CoursePolicy::manageQuizRules), like the lesson quiz switches.
+        // The final quiz switch is for admins only (CoursePolicy::manageQuizRules).
         ['admin.courses.quiz.final', 'PUT', ['course' => 'course'], 'admin', ['final_quiz_required' => 0], ['course']],
         ['admin.courses.quiz.results', 'GET', ['course' => 'course'], 'course', [], []],
         ['admin.quiz-attempts.show', 'GET', ['attempt' => 'attempt'], 'course', [], []],

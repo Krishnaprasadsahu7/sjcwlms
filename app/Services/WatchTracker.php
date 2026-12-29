@@ -143,7 +143,7 @@ class WatchTracker
     }
 
     /**
-     * Stamps the enrolment once every lesson that exists now is complete and every gating lesson
+     * Stamps the enrolment once every lesson that exists now is complete and every lesson
      * quiz is passed (completed_lessons_at unlocks the course quiz). Never un-stamps it.
      * On a course that needs no final quiz this also passes the student (NoFinalQuizPass), and with
      * $issue issues the certificate once committed. Safe to call at any time: pages call it so

@@ -8,8 +8,8 @@ use App\Services\Certificates\CertificateIssuer;
 use App\Services\WatchTracker;
 
 /**
- * After a rule change that may release students it was holding back (a lesson quiz switch, or the
- * final quiz switch turned off): for the course's enrolments only, stamp completion where every
+ * After a rule change that may release students it was holding back (the final quiz switch turned
+ * off): for the course's enrolments only, stamp completion where every
  * lesson is done and the gates now allow it, pass those a course without a final quiz now passes,
  * then issue up to LIMIT certificates the issuer now finds eligible. Issued certificates are untouched.
  */

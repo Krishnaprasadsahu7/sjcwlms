@@ -206,9 +206,11 @@ it('shows the flag to staff and a notice to students', function () {
         ->assertOk()->assertSeeTextInOrder([$lesson->title, 'Video unavailable', $fine->title]);
 
     $student = User::factory()->student()->create();
-    Enrollment::factory()->for($student)->for($this->course)->create();
+    $enrollment = Enrollment::factory()->for($student)->for($this->course)->create();
     $notice = 'This video is currently unavailable on YouTube. Your department has been told.';
     $this->actingAs($student)->get(route('student.lessons.show', $lesson))->assertOk()->assertSee($notice);
+    // Strict lesson order: the lesson before it is finished first.
+    $enrollment->progress()->where('lesson_id', $lesson->id)->update(['completed_at' => now()]);
     $this->actingAs($student)->get(route('student.lessons.show', $fine))->assertOk()->assertDontSee($notice);
 });
 

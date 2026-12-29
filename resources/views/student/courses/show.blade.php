@@ -4,7 +4,7 @@
     $done = $progress->filter(fn ($p) => $p->completed_at)->count();
     $percent = $total > 0 ? (int) floor($done / $total * 100) : 0;
     $next = $enrollment ? $lessons->first(fn ($l) => ! $progress->get($l->id)?->completed_at) : null;
-    // A locked next lesson: continue at the lesson whose quiz unlocks it.
+    // A locked next lesson: continue at the lesson that unlocks it (its quiz still to pass).
     $next = $next ? ($locks[$next->id] ?? $next) : null;
     // Before the start date or after the end date the lessons are closed to an enrolled student.
     $closedMessage = $enrollment ? $course->accessClosedMessage() : null;
@@ -66,7 +66,7 @@
                                             <span class="font-medium {{ $lockedBy ? 'text-slate-500' : 'text-slate-900' }}">{{ $lesson->title }}</span>
                                         @endif
                                         @if ($lockedBy)
-                                            <p class="mt-0.5 text-xs text-slate-500">Pass the quiz in “{{ $lockedBy->title }}” to unlock</p>
+                                            <p class="mt-0.5 text-xs text-slate-500">{{ $progress->get($lockedBy->id)?->completed_at ? 'Pass the quiz in' : 'Finish' }} “{{ $lockedBy->title }}” to unlock</p>
                                         @endif
                                         @if ($lesson->questions_count > 0)
                                             <div class="mt-1 flex flex-wrap gap-1.5">
@@ -74,12 +74,6 @@
                                                     <span class="badge-success"><x-icon name="check-circle" class="h-3.5 w-3.5" /> Quiz passed</span>
                                                 @else
                                                     <span class="badge-neutral"><x-icon name="clipboard" class="h-3.5 w-3.5" /> Quiz</span>
-                                                @endif
-                                                @if ($lesson->quiz_gates_next)
-                                                    <span class="badge-neutral">Must pass to move on</span>
-                                                @endif
-                                                @if ($lesson->quiz_required_for_certificate)
-                                                    <span class="badge-neutral">Needed for the certificate</span>
                                                 @endif
                                             </div>
                                         @endif

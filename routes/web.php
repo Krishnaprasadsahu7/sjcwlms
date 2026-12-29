@@ -83,7 +83,6 @@ Route::middleware(['auth', 'role:super_admin,dept_admin,faculty'])
         Route::resource('courses.lessons', LessonController::class)->shallow()->except(['index', 'show']);
         Route::get('lessons/{lesson}/quiz', [LessonQuizController::class, 'edit'])->name('lessons.quiz.edit');
         Route::put('lessons/{lesson}/quiz', [LessonQuizController::class, 'update'])->name('lessons.quiz.update');
-        Route::put('lessons/{lesson}/quiz/rules', [LessonQuizController::class, 'updateRules'])->name('lessons.quiz.rules');
         Route::get('lessons/{lesson}/quiz/results', [QuizResultController::class, 'lesson'])->name('lessons.quiz.results');
         Route::post('lessons/{lesson}/quiz/reset/{enrollment}', [LessonQuizController::class, 'reset'])->name('lessons.quiz.reset');
         Route::get('lessons/{lesson}/questions/create', [QuestionController::class, 'createForLesson'])->name('lessons.questions.create');
