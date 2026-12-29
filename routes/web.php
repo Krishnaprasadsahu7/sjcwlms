@@ -92,6 +92,7 @@ Route::middleware(['auth', 'role:super_admin,dept_admin,faculty'])
         Route::post('lessons/{lesson}/questions/import', [QuestionImportController::class, 'lesson'])->name('lessons.questions.import');
         Route::get('courses/{course}/quiz', [QuizController::class, 'edit'])->name('courses.quiz.edit');
         Route::put('courses/{course}/quiz', [QuizController::class, 'update'])->name('courses.quiz.update');
+        Route::put('courses/{course}/quiz/final', [QuizController::class, 'updateRequired'])->name('courses.quiz.final');
         Route::get('courses/{course}/quiz/results', [QuizResultController::class, 'index'])->name('courses.quiz.results');
         Route::get('quiz-attempts/{attempt}', [QuizResultController::class, 'show'])->name('quiz-attempts.show');
         Route::post('questions/{question}/accept-answer', [QuizResultController::class, 'acceptAnswer'])->name('questions.accept-answer');

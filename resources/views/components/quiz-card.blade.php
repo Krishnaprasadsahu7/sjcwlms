@@ -48,7 +48,7 @@
         'open' => ['tile-amber', 'clock', 'Quiz in progress', isset($answered) ? "{$answered}/{$openCount} answered · {$timeLeft}" : ''],
         'cooldown' => ['tile-amber', 'clock', 'Try again soon', 'You can try again on '.$availability->nextAllowedAt?->format('j M, H:i').'.'],
         'max_attempts' => ['tile-rose', 'x', 'No attempts left', "You've used all {$max} attempts. Contact your department."],
-        'passed' => ['tile-teal', 'award', 'Passed!', 'Score of record'],
+        'passed' => ['tile-teal', 'award', 'Passed!', isset($record) && $record ? 'Score of record' : 'Completed without the final quiz'],
     ];
     [$tile, $icon, $title, $text] = $states[$state] ?? [$slate, 'clock', 'Quiz locked', "This quiz isn't available right now."];
 @endphp
@@ -77,10 +77,15 @@
                 </div>
             </div>
 
-            @if ($state === 'passed' && $record)
-                <p class="mt-3 font-display text-3xl font-bold text-ink">{{ $record->marks_obtained }}/{{ $record->marks_total }} <span class="text-success">({{ $record->percent }}%)</span></p>
+            {{-- No record: passed while the course needed no final quiz, before the switch was turned back on. --}}
+            @if ($state === 'passed')
+                @if ($record)
+                    <p class="mt-3 font-display text-3xl font-bold text-ink">{{ $record->marks_obtained }}/{{ $record->marks_total }} <span class="text-success">({{ $record->percent }}%)</span></p>
+                @endif
                 <div class="mt-4 flex flex-wrap items-center gap-2">
-                    <a href="{{ route('student.quiz.result', $record) }}" class="btn-secondary btn-sm">View result</a>
+                    @if ($record)
+                        <a href="{{ route('student.quiz.result', $record) }}" class="btn-secondary btn-sm">View result</a>
+                    @endif
                     @if ($certificate)
                         <a href="{{ route('student.certificates.download', $certificate) }}" class="btn-primary btn-sm"><x-icon name="download" class="h-4 w-4" /> Download certificate</a>
                     @endif

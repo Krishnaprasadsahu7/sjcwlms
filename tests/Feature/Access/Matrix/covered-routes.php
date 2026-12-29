@@ -42,6 +42,7 @@ return [
     'admin.courses.questions.reorder' => 'StaffRoutesTest.php',
     'admin.courses.questions.store' => 'StaffRoutesTest.php',
     'admin.courses.quiz.edit' => 'StaffRoutesTest.php',
+    'admin.courses.quiz.final' => 'StaffRoutesTest.php',
     'admin.courses.quiz.results' => 'StaffRoutesTest.php',
     'admin.courses.quiz.update' => 'StaffRoutesTest.php',
     'admin.courses.store' => 'StaffRoutesTest.php',

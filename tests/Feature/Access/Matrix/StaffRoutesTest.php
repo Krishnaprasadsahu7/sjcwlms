@@ -84,6 +84,8 @@ function matrixObjectRoutes(): array
         ['admin.questions.accept-answer', 'POST', ['question' => 'question'], 'course', ['answer' => 'x'], ['question']],
         ['admin.courses.quiz.edit', 'GET', ['course' => 'course'], 'course', [], []],
         ['admin.courses.quiz.update', 'PUT', ['course' => 'course'], 'course', ['pass_percent' => 60], ['course']],
+        // The final quiz switch is for admins only (CoursePolicy::manageQuizRules), like the lesson quiz switches.
+        ['admin.courses.quiz.final', 'PUT', ['course' => 'course'], 'admin', ['final_quiz_required' => 0], ['course']],
         ['admin.courses.quiz.results', 'GET', ['course' => 'course'], 'course', [], []],
         ['admin.quiz-attempts.show', 'GET', ['attempt' => 'attempt'], 'course', [], []],
 

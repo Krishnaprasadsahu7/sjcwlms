@@ -74,6 +74,9 @@ class QuizAttemptController extends Controller
         if ($attempt->predatesLessonReset()) {
             return $this->discarded($attempt);
         }
+        if ($this->notRequired($attempt, $enrollment)) {
+            return $this->notRequiredRedirect($enrollment);
+        }
 
         $answers = $attempt->answers()->get()->keyBy('question_id');
         $snapshot = $attempt->questions_snapshot;
@@ -97,8 +100,8 @@ class QuizAttemptController extends Controller
 
         $this->quiz->finalizeExpired($enrollment, now());
         $attempt->refresh();
-        if (! $attempt->isOpen() || $attempt->predatesLessonReset()) {
-            // Reset, submitted elsewhere or timed out: the page reloads and lands on the result.
+        if (! $attempt->isOpen() || $attempt->predatesLessonReset() || $this->notRequired($attempt, $enrollment)) {
+            // Reset, submitted elsewhere, timed out or no longer needed: the page reloads and lands where it should.
             return response()->json(['saved' => false, 'closed' => true], 409);
         }
 
@@ -109,7 +112,10 @@ class QuizAttemptController extends Controller
 
     public function submit(Request $request, QuizAttempt $attempt): RedirectResponse
     {
-        $this->ownEnrollment($request, $attempt);
+        $enrollment = $this->ownEnrollment($request, $attempt);
+        if ($attempt->isOpen() && $this->notRequired($attempt, $enrollment)) {
+            return $this->notRequiredRedirect($enrollment);
+        }
         $answers = $request->input('answers');
 
         if ($this->quiz->submit($attempt, is_array($answers) ? $answers : null, now())->isOpen()) {
@@ -156,6 +162,22 @@ class QuizAttemptController extends Controller
                 : 'Correct answers are shown once you pass.'),
             'availability' => $this->quiz->availability($enrollment, now(), $quiz),
         ]);
+    }
+
+    /**
+     * A course quiz attempt left open when the course was switched to need no final quiz: it is
+     * neither shown, saved nor submitted (it stays open, and counts again if the switch goes back on).
+     * One whose time ran out is still graded by finalizeExpired, as it was answered in time.
+     */
+    private function notRequired(QuizAttempt $attempt, Enrollment $enrollment): bool
+    {
+        return $attempt->lesson_id === null && ! $enrollment->course->requiresFinalQuiz();
+    }
+
+    private function notRequiredRedirect(Enrollment $enrollment): RedirectResponse
+    {
+        return redirect()->route('student.courses.show', $enrollment->course)
+            ->with('status', 'No final quiz: finish all lessons to complete this course.')->with('status_tone', 'warning');
     }
 
     /** An open attempt that a lesson quiz reset has discarded: back to the lesson. */

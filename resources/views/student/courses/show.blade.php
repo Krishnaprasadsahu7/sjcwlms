@@ -104,7 +104,11 @@
                             <p class="mt-2 text-sm text-slate-500">{{ $done }} of {{ $total }} {{ \Illuminate\Support\Str::plural('lesson', $total) }}</p>
                         </div>
                     </div>
-                    <x-quiz-card :course="$course" :enrollment="$enrollment" :availability="$availability" :done="$done" :total="$total" :certificate-lesson="$certificateLesson" />
+                    @if ($course->requiresFinalQuiz())
+                        <x-quiz-card :course="$course" :enrollment="$enrollment" :availability="$availability" :done="$done" :total="$total" :certificate-lesson="$certificateLesson" />
+                    @else
+                        <x-completion-card :course="$course" :enrollment="$enrollment" :done="$done" :total="$total" :certificate-lesson="$certificateLesson" :gate-lesson="$gateLesson" />
+                    @endif
                 @else
                     <div class="card">
                         <div class="card-body text-sm text-slate-600">

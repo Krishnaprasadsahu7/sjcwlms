@@ -77,9 +77,10 @@ class CertificateIssuer
                 if ($active !== null || $this->hasCertificateThisCycle($locked) || ! $this->looksEligible($locked)) {
                     return $active;
                 }
+                // Null on a course completed without a final quiz: the score is then the lesson quizzes'.
                 $attempt = $locked->firstPassingAttempt();
                 $version = $this->latestVersion($locked);
-                if ($attempt === null || $version === null) {
+                if ($version === null) {
                     return null;
                 }
 
@@ -129,7 +130,7 @@ class CertificateIssuer
             $this->ensureSequence((int) $old->course()->value('department_id'), $now);
 
             $new = DB::transaction(function () use ($old, $actor, $now, &$path) {
-                $enrollmentId = QuizAttempt::whereKey($old->quiz_attempt_id)->value('enrollment_id');
+                $enrollmentId = $old->enrollment_id ?? QuizAttempt::whereKey($old->quiz_attempt_id)->value('enrollment_id');
                 $enrollment = Enrollment::whereKey($enrollmentId)->lockForUpdate()->firstOrFail();
                 $locked = Certificate::whereKey($old->getKey())->lockForUpdate()->firstOrFail();
                 if ($locked->isRevoked()) {
@@ -183,7 +184,7 @@ class CertificateIssuer
      *
      * @param  array<string, string>  $keep  snapshot values that override the fresh ones
      */
-    private function create(Enrollment $e, QuizAttempt $attempt, CertificateTemplateVersion $version, CarbonInterface $now, array $keep, ?string &$path): Certificate
+    private function create(Enrollment $e, ?QuizAttempt $attempt, CertificateTemplateVersion $version, CarbonInterface $now, array $keep, ?string &$path): Certificate
     {
         $course = $e->course;
         $department = $course->department;
@@ -206,7 +207,8 @@ class CertificateIssuer
             'course_id' => $course->id,
             'department_id' => $department->id,
             'template_version_id' => $version->id,
-            'quiz_attempt_id' => $attempt->id,
+            'enrollment_id' => $e->id,
+            'quiz_attempt_id' => $attempt?->id,
             'number' => $number,
             'verify_code' => $code,
             'data_snapshot' => $values + ['student_email' => (string) $e->user->email] + PrincipalSignature::snapshotFor($version),
@@ -287,14 +289,16 @@ class CertificateIssuer
     }
 
     /**
-     * Lessons complete, pass recorded, a passing current attempt, every lesson quiz the certificate
-     * needs passed, and a template version to draw. Read live: an issued certificate is never re-checked.
+     * Lessons complete, pass recorded, every lesson quiz the certificate needs passed, and a template
+     * version to draw. Read live: an issued certificate is never re-checked. No final quiz attempt is
+     * asked for: passed_at is only set by a final quiz pass or, on a course that needs no final quiz,
+     * by NoFinalQuizPass (and a reset clears it), so a student who passed while the course needed no
+     * final quiz still gets the certificate if the switch is turned back on before it was issued.
      */
     private function looksEligible(Enrollment $e): bool
     {
         return $e->completed_lessons_at !== null
             && $e->passed_at !== null
-            && $e->firstPassingAttempt() !== null
             && $this->gates->certificateQuizzesPassed($e)
             && $this->latestVersion($e) !== null;
     }

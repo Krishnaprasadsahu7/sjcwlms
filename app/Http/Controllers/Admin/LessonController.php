@@ -45,7 +45,7 @@ class LessonController extends Controller
     {
         Gate::authorize('update', $lesson->course);
 
-        return view('admin.lessons.edit', ['lesson' => $lesson, 'course' => $lesson->course]);
+        return view('admin.lessons.edit', ['lesson' => $lesson, 'course' => $lesson->course, 'quizCount' => $lesson->questions()->count()]);
     }
 
     public function update(LessonRequest $request, Lesson $lesson): RedirectResponse
