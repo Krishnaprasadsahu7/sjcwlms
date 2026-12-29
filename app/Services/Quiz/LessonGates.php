@@ -4,6 +4,7 @@ namespace App\Services\Quiz;
 
 use App\Models\Enrollment;
 use App\Models\Lesson;
+use App\Models\QuizAttempt;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
@@ -51,11 +52,11 @@ class LessonGates
     public function locks(Enrollment $e): array
     {
         $lessons = $this->lessons($e);
-        $blocker = $this->firstNotDoneOf($e, $lessons);
+        $completed = $this->completedIds($e);
+        $blocker = $this->firstNotDoneOf($e, $lessons, $completed);
         if ($blocker === null) {
             return [];
         }
-        $completed = $this->completedIds($e);
 
         $locks = [];
         foreach ($lessons as $lesson) {
@@ -70,7 +71,10 @@ class LessonGates
     /** The first lesson in course order with a quiz the student has not passed, if any. */
     public function firstUnpassedGate(Enrollment $e): ?Lesson
     {
-        return $this->withQuiz($e)->first(fn (Lesson $l) => ! $this->passed($e, $l));
+        $withQuiz = $this->withQuiz($e);
+        $passed = $this->passedIds($e, $withQuiz->pluck('id')->all());
+
+        return $withQuiz->first(fn (Lesson $l) => ! in_array((int) $l->id, $passed, true));
     }
 
     /** Every lesson quiz is passed. */
@@ -108,20 +112,42 @@ class LessonGates
     }
 
     /**
-     * The first of $lessons (in course order, with questions_count) that is not done. The pass is
-     * only looked up for completed lessons with a quiz, in order, until the first one not done.
+     * Which of these lessons' quizzes the student has passed, in one query: the same rule as
+     * passed() (a passing, submitted attempt since the enrolment reset and that lesson quiz's reset).
+     *
+     * @param  array<int, int|string>  $lessonIds
+     * @return list<int>
+     */
+    private function passedIds(Enrollment $e, array $lessonIds): array
+    {
+        if ($lessonIds === []) {
+            return [];
+        }
+
+        return QuizAttempt::query()->where('enrollment_id', $e->id)->whereIn('lesson_id', $lessonIds)
+            ->where('passed', true)->whereNotNull('submitted_at')->afterReset()->afterLessonReset()
+            ->distinct()->pluck('lesson_id')->map(fn ($id) => (int) $id)->values()->all();
+    }
+
+    /**
+     * The first of $lessons (in course order, with questions_count) that is not done. Passes are
+     * looked up in one query, only for completed lessons with a quiz.
      *
      * @param  Collection<int, Lesson>  $lessons
+     * @param  ?list<int>  $completed  completed lesson ids, when the caller already has them
      */
-    private function firstNotDoneOf(Enrollment $e, Collection $lessons): ?Lesson
+    private function firstNotDoneOf(Enrollment $e, Collection $lessons, ?array $completed = null): ?Lesson
     {
         if ($lessons->isEmpty()) {
             return null;
         }
-        $completed = $this->completedIds($e);
+        $completed ??= $this->completedIds($e);
+        $quizIds = $lessons->filter(fn (Lesson $l) => $l->questions_count > 0 && in_array((int) $l->id, $completed, true))
+            ->pluck('id')->all();
+        $passed = $this->passedIds($e, $quizIds);
 
         return $lessons->first(fn (Lesson $l) => ! in_array((int) $l->id, $completed, true)
-            || ($l->questions_count > 0 && ! $this->passed($e, $l)));
+            || ($l->questions_count > 0 && ! in_array((int) $l->id, $passed, true)));
     }
 
     /**
