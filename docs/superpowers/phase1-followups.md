@@ -306,3 +306,18 @@ Polish and performance at class size.
 - The quiz stat cards and switch markup are duplicated across views.
 - Gate queries repeat within a request (course page, lesson page, heartbeat); memoise only if load tests show a need.
 - A lesson attempt flipped to passed by an interrupted re-grade is picked up at the student's next course or lesson page view, not by the re-run.
+
+## Course dates and lesson order (2026-12-29)
+
+### Course dates (owner)
+- Every course has start and end dates, required on create and on the next edit; older courses run with no limit until dates are added. Dates are calendar days in Asia/Kolkata, and the end date counts in full.
+- Students can enrol before the start; lessons and quizzes open on the start date.
+- After the end there is no enrolment (the catalogue shows Closed), enrolled students lose access to lessons, quizzes and notes, and no certificate is issued unless they passed on or before the end date. Certificates already issued stay valid. Extending the end date reopens access with progress kept.
+
+### Lesson order (owner)
+- In every course, a lesson must be finished (video watched or text marked read) and its quiz passed at the lesson's pass % (or the course's pass %) before the next lesson opens.
+- The "Must pass to move on" and "Needed for the certificate" switches and the admin quiz-rules route were removed. The database columns are kept, unread. This replaces the Phase 8 decisions about those switches.
+
+### Known edges
+- A video that becomes unavailable blocks later lessons until staff replace it.
+- If the final quiz is switched off after the end date, students who finished their lessons in time get no certificate (`passed_at` is stamped at the time of the switch).
