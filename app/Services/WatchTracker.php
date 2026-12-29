@@ -6,6 +6,7 @@ use App\Exceptions\ImplausibleProgressException;
 use App\Models\Enrollment;
 use App\Models\LessonProgress;
 use App\Services\Quiz\LessonGates;
+use App\Services\Quiz\NoFinalQuizPass;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -16,7 +17,10 @@ use InvalidArgumentException;
  */
 class WatchTracker
 {
-    public function __construct(private readonly LessonGates $gates = new LessonGates) {}
+    public function __construct(
+        private readonly LessonGates $gates = new LessonGates,
+        private readonly NoFinalQuizPass $pass = new NoFinalQuizPass,
+    ) {}
 
     /**
      * Rounds bounds, drops empty pairs, sorts and joins overlapping or adjacent intervals.
@@ -141,14 +145,22 @@ class WatchTracker
     /**
      * Stamps the enrolment once every lesson that exists now is complete and every gating lesson
      * quiz is passed (completed_lessons_at unlocks the course quiz). Never un-stamps it.
-     * Safe to call at any time: pages call it so deleted lessons or missed races heal themselves.
+     * On a course that needs no final quiz this also passes the student (NoFinalQuizPass), and with
+     * $issue issues the certificate once committed. Safe to call at any time: pages call it so
+     * deleted lessons, missed races or a switch turned off later heal themselves.
      */
-    public function refreshCourseCompletion(Enrollment $e): void
+    public function refreshCourseCompletion(Enrollment $e, bool $issue = true): void
     {
-        if ($e->completed_lessons_at !== null) {
-            return;
+        if ($e->completed_lessons_at === null) {
+            $this->stampCompletion($e);
         }
+        if ($e->completed_lessons_at !== null && $e->passed_at === null) {
+            $this->pass->record($e, $issue);
+        }
+    }
 
+    private function stampCompletion(Enrollment $e): void
+    {
         DB::transaction(function () use ($e) {
             // Concurrent completions queue on the enrolment row, so the last one sees the others.
             $locked = Enrollment::query()->whereKey($e->getKey())->lockForUpdate()->first();

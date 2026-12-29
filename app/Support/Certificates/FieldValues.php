@@ -4,6 +4,7 @@ namespace App\Support\Certificates;
 
 use App\Models\Enrollment;
 use App\Models\QuizAttempt;
+use App\Services\Quiz\LessonQuizScore;
 use Carbon\CarbonInterface;
 
 /**
@@ -15,13 +16,26 @@ final class FieldValues
     public const DATE_FORMAT = 'j F Y';
 
     /**
+     * The score is the passing final quiz attempt's. Without one (a course completed without a final
+     * quiz) it is the total of the lesson quizzes (LessonQuizScore), or blank when nothing counts,
+     * and the completion date is the day the course was passed.
+     *
      * @return array<string, string> keyed by FieldKey
      */
-    public static function forEnrollment(Enrollment $enrollment, QuizAttempt $passing, CarbonInterface $issuedAt, string $number): array
+    public static function forEnrollment(Enrollment $enrollment, ?QuizAttempt $passing, CarbonInterface $issuedAt, string $number): array
     {
         $user = $enrollment->user;
         $course = $enrollment->course;
         $seconds = (int) $course->lessons()->sum('video_duration_seconds');
+
+        if ($passing !== null) {
+            $score = [$passing->marks_obtained, $passing->marks_total, (int) $passing->percent];
+            $completed = $passing->submitted_at;
+        } else {
+            $lessons = LessonQuizScore::for($enrollment);
+            $score = $lessons ? [$lessons->obtained, $lessons->total, $lessons->percent()] : null;
+            $completed = $enrollment->passed_at ?? $enrollment->completed_lessons_at;
+        }
 
         return [
             'student_name' => (string) $user->name,
@@ -29,11 +43,11 @@ final class FieldValues
             'student_department' => (string) ($user->department?->name ?? ''),
             'course_title' => (string) $course->title,
             'course_department' => (string) $course->department->name,
-            'score_marks' => $passing->marks_obtained.' out of '.$passing->marks_total,
-            'score_percent' => $passing->percent.'%',
-            'grade' => $course->department->gradeFor((int) $passing->percent) ?? '',
+            'score_marks' => $score ? $score[0].' out of '.$score[1] : '',
+            'score_percent' => $score ? $score[2].'%' : '',
+            'grade' => $score ? ($course->department->gradeFor($score[2]) ?? '') : '',
             'issue_date' => self::date($issuedAt),
-            'completion_date' => $passing->submitted_at !== null ? self::date($passing->submitted_at) : '',
+            'completion_date' => $completed !== null ? self::date($completed) : '',
             'certificate_number' => $number,
             'course_duration' => self::duration($seconds),
         ];
@@ -54,11 +68,19 @@ final class FieldValues
 
     /**
      * Replace each {key} of a known field with its value; unknown placeholders stay as they are.
+     * A "with a score of {score_marks} marks" or "with a score of {score_percent}" clause is
+     * dropped when that score is blank (a course with no quizzes has no score).
      *
      * @param  array<string, string>  $values
      */
     public static function fill(string $sentence, array $values): string
     {
+        foreach (['score_marks' => '(?:\s+marks)?', 'score_percent' => ''] as $key => $after) {
+            if (array_key_exists($key, $values) && trim((string) $values[$key]) === '') {
+                $sentence = (string) preg_replace('/,?\s+with\s+a\s+score\s+of\s+\{'.$key.'\}'.$after.'/u', '', $sentence);
+            }
+        }
+
         return preg_replace_callback('/\{([a-z_]+)\}/', function (array $m) use ($values) {
             return in_array($m[1], TemplateElements::FIELDS, true) && array_key_exists($m[1], $values)
                 ? (string) $values[$m[1]]

@@ -50,6 +50,11 @@ class QuizAttempts
         if ($course->status === CourseStatus::Draft) {
             return new QuizAvailability(false, 'draft', attemptsUsed: $used);
         }
+        // A course that needs no final quiz is completed by its lessons: the course quiz is not offered,
+        // not even an attempt left open from before the switch was turned off.
+        if (! $quiz->isLesson() && ! $course->requiresFinalQuiz()) {
+            return new QuizAvailability(false, $e->passed_at !== null ? 'passed' : 'not_required', attemptsUsed: $used);
+        }
 
         $open = $quiz->attempts($e)->whereNull('submitted_at')->first();
         if ($open !== null) {

@@ -8,7 +8,7 @@ use Carbon\CarbonInterface;
 final readonly class QuizAvailability
 {
     /**
-     * @param  ?string  $reason  one of draft, lessons_incomplete, lesson_quiz_required, lesson_incomplete, no_questions, passed, max_attempts, cooldown
+     * @param  ?string  $reason  one of draft, not_required, lessons_incomplete, lesson_quiz_required, lesson_incomplete, no_questions, passed, max_attempts, cooldown
      * @param  ?string  $gateLesson  for lesson_quiz_required: the title of the lesson whose quiz must be passed
      */
     public function __construct(
@@ -25,6 +25,7 @@ final readonly class QuizAvailability
     {
         return match ($this->reason) {
             null => null,
+            'not_required' => 'No final quiz: finish all lessons to complete this course.',
             'lessons_incomplete' => 'Finish all lessons to unlock the quiz.',
             'lesson_quiz_required' => 'Pass the quiz in “'.$this->gateLesson.'” to unlock the course quiz.',
             'lesson_incomplete' => 'Finish this lesson to unlock its quiz.',

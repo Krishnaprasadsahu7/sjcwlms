@@ -164,12 +164,15 @@ class LearnerReport
         return $enrollment->certificate_number.($enrollment->certificate_revoked_at !== null ? ' (revoked)' : '');
     }
 
-    /** "Passed 18/20 (90%)", "Failed (2 attempts)" or "Not attempted". */
+    /** "Passed 18/20 (90%)", "Failed (2 attempts)", "Not attempted", or "No final quiz" on a course that needs none. */
     public static function quizStatus(Enrollment $enrollment): string
     {
         $pass = $enrollment->passingAttempt;
         if ($pass) {
             return 'Passed '.$pass->marks_obtained.'/'.$pass->marks_total.' ('.(int) $pass->percent.'%)';
+        }
+        if ($enrollment->relationLoaded('course') && ! $enrollment->course->requiresFinalQuiz()) {
+            return 'No final quiz';
         }
         $n = (int) $enrollment->submitted_attempts_count;
 

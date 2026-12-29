@@ -4,12 +4,10 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\LessonQuizSettingsRequest;
-use App\Models\Course;
 use App\Models\Enrollment;
 use App\Models\Lesson;
-use App\Services\Certificates\CertificateIssuer;
+use App\Services\Quiz\CompletionCatchUp;
 use App\Services\Quiz\QuizAttempts;
-use App\Services\WatchTracker;
 use App\Support\Audit;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -19,9 +17,6 @@ use Illuminate\View\View;
 /** A lesson's quiz: course editors manage its questions and settings; the two switches are for department admins. */
 class LessonQuizController extends Controller
 {
-    /** Certificates issued at most per rules change; the page heal loops issue the rest. */
-    private const HEAL_LIMIT = 5;
-
     public function edit(Lesson $lesson): View
     {
         $course = $lesson->course;
@@ -56,7 +51,7 @@ class LessonQuizController extends Controller
         $gateOff = $before['quiz_gates_next'] && ! $lesson->quiz_gates_next;
         $certificateOff = $before['quiz_required_for_certificate'] && ! $lesson->quiz_required_for_certificate;
         if ($gateOff || $certificateOff) {
-            $this->catchUp($lesson->course);
+            app(CompletionCatchUp::class)->run($lesson->course);
         }
 
         return $response;
@@ -71,36 +66,6 @@ class LessonQuizController extends Controller
 
         return redirect()->route('admin.lessons.quiz.results', [$lesson, 'tab' => 'students'])
             ->with('status', "The lesson quiz was reset for {$enrollment->user->name}. They can try it again.");
-    }
-
-    /**
-     * For the course's enrolments only: stamp completion where every lesson is done and the gates now
-     * allow it, then issue up to HEAL_LIMIT certificates the issuer now finds eligible. Issued certificates are untouched.
-     */
-    private function catchUp(Course $course): void
-    {
-        $lessonIds = $course->lessons()->pluck('id');
-        if ($lessonIds->isNotEmpty()) {
-            $tracker = app(WatchTracker::class);
-            // Pre-filter: only enrolments with every current lesson complete can be stamped.
-            Enrollment::query()->where('course_id', $course->id)->whereNull('completed_lessons_at')
-                ->has('progress', '>=', $lessonIds->count(), 'and', fn ($p) => $p->whereNotNull('completed_at')->whereIn('lesson_id', $lessonIds))
-                ->orderBy('id')->each(fn (Enrollment $e) => $tracker->refreshCourseCompletion($e));
-        }
-
-        // Same pattern as the page heal loops: a few per request, stopping at the first refusal;
-        // those pages issue the rest, so the rules request never renders a whole backlog.
-        if ($course->effectiveTemplate()?->latestVersion()->exists() !== true) {
-            return;
-        }
-        $issuer = app(CertificateIssuer::class);
-        $candidates = Enrollment::query()->where('course_id', $course->id)->awaitingCertificate()
-            ->orderBy('id')->limit(self::HEAL_LIMIT)->get();
-        foreach ($candidates as $enrollment) {
-            if ($issuer->issueIfEligible($enrollment) === null) {
-                break;
-            }
-        }
     }
 
     /** @param  array<string, mixed>  $values  lesson columns */
