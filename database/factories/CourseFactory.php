@@ -26,4 +26,10 @@ class CourseFactory extends Factory
     {
         return $this->state(fn () => ['status' => CourseStatus::Published]);
     }
+
+    /** Start and end dates as `Y-m-d`; a course has none unless this is used. */
+    public function dated(string $start, string $end): static
+    {
+        return $this->state(fn () => ['starts_on' => $start, 'ends_on' => $end]);
+    }
 }
