@@ -25,7 +25,7 @@
                             <div class="border-b border-slate-100 bg-slate-100 p-4">
                                 <div class="overflow-hidden rounded-xl shadow-card ring-1 ring-slate-200">
                                     <x-certificate-canvas :version="$certificate->templateVersion" :values="$values"
-                                        :asset-urls="$thumbnail->assetUrls($certificate->templateVersion)" :qr-url="$thumbnail->qrUrl($certificate)" />
+                                        :asset-urls="$thumbnail->certificateAssetUrls($certificate)" :principal="$thumbnail->principal($certificate)" :qr-url="$thumbnail->qrUrl($certificate)" />
                                 </div>
                             </div>
                         @endif

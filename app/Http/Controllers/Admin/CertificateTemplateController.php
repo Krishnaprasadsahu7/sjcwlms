@@ -60,7 +60,7 @@ class CertificateTemplateController extends Controller
      * and name) and the college-wide Principal's, read only.
      *
      * @param  Collection<int, CertificateTemplate>  $templates
-     * @return array{template: CertificateTemplate|null, has_hod: bool, hod_name: string, hod_url: string|null, principal: array{name: string, title: string, url: string|null}}
+     * @return array{template: CertificateTemplate|null, has_hod: bool, uses_principal: bool, archived: bool, hod_name: string, hod_url: string|null, principal: array{name: string, title: string, url: string|null}}
      */
     private function signatureCard(Department $department, Collection $templates): array
     {
@@ -71,6 +71,8 @@ class CertificateTemplateController extends Controller
         return [
             'template' => $template,
             'has_hod' => $hod !== null,
+            'uses_principal' => PrincipalSignature::usedBy($elements),
+            'archived' => (bool) $template?->is_archived,
             'hod_name' => (string) ($hod['name'] ?? ''),
             'hod_url' => isset($hod['asset_id']) ? route('admin.template-assets.show', (int) $hod['asset_id']) : null,
             'principal' => PrincipalSignature::forPage(),

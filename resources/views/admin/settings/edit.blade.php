@@ -28,7 +28,13 @@
         </div>
         <div class="card card-body mt-6" id="principal-signature">
             <h2 class="text-base font-semibold text-slate-900">Principal's signature</h2>
-            <p class="form-hint">Set once for the whole college: every department's certificates print it at the bottom right. Each department adds its own Head of Department signature on its certificate templates page. Certificates already issued never change.</p>
+            <p class="form-hint">Set once for the whole college. It prints wherever a certificate template has a "College Principal" signature, as the standard layout does at the bottom right. Each department adds its own Head of Department signature on its certificate templates page. Certificates already issued never change.</p>
+            @if ($principal_missing->isNotEmpty())
+                <div class="mt-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900" data-principal-missing>
+                    <p><strong>{{ $principal_missing->count() }} {{ Str::plural('department', $principal_missing->count()) }}</strong> {{ $principal_missing->count() === 1 ? 'has a default template' : 'have default templates' }} that {{ $principal_missing->count() === 1 ? 'does' : 'do' }} not print this signature: {{ $principal_missing->pluck('name')->implode(', ') }}.</p>
+                    <p class="mt-1">Open each template in the designer and set a signature to "College Principal (set in Settings)".</p>
+                </div>
+            @endif
             <div class="mt-4 grid gap-6 sm:grid-cols-[12rem_1fr]">
                 <div>
                     <div class="flex aspect-[3/1] items-center justify-center overflow-hidden rounded-lg bg-slate-50 ring-1 ring-slate-200">

@@ -46,7 +46,7 @@
                         @if ($certificate->templateVersion)
                             <div class="overflow-hidden rounded-xl shadow-card ring-1 ring-slate-200 {{ $revoked ? 'opacity-60' : '' }}">
                                 <x-certificate-canvas :version="$certificate->templateVersion" :values="$values"
-                                    :asset-urls="$thumbnail->assetUrls($certificate->templateVersion)" :qr-url="$thumbnail->qrUrl($certificate)" />
+                                    :asset-urls="$thumbnail->certificateAssetUrls($certificate)" :principal="$thumbnail->principal($certificate)" :qr-url="$thumbnail->qrUrl($certificate)" />
                             </div>
                         @endif
                     </div>

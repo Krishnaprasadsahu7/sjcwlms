@@ -2,7 +2,10 @@
 
 namespace App\Support\Certificates;
 
+use App\Models\CertificateTemplateVersion;
+use App\Models\Department;
 use App\Support\Settings;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -32,6 +35,68 @@ final class PrincipalSignature
             'name' => (string) ($value['name'] ?? ''),
             'title' => $title !== '' ? $title : self::DEFAULT_TITLE,
         ];
+    }
+
+    /** Snapshot keys stored on an issued certificate whose version prints the Principal. */
+    public const SNAPSHOT_KEYS = ['principal_name', 'principal_title', 'principal_signature_path'];
+
+    /**
+     * The Principal as printed now, for a certificate's data_snapshot, so its thumbnail and
+     * verification page keep showing who signed it after the setting changes. Empty when the
+     * version has no principal signature. Replaced image files are never deleted, so the
+     * stored path stays readable.
+     *
+     * @return array<string, string>
+     */
+    public static function snapshotFor(CertificateTemplateVersion $version): array
+    {
+        if (! self::usedBy($version->elements ?? [])) {
+            return [];
+        }
+        $p = self::get();
+
+        return ['principal_name' => $p['name'], 'principal_title' => $p['title'], 'principal_signature_path' => (string) $p['path']];
+    }
+
+    /**
+     * Whether a layout has a signature element of source "principal".
+     *
+     * @param  array<int, mixed>  $elements
+     */
+    public static function usedBy(array $elements): bool
+    {
+        foreach ($elements as $el) {
+            if (is_array($el) && ($el['type'] ?? null) === 'signature' && ($el['source'] ?? null) === TemplateElements::SOURCE_PRINCIPAL) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Active departments whose default template does not print the college Principal
+     * (its latest version has no principal signature), by name.
+     *
+     * @return Collection<int, Department>
+     */
+    public static function departmentsWithoutPrincipal(): Collection
+    {
+        return Department::query()->active()->whereNotNull('default_template_id')
+            ->with('defaultTemplate.latestVersion')->orderBy('name')->get()
+            ->filter(fn (Department $d) => $d->defaultTemplate !== null && ! self::usedBy($d->defaultTemplate->latestVersion?->elements ?? []))
+            ->values();
+    }
+
+    /** The PNG at a stored path, or null when the path is empty or the file is missing. */
+    public static function bytesAt(?string $path): ?string
+    {
+        if ($path === null || $path === '' || ! Storage::disk('local')->exists($path)) {
+            return null;
+        }
+        $bytes = Storage::disk('local')->get($path);
+
+        return $bytes === null || $bytes === '' ? null : $bytes;
     }
 
     /** The stored PNG, or null when none is set or the file is missing. */

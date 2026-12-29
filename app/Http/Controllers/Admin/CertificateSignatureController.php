@@ -39,11 +39,10 @@ class CertificateSignatureController extends Controller
 
         $data = $request->validate([
             // 'image' refuses SVG (it is not image:allow_svg).
-            'signature' => [$current['path'] === null ? 'required' : 'nullable', 'file', 'image', 'mimes:png,jpg,jpeg,webp', 'max:2048'],
+            // Optional: a new Principal's name can be saved before their signature scan arrives.
+            'signature' => ['nullable', 'file', 'image', 'mimes:png,jpg,jpeg,webp', 'max:2048'],
             'name' => ['nullable', 'string', 'max:'.TemplateElements::MAX_LABEL_LENGTH],
             'title' => ['nullable', 'string', 'max:'.TemplateElements::MAX_LABEL_LENGTH],
-        ], [
-            'signature.required' => "Choose the Principal's signature image.",
         ]);
 
         $path = $current['path'];
@@ -64,12 +63,11 @@ class CertificateSignatureController extends Controller
 
             throw $e;
         }
-        if ($current['path'] !== null && $path !== $current['path']) {
-            Storage::disk('local')->delete($current['path']);
-        }
+        // The old image file is kept: issued certificates' thumbnails and verification pages
+        // show the signature they were issued with (data_snapshot.principal_signature_path).
 
         Audit::log('settings.principal_signature_updated', null, [
-            'image' => $path !== $current['path'] ? 'replaced' : 'kept',
+            'image' => $path === $current['path'] ? ($path === null ? 'none' : 'kept') : ($current['path'] === null ? 'added' : 'replaced'),
             'name_changed' => $current['name'] !== PrincipalSignature::get()['name'],
         ]);
 
@@ -83,8 +81,8 @@ class CertificateSignatureController extends Controller
         $current = PrincipalSignature::get();
 
         if ($current['path'] !== null) {
+            // The file is kept for certificates already issued with it.
             Settings::set(PrincipalSignature::KEY, ['path' => null, 'name' => $current['name'], 'title' => $current['title']]);
-            Storage::disk('local')->delete($current['path']);
             Audit::log('settings.principal_signature_updated', null, ['image' => 'removed', 'name_changed' => false]);
         }
 
@@ -120,6 +118,9 @@ class CertificateSignatureController extends Controller
 
         $template = $department->defaultTemplate()->where('department_id', $department->id)->with('latestVersion')->first();
         $latest = $template?->latestVersion;
+        if ($template?->is_archived) {
+            throw ValidationException::withMessages(['hod' => self::archivedMessage($template)]);
+        }
         if ($latest === null || self::hodIndexes($latest->elements ?? []) === []) {
             throw ValidationException::withMessages(['hod' => 'The default template has no Head of Department signature. Add a signature titled "'.self::HOD_TITLE.'" in the designer.']);
         }
@@ -180,6 +181,12 @@ class CertificateSignatureController extends Controller
 
         return redirect()->route('admin.templates.index', $request->user()->isSuperAdmin() ? ['department_id' => $department->id] : [])
             ->with('status', "The HoD signature is saved as version {$version->version} of \"{$template->name}\".");
+    }
+
+    /** Why the HoD card refuses an archived default template. */
+    public static function archivedMessage(CertificateTemplate $template): string
+    {
+        return 'The default template "'.$template->name.'" is archived, so no certificate uses it. Unarchive it or set another template as the default first.';
     }
 
     /**

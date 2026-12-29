@@ -42,7 +42,7 @@
             @if ($result['version'])
                 <figure class="rounded-2xl bg-slate-100 p-3 sm:p-5">
                     <div class="overflow-hidden rounded-xl shadow-card ring-1 ring-slate-200 {{ $result['status'] === 'revoked' ? 'opacity-60' : '' }}">
-                        <x-certificate-canvas :version="$result['version']" :values="$result['values']" :asset-urls="$result['asset_urls']" :qr-url="$result['qr_url']" />
+                        <x-certificate-canvas :version="$result['version']" :values="$result['values']" :asset-urls="$result['asset_urls']" :principal="$result['principal']" :qr-url="$result['qr_url']" />
                     </div>
                     <figcaption class="sr-only">Certificate {{ $result['number'] }}</figcaption>
                 </figure>

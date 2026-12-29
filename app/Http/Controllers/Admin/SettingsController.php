@@ -35,6 +35,7 @@ class SettingsController extends Controller
             'domains' => implode("\n", (array) Settings::get('allowed_email_domains')),
             'health' => app(HealthCheck::class)->run('web'),
             'principal' => PrincipalSignature::forPage(),
+            'principal_missing' => PrincipalSignature::departmentsWithoutPrincipal(),
         ]);
     }
 

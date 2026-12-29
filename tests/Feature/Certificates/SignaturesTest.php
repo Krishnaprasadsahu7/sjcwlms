@@ -1,12 +1,17 @@
 <?php
 
 use App\Models\AuditLog;
+use App\Models\Certificate;
 use App\Models\CertificateTemplate;
 use App\Models\CertificateTemplateVersion;
+use App\Models\Course;
 use App\Models\Department;
+use App\Models\Enrollment;
+use App\Models\Question;
 use App\Models\TemplateAsset;
 use App\Models\User;
 use App\Services\Certificates\CertificateRenderer;
+use App\Services\Quiz\QuizAttempts;
 use App\Support\Certificates\DefaultLayout;
 use App\Support\Certificates\FieldValues;
 use App\Support\Certificates\PrincipalSignature;
@@ -90,7 +95,7 @@ it('lets the super admin upload the Principal signature once, re-encoded, with n
         ->assertSee(route('admin.principal-signature.show'), false);
 });
 
-it('replaces the Principal image (removing the old file), keeps it when only the name changes, and removes it', function () {
+it('replaces the Principal image (keeping the old file for issued certificates), keeps it when only the name changes, and removes it', function () {
     $su = User::factory()->superAdmin()->create();
     $this->actingAs($su)->post(route('admin.settings.principal-signature.update'), ['signature' => signatureUpload(), 'name' => 'A'])->assertRedirect();
     $first = PrincipalSignature::get()['path'];
@@ -101,18 +106,22 @@ it('replaces the Principal image (removing the old file), keeps it when only the
     $this->actingAs($su)->post(route('admin.settings.principal-signature.update'), ['signature' => signatureUpload(), 'name' => 'B'])->assertRedirect();
     $second = PrincipalSignature::get()['path'];
     expect($second)->not->toBe($first)
-        ->and(Storage::disk('local')->exists($first))->toBeFalse()
+        ->and(Storage::disk('local')->exists($first))->toBeTrue()
         ->and(Storage::disk('local')->exists($second))->toBeTrue();
 
     $this->actingAs($su)->delete(route('admin.settings.principal-signature.destroy'))->assertRedirect();
-    expect(PrincipalSignature::get()['path'])->toBeNull()
-        ->and(Storage::disk('local')->exists($second))->toBeFalse();
+    expect(PrincipalSignature::get())->toMatchArray(['path' => null, 'name' => 'B'])
+        ->and(Storage::disk('local')->exists($second))->toBeTrue();
+});
+
+it('saves the Principal name and title without an image', function () {
+    $this->actingAs(User::factory()->superAdmin()->create())->post(route('admin.settings.principal-signature.update'), ['name' => 'Dr. New', 'title' => 'Principal (acting)'])
+        ->assertRedirect(route('admin.settings.edit'))->assertSessionHasNoErrors();
+    expect(PrincipalSignature::get())->toBe(['path' => null, 'name' => 'Dr. New', 'title' => 'Principal (acting)']);
 });
 
 it('validates the Principal upload', function () {
     $su = User::factory()->superAdmin()->create();
-    // No image yet: one is required.
-    $this->actingAs($su)->post(route('admin.settings.principal-signature.update'), ['name' => 'A'])->assertSessionHasErrors('signature');
     $this->actingAs($su)->post(route('admin.settings.principal-signature.update'), ['signature' => UploadedFile::fake()->create('s.pdf', 10, 'application/pdf'), 'name' => 'A'])->assertSessionHasErrors('signature');
     $this->actingAs($su)->post(route('admin.settings.principal-signature.update'), ['signature' => UploadedFile::fake()->image('big.png')->size(2100), 'name' => 'A'])->assertSessionHasErrors('signature');
     $this->actingAs($su)->post(route('admin.settings.principal-signature.update'), ['signature' => signatureUpload(), 'name' => str_repeat('x', 101)])->assertSessionHasErrors('name');
@@ -331,4 +340,93 @@ it('gives the designer the Principal and a hint when it is not set', function ()
     setPrincipal('Dr. P. Menon');
     $html = $this->actingAs($admin)->get(route('admin.templates.edit', $t))->assertOk()->getContent();
     expect($html)->toContain('Dr. P. Menon')->toContain(route('admin.principal-signature.show'));
+});
+
+// ---- Fix round 1 ----------------------------------------------------------------------------
+
+it('keeps showing the Principal a certificate was issued with after the Principal changes', function () {
+    $su = User::factory()->superAdmin()->create();
+    $this->actingAs($su)->post(route('admin.settings.principal-signature.update'), ['signature' => signatureUpload(), 'name' => 'Dr. Old Principal'])->assertRedirect();
+    $oldBytes = Storage::disk('local')->get(PrincipalSignature::get()['path']);
+
+    $dept = Department::factory()->create(['code' => 'HIS']);
+    $t = CertificateTemplate::factory()->for($dept)->withVersion()->create();
+    $dept->update(['default_template_id' => $t->id]);
+    $course = Course::factory()->for($dept)->published()->create(['pass_percent' => 50]);
+    $q = Question::factory()->for($course)->trueFalse(true)->create(['position' => 1]);
+    $student = User::factory()->create(['name' => 'Asha Verma']);
+    $enrollment = Enrollment::factory()->for($student)->for($course)->create(['completed_lessons_at' => now()]);
+    $svc = app(QuizAttempts::class);
+    $a = $svc->start($enrollment->fresh(), now());
+    $svc->submit($a, [$q->id => [collect($a->questions_snapshot[0]['options'])->firstWhere('text', 'True')['id']]], now());
+    $cert = Certificate::sole();
+    expect($cert->data_snapshot)->toMatchArray(['principal_name' => 'Dr. Old Principal', 'principal_title' => 'Principal']);
+
+    // A new Principal, with a different image.
+    $newPng = signaturePng(400, 120);
+    $this->actingAs($su)->post(route('admin.settings.principal-signature.update'), [
+        'signature' => UploadedFile::fake()->createWithContent('new.png', $newPng), 'name' => 'Dr. New Principal',
+    ])->assertRedirect();
+    $newBytes = Storage::disk('local')->get(PrincipalSignature::get()['path']);
+    auth()->logout();
+
+    $oldUri = 'data:image/png;base64,'.base64_encode($oldBytes);
+    $newUri = 'data:image/png;base64,'.base64_encode($newBytes);
+    $verify = $this->get('/verify/'.$cert->verify_code)->assertOk()->getContent();
+    expect($verify)->toContain('Dr. Old Principal')->toContain($oldUri)
+        ->not->toContain('Dr. New Principal')->not->toContain($newUri)
+        ->not->toContain('principal-signature/');
+
+    $student = $this->actingAs($student)->get(route('student.certificates.index'))->assertOk()->getContent();
+    expect($student)->toContain('Dr. Old Principal')->toContain($oldUri)->not->toContain('Dr. New Principal');
+
+    $admin = $this->actingAs($su)->get(route('admin.certificates.show', $cert))->assertOk()->getContent();
+    expect($admin)->toContain('Dr. Old Principal')->toContain($oldUri)->not->toContain('Dr. New Principal');
+});
+
+it('warns on Settings and on the HoD card when a default template does not print the Principal', function () {
+    $su = User::factory()->superAdmin()->create();
+    $ok = Department::factory()->create(['name' => 'History']);
+    $ok->update(['default_template_id' => CertificateTemplate::factory()->for($ok)->withVersion()->create()->id]);
+    $old = Department::factory()->create(['name' => 'Botany']);
+    $oldT = CertificateTemplate::factory()->for($old)->withVersion(['elements' => DefaultLayout::classicV1Elements()])->create();
+    $old->update(['default_template_id' => $oldT->id]);
+    $none = Department::factory()->create(['name' => 'Zoology']);
+    $none->update(['default_template_id' => CertificateTemplate::factory()->for($none)->withVersion(['elements' => []])->create()->id]);
+    Department::factory()->create(['name' => 'Chemistry']); // no default template: nothing to warn about
+
+    expect(PrincipalSignature::departmentsWithoutPrincipal()->pluck('name')->all())->toBe(['Botany', 'Zoology']);
+    $this->actingAs($su)->get(route('admin.settings.edit'))->assertOk()
+        ->assertSee('2 departments')->assertSee('Botany, Zoology')->assertDontSee('History, ');
+
+    $this->actingAs(User::factory()->deptAdmin($old)->create())->get(route('admin.templates.index'))->assertOk()
+        ->assertSee('This template does not use the college Principal')->assertSee(route('admin.templates.edit', $oldT), false);
+    $this->actingAs(User::factory()->deptAdmin($ok)->create())->get(route('admin.templates.index'))->assertOk()
+        ->assertDontSee('This template does not use the college Principal');
+});
+
+it('refuses the HoD card for an archived default template, and says courses with their own template are not affected', function () {
+    $dept = Department::factory()->create();
+    $t = CertificateTemplate::factory()->for($dept)->archived()->withVersion()->create(['name' => 'Old classic']);
+    $dept->update(['default_template_id' => $t->id]);
+    $admin = User::factory()->deptAdmin($dept)->create();
+
+    $this->actingAs($admin)->get(route('admin.templates.index'))->assertOk()
+        ->assertSee('is archived, so no certificate uses it')->assertSee('Courses that use their own template are not affected');
+    $this->actingAs($admin)->post(route('admin.templates.hod-signature', $dept), ['hod_name' => 'X'])->assertSessionHasErrors('hod');
+    expect($t->versions()->count())->toBe(1);
+});
+
+it('shows element errors on the HoD card', function () {
+    $dept = Department::factory()->create();
+    $els = DefaultLayout::elements();
+    $els[0]['x'] = 290.0; // runs past the page: a stored layout that no longer validates
+    $t = CertificateTemplate::factory()->for($dept)->withVersion(['elements' => $els])->create();
+    $dept->update(['default_template_id' => $t->id]);
+    $admin = User::factory()->deptAdmin($dept)->create();
+
+    $this->actingAs($admin)->from(route('admin.templates.index'))->post(route('admin.templates.hod-signature', $dept), ['hod_name' => 'X'])
+        ->assertSessionHasErrors('elements.0.x');
+    $this->actingAs($admin)->get(route('admin.templates.index'))->assertSee('runs past the page width');
+    expect($t->versions()->count())->toBe(1);
 });

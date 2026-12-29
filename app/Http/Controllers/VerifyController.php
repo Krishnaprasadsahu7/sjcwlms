@@ -79,7 +79,8 @@ class VerifyController extends Controller
             'number' => $certificate->number,
             'version' => $version,
             'values' => $values,
-            'asset_urls' => $version ? $thumbnail->assetUrls($version) : [],
+            'asset_urls' => $thumbnail->certificateAssetUrls($certificate),
+            'principal' => $thumbnail->principal($certificate),
             'qr_url' => $thumbnail->qrUrl($certificate),
         ];
     }

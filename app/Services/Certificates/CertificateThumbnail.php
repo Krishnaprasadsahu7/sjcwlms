@@ -6,7 +6,6 @@ use App\Models\Certificate;
 use App\Models\CertificateTemplateVersion;
 use App\Models\TemplateAsset;
 use App\Support\Certificates\PrincipalSignature;
-use App\Support\Certificates\TemplateElements;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -16,16 +15,14 @@ use Illuminate\Support\Facades\Storage;
  */
 class CertificateThumbnail
 {
-    /** @var array<int, array<int|string, string>> data URIs per template version id */
+    /** @var array<int, array<int, string>> data URIs per template version id */
     private array $assetCache = [];
 
     /**
-     * The version's background and image/signature assets as PNG data URIs, keyed by asset id,
-     * plus 'principal' for the college-wide Principal signature when the version uses it (the
-     * current one: the stored PDF keeps the one it was issued with). Missing files are left out
-     * (the canvas then draws nothing for them).
+     * The version's background and image/signature assets as PNG data URIs, keyed by asset id.
+     * Missing files are left out (the canvas then draws nothing for them).
      *
-     * @return array<int|string, string>
+     * @return array<int, string>
      */
     public function assetUrls(CertificateTemplateVersion $version): array
     {
@@ -50,13 +47,50 @@ class CertificateThumbnail
             }
         }
 
-        $principal = collect($version->elements ?? [])->contains(fn ($el) => is_array($el)
-            && ($el['type'] ?? null) === 'signature' && ($el['source'] ?? null) === TemplateElements::SOURCE_PRINCIPAL);
-        if ($principal && ($uri = PrincipalSignature::dataUri()) !== null) {
-            $urls['principal'] = $uri;
+        return $this->assetCache[$version->id] = $urls;
+    }
+
+    /**
+     * assetUrls() of the certificate's version plus, under 'principal', the Principal's
+     * signature the certificate was issued with (data_snapshot). A certificate issued before
+     * the snapshot existed falls back to the current Principal.
+     *
+     * @return array<int|string, string>
+     */
+    public function certificateAssetUrls(Certificate $certificate): array
+    {
+        $version = $certificate->templateVersion;
+        if ($version === null) {
+            return [];
+        }
+        $urls = $this->assetUrls($version);
+        if (PrincipalSignature::usedBy($version->elements ?? [])) {
+            $snapshot = $certificate->data_snapshot ?? [];
+            $bytes = array_key_exists('principal_signature_path', $snapshot)
+                ? PrincipalSignature::bytesAt((string) $snapshot['principal_signature_path'])
+                : PrincipalSignature::bytes();
+            if ($bytes !== null) {
+                $urls['principal'] = 'data:image/png;base64,'.base64_encode($bytes);
+            }
         }
 
-        return $this->assetCache[$version->id] = $urls;
+        return $urls;
+    }
+
+    /**
+     * The Principal's name and title as issued (data_snapshot), or null for a certificate
+     * issued before the snapshot existed (the canvas then shows the current Principal).
+     *
+     * @return array{name: string, title: string}|null
+     */
+    public function principal(Certificate $certificate): ?array
+    {
+        $snapshot = $certificate->data_snapshot ?? [];
+        if (! array_key_exists('principal_name', $snapshot)) {
+            return null;
+        }
+
+        return ['name' => (string) $snapshot['principal_name'], 'title' => (string) ($snapshot['principal_title'] ?? '')];
     }
 
     /** The real verification QR code as a PNG data URI. */
@@ -91,8 +125,11 @@ class CertificateThumbnail
      */
     public function values(Certificate $certificate): array
     {
+        // The Principal snapshot is read through principal() and certificateAssetUrls(), never shown as a value.
+        $values = array_diff_key($certificate->data_snapshot ?? [], array_flip(PrincipalSignature::SNAPSHOT_KEYS));
+
         return array_replace(
-            array_map(fn ($v) => (string) $v, $certificate->data_snapshot ?? []),
+            array_map(fn ($v) => (string) $v, $values),
             ['certificate_number' => $certificate->number],
         );
     }

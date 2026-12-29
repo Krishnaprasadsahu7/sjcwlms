@@ -5,15 +5,18 @@
 @php
     $principal = $signatures['principal'];
     $template = $signatures['template'];
+    $elementErrors = collect($errors->getMessages())->filter(fn ($m, $k) => str_starts_with($k, 'elements.'))->flatten();
 @endphp
 <section class="card card-body" aria-labelledby="signatures-heading">
     <h2 id="signatures-heading" class="font-display text-base font-semibold text-ink">Signatures on certificates</h2>
-    <p class="form-hint">The Head of Department signs at the bottom left and the Principal at the bottom right. Saving here makes a new version of the default template; certificates already issued never change.</p>
+    <p class="form-hint">The Head of Department signs at the bottom left and the Principal at the bottom right. Saving here makes a new version of the default template; certificates already issued never change. Courses that use their own template are not affected: change those in the designer.</p>
 
     <div class="mt-4 grid gap-6 lg:grid-cols-2">
         <div>
             <h3 class="text-sm font-semibold text-slate-900">Head of Department</h3>
-            @if (! $template)
+            @if ($template && $signatures['archived'])
+                <p class="mt-2 text-sm text-slate-600">{{ \App\Http\Controllers\Admin\CertificateSignatureController::archivedMessage($template) }}</p>
+            @elseif (! $template)
                 <p class="mt-2 text-sm text-slate-600">{{ $department->name }} has no default template yet. Set one below with "Set as default".</p>
             @elseif (! $signatures['has_hod'])
                 <p class="mt-2 text-sm text-slate-600">The default template "{{ $template->name }}" has no Head of Department signature. Add a signature titled "Head of Department" in the <a href="{{ route('admin.templates.edit', $template) }}" class="link-action">designer</a>.</p>
@@ -45,10 +48,16 @@
                 </form>
             @endif
             @error('hod')<p class="mt-2 text-sm text-danger">{{ $message }}</p>@enderror
+            @foreach ($elementErrors as $message)
+                <p class="mt-2 text-sm text-danger">{{ $message }}</p>
+            @endforeach
         </div>
 
         <div>
             <h3 class="text-sm font-semibold text-slate-900">Principal <span class="font-normal text-slate-500">(same for every department)</span></h3>
+            @if ($template && ! $signatures['uses_principal'])
+                <p class="mt-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900" data-principal-missing>This template does not use the college Principal. Set a signature to "College Principal (set in Settings)" in the <a href="{{ route('admin.templates.edit', $template) }}" class="link-action">designer</a>.</p>
+            @endif
             <div class="mt-2 flex items-center gap-4">
                 <div class="flex h-16 w-44 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-50 ring-1 ring-slate-200">
                     @if ($principal['url'])
