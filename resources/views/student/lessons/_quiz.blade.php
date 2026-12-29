@@ -45,12 +45,6 @@
             <li class="badge-neutral"><x-icon name="clock" class="h-4 w-4" />{{ $minutes ? $minutes.' min' : 'No time limit' }}</li>
             <li class="badge-neutral"><x-icon name="check-circle" class="h-4 w-4" />Pass mark {{ $quiz->passPercent() }}%</li>
             <li class="badge-neutral"><x-icon name="sliders" class="h-4 w-4" />{{ $max ? "Attempts $used of $max" : 'Unlimited attempts' }}</li>
-            @if ($lesson->quiz_gates_next)
-                <li class="badge-primary"><x-icon name="lock" class="h-4 w-4" />Must pass to move on</li>
-            @endif
-            @if ($lesson->quiz_required_for_certificate)
-                <li class="badge-primary"><x-icon name="award" class="h-4 w-4" />Needed for the certificate</li>
-            @endif
         </ul>
 
         <div class="rounded-xl border border-slate-100 bg-slate-50/60 p-4">

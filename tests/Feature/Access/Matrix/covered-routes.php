@@ -70,7 +70,6 @@ return [
     'admin.lessons.quiz.edit' => 'StaffRoutesTest.php',
     'admin.lessons.quiz.reset' => 'StaffRoutesTest.php',
     'admin.lessons.quiz.results' => 'StaffRoutesTest.php',
-    'admin.lessons.quiz.rules' => 'StaffRoutesTest.php',
     'admin.lessons.quiz.update' => 'StaffRoutesTest.php',
     'admin.lessons.update' => 'StaffRoutesTest.php',
     'admin.principal-signature.show' => 'StaffRoutesTest.php',

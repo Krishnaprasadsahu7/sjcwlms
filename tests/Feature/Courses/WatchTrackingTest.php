@@ -60,6 +60,8 @@ it('keeps course completion when a lesson is added afterwards', function () use 
 
 it('completes text lessons with mark as read only', function () {
     $text = Lesson::factory()->for($this->course)->textOnly()->create(['position' => 2]);
+    // Strict lesson order: the video lesson before it is finished first.
+    $this->enrollment->progressFor($this->lesson)->update(['completed_at' => now()]);
     $this->actingAs($this->student)->get(route('student.lessons.show', $text))->assertOk();
     $this->actingAs($this->student)->postJson(route('student.lessons.progress', $text), ['intervals' => [[0, 5]]])->assertStatus(422);
     $this->actingAs($this->student)->post(route('student.lessons.read', $text))->assertRedirect();

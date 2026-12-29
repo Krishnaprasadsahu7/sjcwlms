@@ -156,7 +156,7 @@
                         <span class="hidden sm:block"></span>
                     @endif
                     @if ($next && isset($locks[$next->id]))
-                        <span class="flex items-center gap-2 text-sm text-slate-500"><x-icon name="lock" class="h-4 w-4 shrink-0" /> Pass the quiz in “{{ $locks[$next->id]->title }}” to unlock the next lesson.</span>
+                        <span class="flex items-center gap-2 text-sm text-slate-500"><x-icon name="lock" class="h-4 w-4 shrink-0" /> {{ $progressByLesson->get($locks[$next->id]->id)?->completed_at ? 'Pass the quiz in' : 'Finish' }} “{{ $locks[$next->id]->title }}” to unlock the next lesson.</span>
                     @elseif ($next)
                         <a href="{{ route('student.lessons.show', $next) }}" class="btn-primary btn-sm w-full sm:w-auto">Next lesson</a>
                     @endif
@@ -181,7 +181,7 @@
                                 @if ($item->id === $lesson->id)
                                     <span class="min-w-0 flex-1 break-words text-sm font-semibold text-slate-900" aria-current="page">{{ $item->title }}</span>
                                 @elseif ($lockedBy)
-                                    <span class="min-w-0 flex-1 break-words text-sm text-slate-500" title="Pass the quiz in “{{ $lockedBy->title }}” to unlock">{{ $item->title }}</span>
+                                    <span class="min-w-0 flex-1 break-words text-sm text-slate-500" title="{{ $progressByLesson->get($lockedBy->id)?->completed_at ? 'Pass the quiz in' : 'Finish' }} “{{ $lockedBy->title }}” to unlock">{{ $item->title }}</span>
                                 @else
                                     <a href="{{ route('student.lessons.show', $item) }}" class="link-action min-w-0 flex-1 break-words text-sm">{{ $item->title }}</a>
                                 @endif

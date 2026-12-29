@@ -55,6 +55,13 @@ beforeEach(function () {
         }
         app(WatchTracker::class)->refreshCourseCompletion(($this->e)());
     };
+    // Completes the lessons as if the lesson quiz was added afterwards: completion otherwise waits for it,
+    // and the course quiz with it.
+    $this->completeBeforeQuiz = function (Lesson ...$lessons) {
+        $this->lessonQ->delete();
+        ($this->complete)(...$lessons);
+        $this->lessonQ->restore();
+    };
     $this->startLesson = fn () => $this->svc->start(($this->e)(), now(), QuizDefinition::forLesson($this->l1->fresh()));
     $this->text = fn (QuizAttempt $a, string $answer) => [$a->questions_snapshot[0]['id'] => [$answer]];
     $this->takeLesson = function (string $answer = 'nucleus') {
@@ -76,7 +83,7 @@ beforeEach(function () {
 });
 
 it('lists only that lesson\'s attempts, and the course results page only course attempts', function () {
-    ($this->complete)($this->l1, $this->l2, $this->l3);
+    ($this->completeBeforeQuiz)($this->l1, $this->l2, $this->l3);
     $lesson = ($this->takeLesson)('wrongcellanswer');
     $course = ($this->takeCourse)();
 
@@ -101,8 +108,7 @@ it('lists only that lesson\'s attempts, and the course results page only course 
 
 it('regrades lesson attempts only on accept-answer, returns to the lesson results and runs the lesson pass', function () {
     $courseFill = Question::factory()->for($this->course)->fillBlank('Skin is a ___.', [['organ']])->create(['position' => 2]);
-    $this->l1->update(['quiz_required_for_certificate' => true]);
-    ($this->complete)($this->l1, $this->l2, $this->l3);
+    ($this->completeBeforeQuiz)($this->l1, $this->l2, $this->l3);
     $lesson = ($this->takeLesson)('kernel');
     $a = $this->svc->start(($this->e)(), now());
     $true = collect($a->questions_snapshot)->firstWhere('id', $this->courseQ->id);
@@ -122,7 +128,6 @@ it('regrades lesson attempts only on accept-answer, returns to the lesson result
 });
 
 it('lets a department admin reset one student\'s lesson quiz, keeping history', function () {
-    $this->l1->update(['quiz_gates_next' => true, 'quiz_required_for_certificate' => true]);
     ($this->complete)($this->l1);
     $old = ($this->takeLesson)();
     ($this->complete)($this->l2, $this->l3);
@@ -210,9 +215,12 @@ it('closes an open attempt on reset without ever setting passed_at, and it canno
     expect($open->fresh()->getAttributes())->toBe($closed->getAttributes());
 });
 
-it('grants nothing when the reset closes an open attempt that would have passed', function (array $switches, bool $courseFirst) {
-    $this->l1->update(array_fill_keys($switches, true));
-    ($this->complete)($this->l1, $this->l2, $this->l3);
+it('grants nothing when the reset closes an open attempt that would have passed', function (bool $courseFirst) {
+    if ($courseFirst) {
+        ($this->completeBeforeQuiz)($this->l1, $this->l2, $this->l3);
+    } else {
+        ($this->complete)($this->l1, $this->l2, $this->l3);
+    }
     if ($courseFirst) {
         // Only the lesson quiz now stands between the student and the certificate.
         ($this->takeCourse)();
@@ -229,8 +237,8 @@ it('grants nothing when the reset closes an open attempt that would have passed'
         ->and(Certificate::count())->toBe(0);
     $this->get(route('admin.lessons.quiz.results', [$this->l1, 'tab' => 'students']))->assertSee('Not passed');
 })->with([
-    'both switches' => [['quiz_gates_next', 'quiz_required_for_certificate'], false],
-    'certificate only, course quiz passed' => [['quiz_required_for_certificate'], true],
+    'lesson quiz holding up completion' => [false],
+    'course quiz passed before the lesson quiz was added' => [true],
 ]);
 
 it('warns that deleting a lesson with a quiz deletes the quiz and its attempts', function () {
@@ -261,7 +269,7 @@ it('refuses to save or submit an open attempt older than the lesson quiz reset',
 });
 
 it('leaves course quiz attempts alone', function () {
-    ($this->complete)($this->l1, $this->l2, $this->l3);
+    ($this->completeBeforeQuiz)($this->l1, $this->l2, $this->l3);
     $open = $this->svc->start(($this->e)(), now());
 
     ($this->reset)()->assertRedirect();

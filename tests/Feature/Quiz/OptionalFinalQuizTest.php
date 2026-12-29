@@ -53,12 +53,11 @@ beforeEach(function () {
         }
         app(WatchTracker::class)->refreshCourseCompletion(($this->e)());
     };
-    // A lesson quiz of $count true/false questions worth $marks each.
-    $this->addQuiz = function (Lesson $l, int $count = 1, int $marks = 1, bool $required = false) {
+    // A lesson quiz of $count true/false questions worth $marks each (every lesson quiz is needed to complete the course).
+    $this->addQuiz = function (Lesson $l, int $count = 1, int $marks = 1) {
         for ($i = 1; $i <= $count; $i++) {
             Question::factory()->inLesson($l)->trueFalse(true)->create(['position' => $i, 'marks' => $marks]);
         }
-        $l->update(['quiz_required_for_certificate' => $required]);
     };
     // Answers $right questions correctly and the rest wrongly.
     $this->takeLesson = function (Lesson $l, int $right): QuizAttempt {
@@ -118,16 +117,17 @@ it('shows the switch greyed out to faculty and as a form to the dept admin', fun
         ->assertSee('Final quiz needed to complete the course')->assertSee(route('admin.courses.quiz.final', $this->course));
 });
 
-it('passes a student who finishes the lessons and the certificate lesson quizzes, scoring the lesson quiz totals', function () {
+it('passes a student who finishes the lessons and every lesson quiz, scoring the lesson quiz totals', function () {
     ($this->switchOff)();
-    ($this->addQuiz)($this->l1, count: 4, marks: 2, required: true);
+    ($this->addQuiz)($this->l1, count: 4, marks: 2);
     ($this->addQuiz)($this->l2, count: 2, marks: 3);
 
+    // Completion now waits for every lesson quiz too.
     ($this->complete)($this->l1, $this->l2);
-    expect(($this->e)()->completed_lessons_at)->not->toBeNull()->and(($this->e)()->passed_at)->toBeNull();
+    expect(($this->e)()->completed_lessons_at)->toBeNull()->and(($this->e)()->passed_at)->toBeNull();
 
     ($this->takeLesson)($this->l2, 2);
-    expect(($this->e)()->passed_at)->toBeNull('the certificate lesson quiz is not passed yet');
+    expect(($this->e)()->passed_at)->toBeNull('the lesson 1 quiz is not passed yet');
 
     ($this->takeLesson)($this->l1, 1); // 2/8 fails and does not count
     ($this->takeLesson)($this->l1, 3); // 6/8 passes
@@ -148,16 +148,17 @@ it('passes a student who finishes the lessons and the certificate lesson quizzes
 it('passes on the last lesson when the lesson quizzes are already passed, and ignores later lesson passes', function () {
     ($this->switchOff)();
     ($this->addQuiz)($this->l1, count: 2);
-    ($this->addQuiz)($this->l2, count: 1);
     ($this->complete)($this->l1);
     ($this->takeLesson)($this->l1, 1);
     expect(($this->e)()->passed_at)->toBeNull();
 
-    // The lesson 2 quiz is not needed for the certificate and not taken: left out of the score.
+    // Lesson 2 has no quiz yet: finishing it passes the course.
     ($this->complete)($this->l2);
     $passedAt = ($this->e)()->passed_at;
     expect($passedAt)->not->toBeNull()->and(Certificate::sole()->data_snapshot['score_marks'])->toBe('1 out of 2');
 
+    // A lesson 2 quiz added and passed later changes neither the pass nor the certificate.
+    ($this->addQuiz)($this->l2, count: 1);
     $this->travel(1)->hours();
     ($this->takeLesson)($this->l2, 1);
     expect(($this->e)()->passed_at->equalTo($passedAt))->toBeTrue()->and(Certificate::count())->toBe(1);
@@ -204,9 +205,9 @@ it('shows the no-final-quiz line on the student course page, then the certificat
         ->assertSee('Course complete')->assertSee(route('student.certificates.download', $cert))->assertDontSee('Start quiz');
 });
 
-it('tells the student which certificate lesson quiz to pass once the lessons are done', function () {
+it('tells the student which lesson quiz to pass once the lessons are done', function () {
     ($this->switchOff)();
-    ($this->addQuiz)($this->l2, required: true);
+    ($this->addQuiz)($this->l2);
     ($this->complete)($this->l1, $this->l2);
 
     $this->actingAs($this->student)->get(route('student.courses.show', $this->course))->assertOk()
@@ -215,7 +216,7 @@ it('tells the student which certificate lesson quiz to pass once the lessons are
 
 it('catches up students who already finished when the switch is turned off', function () {
     Question::factory()->for($this->course)->trueFalse(true)->create(['position' => 1]);
-    ($this->addQuiz)($this->l1, count: 2, required: true);
+    ($this->addQuiz)($this->l1, count: 2);
     ($this->complete)($this->l1, $this->l2);
     ($this->takeLesson)($this->l1, 2);
     $other = Enrollment::factory()->for(User::factory())->for($this->course)->create(); // nothing done
@@ -284,10 +285,10 @@ it('shows the lesson quiz card on the lesson edit page', function () {
     $this->actingAs($this->admin)->get(route('admin.lessons.edit', $this->l1))->assertOk()
         ->assertSee('Quiz for this lesson')->assertSee('Add quiz')->assertSee(route('admin.lessons.quiz.edit', $this->l1));
 
-    ($this->addQuiz)($this->l1, count: 2, required: true);
+    ($this->addQuiz)($this->l1, count: 2);
     $this->actingAs($this->admin)->get(route('admin.lessons.edit', $this->l1))->assertOk()
         ->assertSee('Edit quiz (2 questions)')->assertSee(route('admin.lessons.quiz.edit', $this->l1))
-        ->assertSee('Must pass for the certificate');
+        ->assertSee('must pass it to open the next lesson')->assertDontSee('Must pass for the certificate');
 });
 
 it('hides the no-quiz-yet warning when no final quiz is needed', function () {
@@ -315,7 +316,7 @@ it('closes the door on a course quiz attempt left open when the switch is turned
 });
 
 it('dates the certificate of a caught-up student by when they finished, not when the switch was turned off', function () {
-    ($this->addQuiz)($this->l2, required: true);
+    ($this->addQuiz)($this->l2);
     ($this->complete)($this->l1, $this->l2);
     $this->travelTo(Carbon::parse('2026-12-31 09:00'));
     ($this->takeLesson)($this->l2, 1);
@@ -327,10 +328,9 @@ it('dates the certificate of a caught-up student by when they finished, not when
         ->and(Certificate::sole()->data_snapshot['completion_date'])->toBe('31 December 2026');
 });
 
-it('names the gating lesson quiz that holds up completion on the student card', function () {
+it('names the lesson quiz that holds up completion on the student card', function () {
     ($this->switchOff)();
     Question::factory()->inLesson($this->l2)->trueFalse(true)->create(['position' => 1]);
-    $this->l2->update(['quiz_gates_next' => true]);
     ($this->complete)($this->l1, $this->l2);
     expect(($this->e)()->completed_lessons_at)->toBeNull();
 
@@ -347,4 +347,22 @@ it('counts students who passed without a final quiz as passed in the learners re
         ->assertSee($this->student->name)->assertDontSee('Still Learning')->assertSee('Passed without final quiz');
     $this->actingAs($this->admin)->get(route('admin.courses.learners', [$this->course, 'quiz' => 'not_attempted']))->assertOk()
         ->assertDontSee($this->student->name)->assertSee('Still Learning')->assertSee('No final quiz');
+});
+
+it('issues at most five certificates per switch change, and none without a template', function () {
+    $held = collect(range(1, 6))->map(fn () => Enrollment::factory()->for(User::factory()->create())->for($this->course)
+        ->create(['completed_lessons_at' => now()]));
+
+    $template = $this->dept->default_template_id;
+    $this->dept->update(['default_template_id' => null]);
+    $this->actingAs($this->admin)->put(route('admin.courses.quiz.final', $this->course), ['final_quiz_required' => 0])
+        ->assertRedirect(route('admin.courses.quiz.edit', $this->course));
+    expect(Certificate::count())->toBe(0)
+        ->and($held->every(fn (Enrollment $e) => $e->fresh()->passed_at !== null))->toBeTrue();
+
+    $this->dept->update(['default_template_id' => $template]);
+    $this->actingAs($this->admin)->put(route('admin.courses.quiz.final', $this->course), ['final_quiz_required' => 1])->assertRedirect();
+    $this->actingAs($this->admin)->put(route('admin.courses.quiz.final', $this->course), ['final_quiz_required' => 0])->assertRedirect();
+    expect(Certificate::count())->toBe(5)
+        ->and(Certificate::where('user_id', $held->last()->user_id)->exists())->toBeFalse();
 });

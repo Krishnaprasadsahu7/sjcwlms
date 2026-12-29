@@ -14,7 +14,6 @@ beforeEach(function () {
     $this->faculty = User::factory()->faculty($this->course->department)->create();
     $this->course->faculty()->attach($this->faculty);
     $this->deptAdmin = User::factory()->deptAdmin($this->course->department)->create();
-    $this->rules = ['quiz_gates_next' => 1, 'quiz_required_for_certificate' => 1];
     $this->courseQ = Question::factory()->for($this->course)->trueFalse()->create(['position' => 1, 'text' => 'Course level statement']);
 });
 
@@ -86,62 +85,24 @@ it('validates lesson settings like the course quiz settings', function () {
     expect($this->lesson->fresh()->quiz_pass_percent)->toBeNull();
 });
 
-it('shows faculty the switches read-only and refuses their direct post', function () {
-    $this->lesson->update(['quiz_gates_next' => true]);
-    $this->actingAs($this->faculty)->get(route('admin.lessons.quiz.edit', $this->lesson))->assertOk()
-        ->assertSee('Set by your department admin')
-        ->assertSee('name="quiz_gates_next" value="1" class="peer sr-only" role="switch" checked disabled', false)
-        ->assertDontSee(route('admin.lessons.quiz.rules', $this->lesson));
-
-    $this->put(route('admin.lessons.quiz.rules', $this->lesson), ['quiz_gates_next' => 0, 'quiz_required_for_certificate' => 1])->assertForbidden();
-    // Refused before validation too.
-    $this->put(route('admin.lessons.quiz.rules', $this->lesson), [])->assertForbidden();
-    expect($this->lesson->fresh())->quiz_gates_next->toBeTrue()->quiz_required_for_certificate->toBeFalse()
-        ->and(AuditLog::where('action', 'lesson_quiz.rules_changed')->exists())->toBeFalse();
-});
-
-it('lets the department admin and super admin change the switches, audited', function (string $who) {
-    $user = $who === 'super' ? User::factory()->superAdmin()->create() : $this->deptAdmin;
-    $url = route('admin.lessons.quiz.rules', $this->lesson);
-    $page = route('admin.lessons.quiz.edit', $this->lesson);
-    $this->actingAs($user)->get($page)->assertOk()->assertSee($url)->assertDontSee('Set by your department admin');
-
-    $this->put($url, $this->rules)->assertRedirect($page);
-    expect($this->lesson->fresh())->quiz_gates_next->toBeTrue()->quiz_required_for_certificate->toBeTrue();
-    $log = AuditLog::where('action', 'lesson_quiz.rules_changed')->sole();
-    expect($log->user_id)->toBe($user->id)
-        ->and($log->details['old'])->toBe(['quiz_gates_next' => false, 'quiz_required_for_certificate' => false])
-        ->and($log->details['new'])->toBe(['quiz_gates_next' => true, 'quiz_required_for_certificate' => true]);
-
-    // Nothing to change, nothing to audit.
-    $this->put($url, $this->rules)->assertRedirect($page);
-    expect(AuditLog::where('action', 'lesson_quiz.rules_changed')->count())->toBe(1);
-
-    $this->put($url, ['quiz_gates_next' => 0, 'quiz_required_for_certificate' => 1])->assertRedirect($page);
-    expect($this->lesson->fresh())->quiz_gates_next->toBeFalse()->quiz_required_for_certificate->toBeTrue();
-})->with(['dept', 'super']);
-
 it('refuses a dept admin of another department', function () {
     $other = User::factory()->deptAdmin(Department::factory()->create())->create();
-    $this->actingAs($other)->put(route('admin.lessons.quiz.rules', $this->lesson), $this->rules)->assertForbidden();
-    $this->get(route('admin.lessons.quiz.edit', $this->lesson))->assertForbidden();
+    $this->actingAs($other)->get(route('admin.lessons.quiz.edit', $this->lesson))->assertForbidden();
     $this->put(route('admin.lessons.quiz.update', $this->lesson), ['show_answers' => 'never'])->assertForbidden();
     $this->get(route('admin.lessons.questions.create', $this->lesson))->assertForbidden();
     $this->post(route('admin.lessons.questions.store', $this->lesson), ['type' => 'true_false', 'text' => 'x', 'correct' => 'true', 'marks' => 1])->assertForbidden();
     $this->post(route('admin.lessons.questions.reorder', $this->lesson), ['question_ids' => []])->assertForbidden();
-    expect($this->lesson->fresh())->quiz_gates_next->toBeFalse()->and($this->lesson->questions()->count())->toBe(0);
+    expect($this->lesson->questions()->count())->toBe(0);
 });
 
-it('lists each lesson quiz and its switches on the course page', function () {
+it('lists each lesson quiz on the course page, with no switch badges left', function () {
     $second = Lesson::factory()->for($this->course)->create(['position' => 2]);
     Question::factory()->inLesson($this->lesson)->trueFalse()->count(2)->create();
+    // The old columns are no longer read, so even switched on they show nothing.
     $this->lesson->update(['quiz_gates_next' => true, 'quiz_required_for_certificate' => true]);
-    // A switch on a lesson without questions has no effect, so no badge.
-    $second->update(['quiz_gates_next' => true]);
 
     $html = $this->actingAs($this->faculty)->get(route('admin.courses.edit', $this->course))->assertOk()
         ->assertSee(route('admin.lessons.quiz.edit', $this->lesson))->assertSee(route('admin.lessons.quiz.edit', $second))
         ->assertSee('Quiz: 2 questions')->assertSee('Add quiz')->getContent();
-    expect(substr_count($html, 'Must pass to move on'))->toBe(1)
-        ->and(substr_count($html, 'Needed for certificate'))->toBe(1);
+    expect($html)->not->toContain('Must pass to move on')->not->toContain('Needed for certificate');
 });

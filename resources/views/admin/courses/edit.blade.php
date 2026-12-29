@@ -79,13 +79,6 @@
                         @if ($lesson->isVideoUnavailable())
                             <span class="badge-danger ms-2" title="YouTube reports this video as private or missing. Set it to Public or Unlisted, or replace the link.">Video unavailable</span>
                         @endif
-                        {{-- The switches only take effect on a lesson that has questions. --}}
-                        @if ($lesson->questions_count && $lesson->quiz_gates_next)
-                            <span class="badge-orange ms-2">Must pass to move on</span>
-                        @endif
-                        @if ($lesson->questions_count && $lesson->quiz_required_for_certificate)
-                            <span class="badge-purple ms-2">Needed for certificate</span>
-                        @endif
                     </div>
                     <div class="flex items-center gap-3">
                         @foreach ([-1 => 'Move up', 1 => 'Move down'] as $dir => $label)
