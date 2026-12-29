@@ -50,6 +50,14 @@ class QuizAttempts
         if ($course->status === CourseStatus::Draft) {
             return new QuizAvailability(false, 'draft', attemptsUsed: $used);
         }
+        // The course's dates come first: no quiz before the start date, and none after the end date,
+        // not even an attempt left open at the end.
+        if (! $course->hasStarted($now)) {
+            return new QuizAvailability(false, 'not_started', attemptsUsed: $used, courseDate: $course->starts_on);
+        }
+        if ($course->hasEnded($now)) {
+            return new QuizAvailability(false, 'ended', attemptsUsed: $used, courseDate: $course->ends_on);
+        }
         // A course that needs no final quiz is completed by its lessons: the course quiz is not offered,
         // not even an attempt left open from before the switch was turned off.
         if (! $quiz->isLesson() && ! $course->requiresFinalQuiz()) {
@@ -173,13 +181,17 @@ class QuizAttempts
             if ($locked === null || ! $locked->isOpen() || $this->pastGrace($locked, $now) || $locked->predatesLessonReset()) {
                 return;
             }
+            if ($this->closedByCourseEnd($locked, $locked->enrollment->course, $now)) {
+                return;
+            }
             $this->storeAnswers($locked, $answers);
         });
     }
 
     /**
      * Grade and close the attempt. A second submit returns the already-submitted attempt unchanged.
-     * An open attempt older than its lesson quiz reset is refused: it is returned still open.
+     * An open attempt older than its lesson quiz reset is refused: it is returned still open, and so
+     * is one whose course has ended (see closedByCourseEnd()).
      *
      * @param  ?array<int|string, mixed>  $answers
      */
@@ -190,6 +202,9 @@ class QuizAttempts
             $enrollment = Enrollment::whereKey($a->enrollment_id)->lockForUpdate()->firstOrFail();
             $locked = QuizAttempt::whereKey($a->getKey())->lockForUpdate()->firstOrFail();
             if (! $locked->isOpen() || $locked->predatesLessonReset()) {
+                return $locked;
+            }
+            if ($this->closedByCourseEnd($locked, $enrollment->course, $now)) {
                 return $locked;
             }
 
@@ -355,6 +370,21 @@ class QuizAttempts
         } catch (Throwable $ex) {
             Log::warning('Certificate issue after a pass failed.', ['enrollment_id' => $enrollmentId, 'exception' => $ex::class]);
         }
+    }
+
+    /**
+     * Whether the course's end refuses this open attempt at $now: nothing is stored or graded after the end
+     * date. The one exception is a timed attempt whose time ran out by the end and whose grace period has
+     * passed: it was over before the end, so it is still graded from the answers saved in time.
+     */
+    private function closedByCourseEnd(QuizAttempt $a, Course $course, CarbonInterface $now): bool
+    {
+        if (! $course->hasEnded($now)) {
+            return false;
+        }
+
+        return ! ($a->expires_at !== null && $this->pastGrace($a, $now)
+            && $a->expires_at->getTimestamp() <= $course->endsAt()->getTimestamp());
     }
 
     private function pastGrace(QuizAttempt $a, CarbonInterface $now): bool

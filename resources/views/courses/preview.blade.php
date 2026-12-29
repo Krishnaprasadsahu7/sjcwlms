@@ -82,7 +82,7 @@
                     <x-course-cover :course="$course" class="rounded-2xl shadow-lift">
                         <div class="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-ink/65 p-4 text-center">
                             <x-icon name="lock" class="h-8 w-8 text-white" />
-                            <p class="font-display text-lg font-semibold text-white">{{ ! $user ? 'Log in to start watching' : ($isStudent ? 'Open the course to start watching' : 'No free preview for this course yet') }}</p>
+                            <p class="font-display text-lg font-semibold text-white">{{ $course->hasEnded() && (! $user || $isStudent) ? 'This course has ended' : (! $user ? 'Log in to start watching' : ($isStudent ? 'Open the course to start watching' : 'No free preview for this course yet')) }}</p>
                             @if (! $user)<a href="{{ $courseUrl }}" class="btn bg-white text-primary hover:bg-slate-100">Log in</a>@endif
                         </div>
                     </x-course-cover>
@@ -122,7 +122,7 @@
                                     @elseif ($user)
                                         <span class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-400"><x-icon name="lock" class="h-4 w-4" /> {{ $isStudent ? 'In the course' : 'Locked' }}</span>
                                     @else
-                                        <a href="{{ $courseUrl }}" class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-primary"><x-icon name="lock" class="h-4 w-4" /> {{ $lesson->hasVideo() ? 'Log in to watch' : 'Log in to read' }}</a>
+                                        <a href="{{ $courseUrl }}" class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-primary"><x-icon name="lock" class="h-4 w-4" /> {{ $course->hasEnded() ? 'Log in' : ($lesson->hasVideo() ? 'Log in to watch' : 'Log in to read') }}</a>
                                     @endif
                                 </div>
                             </li>

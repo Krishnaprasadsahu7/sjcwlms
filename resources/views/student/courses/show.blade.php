@@ -6,6 +6,8 @@
     $next = $enrollment ? $lessons->first(fn ($l) => ! $progress->get($l->id)?->completed_at) : null;
     // A locked next lesson: continue at the lesson whose quiz unlocks it.
     $next = $next ? ($locks[$next->id] ?? $next) : null;
+    // Before the start date or after the end date the lessons are closed to an enrolled student.
+    $closedMessage = $enrollment ? $course->accessClosedMessage() : null;
 @endphp
 <x-app-layout>
     <x-slot name="header"><x-breadcrumb :items="['Courses', $course->title]" /></x-slot>
@@ -18,7 +20,7 @@
                         @csrf
                         <button type="submit" class="btn-orange">Enrol</button>
                     </form>
-                @elseif ($next)
+                @elseif ($next && ! $closedMessage)
                     <a href="{{ route('student.lessons.show', $next) }}" class="btn-primary">Continue</a>
                 @endif
             </x-slot>
@@ -29,6 +31,9 @@
         {{-- Not repeated when a refused enrolment has just flashed the same text. --}}
         @if (! $enrollment && $course->hasEnded() && session('status') !== $course->enrolmentClosedMessage())
             <div class="alert-warning" role="status"><x-icon name="clock" /><span>{{ $course->enrolmentClosedMessage() }}</span></div>
+        @endif
+        @if ($closedMessage && session('status') !== $closedMessage)
+            <div class="alert-warning" role="status"><x-icon name="clock" /><span>{{ $closedMessage }}</span></div>
         @endif
 
         <div class="grid gap-6 lg:grid-cols-3">
@@ -55,7 +60,7 @@
                                         <span class="text-slate-400"><x-icon name="clock" class="h-5 w-5" /></span>
                                     @endif
                                     <div class="min-w-0 flex-1 break-words">
-                                        @if ($enrollment && ! $lockedBy)
+                                        @if ($enrollment && ! $lockedBy && ! $closedMessage)
                                             <a href="{{ route('student.lessons.show', $lesson) }}" class="link-action">{{ $lesson->title }}</a>
                                         @else
                                             <span class="font-medium {{ $lockedBy ? 'text-slate-500' : 'text-slate-900' }}">{{ $lesson->title }}</span>

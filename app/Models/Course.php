@@ -203,6 +203,31 @@ class Course extends Model
         };
     }
 
+    /**
+     * Why an enrolled student cannot use the lessons and quizzes now: "Lessons open on …" before the
+     * start date, "This course ended on …" after the end date; null while the course runs.
+     */
+    public function accessClosedMessage(?CarbonInterface $now = null): ?string
+    {
+        $now ??= now();
+
+        return match (true) {
+            ! $this->hasStarted($now) => self::notStartedMessage($this->starts_on),
+            $this->hasEnded($now) => self::endedMessage($this->ends_on),
+            default => null,
+        };
+    }
+
+    public static function notStartedMessage(?CarbonInterface $startsOn): string
+    {
+        return "Lessons open on {$startsOn?->format('d M Y')}.";
+    }
+
+    public static function endedMessage(?CarbonInterface $endsOn): string
+    {
+        return "This course ended on {$endsOn?->format('d M Y')}.";
+    }
+
     /** Students may enrol before the start date, but not after the end date. */
     public function isOpenForEnrolment(): bool
     {

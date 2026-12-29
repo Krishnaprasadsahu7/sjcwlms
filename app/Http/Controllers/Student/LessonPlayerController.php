@@ -97,6 +97,10 @@ class LessonPlayerController extends Controller
     public function progress(Request $request, Lesson $lesson): JsonResponse
     {
         $enrollment = Enrollment::forStudentOrFail($request->user(), $lesson->course);
+        if ($closed = $lesson->course->accessClosedMessage()) {
+            // Before the start date or after the end date: as a lock, nothing is recorded.
+            return response()->json(['message' => $closed], 423);
+        }
         $blocker = $this->gates->blockingLesson($enrollment, $lesson);
         if ($blocker !== null) {
             // 423 Locked: the player stops sending, nothing is recorded.
@@ -146,9 +150,16 @@ class LessonPlayerController extends Controller
         return 'Pass the quiz in “'.$blocker->title.'” to unlock this lesson.';
     }
 
-    /** A redirect to the course page when a gating lesson quiz still locks $lesson; null when it is open. */
+    /**
+     * A redirect to the course page when $lesson is closed: first by the course's dates (before the start
+     * date, after the end date), then by a gating lesson quiz; null when it is open.
+     */
     private function locked(Enrollment $enrollment, Lesson $lesson): ?RedirectResponse
     {
+        if ($closed = $lesson->course->accessClosedMessage()) {
+            return redirect()->route('student.courses.show', $lesson->course)
+                ->with('status', $closed)->with('status_tone', 'warning');
+        }
         $blocker = $this->gates->blockingLesson($enrollment, $lesson);
 
         return $blocker === null ? null : redirect()->route('student.courses.show', $lesson->course)

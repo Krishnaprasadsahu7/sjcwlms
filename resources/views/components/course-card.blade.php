@@ -18,11 +18,15 @@
         <div class="flex flex-wrap items-center gap-2">
             <span class="badge-orange">{{ $course->department->name }}</span>
             <span class="badge-primary">{{ $total }} {{ \Illuminate\Support\Str::plural('lesson', $total) }}</span>
-            @if ($course->hasEnded())
-                <span class="badge-neutral">Closed</span>
-            @elseif (! $course->hasStarted())
-                <span class="badge-neutral">Starts {{ $course->starts_on->format('d M Y') }}</span>
-            @endif
+            {{-- An enrolled student's course has ended; to anyone else it is closed to enrolment. --}}
+            @switch ($course->dateState())
+                @case('ended')
+                    <span class="badge-neutral">{{ $enrollment ? 'Ended' : 'Closed' }}</span>
+                    @break
+                @case('not_started')
+                    <span class="badge-neutral">Starts {{ $course->starts_on->format('d M Y') }}</span>
+                    @break
+            @endswitch
         </div>
         <a href="{{ route('student.courses.show', $course) }}" class="mt-3 font-display text-lg font-semibold text-ink hover:text-primary">{{ $course->title }}</a>
 

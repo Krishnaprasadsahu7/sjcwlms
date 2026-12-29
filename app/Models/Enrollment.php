@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\CourseStatus;
+use Carbon\CarbonImmutable;
 use Database\Factories\EnrollmentFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -115,6 +116,17 @@ class Enrollment extends Model
     }
 
     /**
+     * Passed on or before the last second of the course's end date (always, for a course without one).
+     * Only a pass in time earns a certificate; the completion time counts, not when it is issued.
+     */
+    public function passedInTime(): bool
+    {
+        $endsAt = $this->course->endsAt();
+
+        return $this->passed_at !== null && ($endsAt === null || $this->passed_at->getTimestamp() <= $endsAt->getTimestamp());
+    }
+
+    /**
      * The student's enrolment in the course, or a 404 when they are not enrolled
      * or the course is still a draft.
      */
@@ -138,6 +150,11 @@ class Enrollment extends Model
         return $query
             ->whereNotNull('enrollments.completed_lessons_at')
             ->whereNotNull('enrollments.passed_at')
+            // Passed in time (passedInTime()): on or before the last second of the end date in the schedule time zone.
+            ->whereExists(fn ($q) => $q->select(DB::raw(1))->from('courses as dated_course')
+                ->whereColumn('dated_course.id', 'enrollments.course_id')
+                ->where(fn ($c) => $c->whereNull('dated_course.ends_on')
+                    ->orWhereRaw('enrollments.passed_at < DATE_ADD(dated_course.ends_on, INTERVAL ? SECOND)', [self::endOfDayUtcSeconds()])))
             ->whereNotExists(fn ($q) => $q->select(DB::raw(1))->from('lessons as required_lesson')
                 ->whereColumn('required_lesson.course_id', 'enrollments.course_id')
                 ->where('required_lesson.quiz_required_for_certificate', true)
@@ -161,5 +178,14 @@ class Enrollment extends Model
                 ->whereColumn('certificates.course_id', 'enrollments.course_id')
                 ->where(fn ($c) => $c->whereNull('enrollments.attempts_reset_at')
                     ->orWhereColumn('certificates.issued_at', '>=', 'enrollments.attempts_reset_at')));
+    }
+
+    /**
+     * Seconds from 00:00 UTC on a date to the end of that date in the schedule time zone. The zone's
+     * offset now is used, which is exact for a zone without daylight saving such as Asia/Kolkata.
+     */
+    private static function endOfDayUtcSeconds(): int
+    {
+        return 86400 - CarbonImmutable::now(config('lms.schedule_timezone'))->getOffset();
     }
 }

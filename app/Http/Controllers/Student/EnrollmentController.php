@@ -78,11 +78,12 @@ class EnrollmentController extends Controller
             // Without a final quiz the certificate lesson quizzes are what is left once the lessons are done.
             $passedOrLessonsDone = $enrollment->passed_at !== null
                 || (! $course->requiresFinalQuiz() && $enrollment->completed_lessons_at !== null);
-            if ($passedOrLessonsDone && ! $certificateThisCycle) {
+            // After the end date no lesson quiz can be passed any more, so none is named as the way to the certificate.
+            if ($passedOrLessonsDone && ! $certificateThisCycle && ! $course->hasEnded()) {
                 $certificateLesson = $gates->firstUnpassedForCertificate($enrollment);
             }
             // Without a final quiz card to say so, a "must pass to move on" quiz holding up completion is named here.
-            if (! $course->requiresFinalQuiz() && $enrollment->completed_lessons_at === null) {
+            if (! $course->requiresFinalQuiz() && $enrollment->completed_lessons_at === null && ! $course->hasEnded()) {
                 $gateLesson = $gates->firstUnpassedGate($enrollment);
             }
 
@@ -100,6 +101,11 @@ class EnrollmentController extends Controller
         abort_unless($course->isListed(), 404);
 
         if (! $course->isOpenForEnrolment()) {
+            // Already enrolled: the course page says what is still open to them.
+            if (Enrollment::where('user_id', $request->user()->id)->where('course_id', $course->id)->exists()) {
+                return redirect()->route('student.courses.show', $course);
+            }
+
             return redirect()->route('student.courses.show', $course)
                 ->with('status', $course->enrolmentClosedMessage())
                 ->with('status_tone', 'warning');
