@@ -21,7 +21,7 @@ final class DefaultLayout
             self::element('title', 'text', 20, 28, 257, 20, ['font' => 'serif', 'size' => 34, 'color' => '#1D3557', 'bold' => true], ['text' => 'Certificate of Completion']),
             self::element('name', 'field', 20, 62, 257, 22, ['font' => 'script', 'size' => 40], ['field' => 'student_name']),
             self::element('sentence', 'sentence', 30, 94, 237, 30, ['font' => 'serif', 'size' => 16, 'color' => '#333333'], [
-                'text' => 'This is to certify that {student_name} has successfully completed {course_title} with a score of {score_percent}.',
+                'text' => 'This is to certify that {student_name} has successfully completed {course_title} with a score of {score_marks} marks.',
             ]),
             self::element('issue_date', 'sentence', 98.5, 130, 100, 9, ['size' => 11, 'color' => '#333333'], ['text' => 'Date of issue: {issue_date}']),
             self::element('signature_1', 'signature', 25, 156, 72, 38, ['size' => 11], ['source' => TemplateElements::SOURCE_DEPARTMENT, 'name' => '', 'title' => 'Head of Department']),

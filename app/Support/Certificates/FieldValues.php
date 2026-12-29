@@ -29,7 +29,7 @@ final class FieldValues
             'student_department' => (string) ($user->department?->name ?? ''),
             'course_title' => (string) $course->title,
             'course_department' => (string) $course->department->name,
-            'score_marks' => $passing->marks_obtained.'/'.$passing->marks_total,
+            'score_marks' => $passing->marks_obtained.' out of '.$passing->marks_total,
             'score_percent' => $passing->percent.'%',
             'grade' => $course->department->gradeFor((int) $passing->percent) ?? '',
             'issue_date' => self::date($issuedAt),

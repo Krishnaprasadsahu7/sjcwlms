@@ -257,10 +257,57 @@ it('adds a new-layout version to unedited classic templates only', function () {
     $classic->refresh()->load('latestVersion');
     expect($classic->versions()->count())->toBe(2)
         ->and($classic->latestVersion->version)->toBe(2)
-        ->and($classic->latestVersion->elements)->toEqual(DefaultLayout::elements())
+        ->and($classic->latestVersion->elements)->toEqual(withPercentSentence(DefaultLayout::elements()))
         ->and($classic->latestVersion->created_by)->toBe($creator)
         ->and($classic->versions()->where('version', 1)->first()->elements)->toEqual(DefaultLayout::classicV1Elements())
         ->and($edited->versions()->count())->toBe(1);
+});
+
+/** The 2026-12-29 corner layout as the signatures migration froze it: the sentence still gave the score in %. */
+function withPercentSentence(array $elements): array
+{
+    foreach ($elements as $i => $e) {
+        if ($e['id'] === 'sentence') {
+            $elements[$i]['text'] = 'This is to certify that {student_name} has successfully completed {course_title} with a score of {score_percent}.';
+        }
+    }
+
+    return $elements;
+}
+
+it('moves templates with the untouched % sentence to the marks sentence, keeping the rest', function () {
+    $old = withPercentSentence(DefaultLayout::elements());
+    $plain = CertificateTemplate::factory()->withVersion(['elements' => $old])->create();
+    $signed = $old;
+    $signed[array_search('signature_1', array_column($signed, 'id'))]['name'] = 'Dr. K. Rao';
+    $withSignature = CertificateTemplate::factory()->withVersion(['elements' => $signed])->create();
+    $edited = $old;
+    $edited[array_search('sentence', array_column($edited, 'id'))]['text'] = '{student_name} completed {course_title} ({score_percent}).';
+    $own = CertificateTemplate::factory()->withVersion(['elements' => $edited])->create();
+    $migration = require database_path('migrations/2026_12_29_000200_certificate_sentence_shows_marks.php');
+
+    $migration->up();
+    $migration->up(); // running again changes nothing
+
+    $plain->refresh()->load('latestVersion');
+    expect($plain->versions()->count())->toBe(2)
+        ->and($plain->latestVersion->elements)->toEqual(DefaultLayout::elements())
+        ->and($plain->versions()->where('version', 1)->first()->elements)->toEqual($old);
+
+    $withSignature->refresh()->load('latestVersion');
+    $sentence = collect($withSignature->latestVersion->elements)->firstWhere('id', 'sentence');
+    expect($withSignature->versions()->count())->toBe(2)
+        ->and($sentence['text'])->toContain('{score_marks} marks')
+        ->and(collect($withSignature->latestVersion->elements)->firstWhere('id', 'signature_1')['name'])->toBe('Dr. K. Rao')
+        ->and($own->versions()->count())->toBe(1);
+});
+
+it('prints the score as marks out of the total on new certificates', function () {
+    $sentence = collect(DefaultLayout::elements())->firstWhere('id', 'sentence')['text'];
+
+    expect(FieldValues::fill($sentence, FieldValues::sample()))
+        ->toContain('with a score of 18 out of 20 marks.')
+        ->not->toContain('%');
 });
 
 // ---- Quick HoD card -----------------------------------------------------------------------

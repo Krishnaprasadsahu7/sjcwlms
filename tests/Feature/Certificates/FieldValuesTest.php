@@ -26,7 +26,7 @@ it('formats score, dates, grade and duration from the passing attempt', function
     $v = FieldValues::forEnrollment($e, $a, Carbon::parse('2026-11-21'), 'PHAR-2026-000001');
 
     expect($v)->toMatchArray(['student_name' => 'Asha Verma', 'roll_number' => 'R-7', 'course_title' => 'Drug Basics', 'course_department' => 'Pharmacology',
-        'score_marks' => '18/20', 'score_percent' => '90%', 'grade' => 'A', 'completion_date' => '20 November 2026', 'issue_date' => '21 November 2026',
+        'score_marks' => '18 out of 20', 'score_percent' => '90%', 'grade' => 'A', 'completion_date' => '20 November 2026', 'issue_date' => '21 November 2026',
         'certificate_number' => 'PHAR-2026-000001', 'course_duration' => '1 h 15 min']);
     expect(array_keys($v))->toEqualCanonicalizing(TemplateElements::FIELDS);
     expect(FieldValues::fill('{student_name} scored {score_percent} {unknown}', $v))->toBe('Asha Verma scored 90% {unknown}');
@@ -43,7 +43,7 @@ it('formats durations under an hour as minutes and gives every field a sample va
 
     $s = FieldValues::sample();
     expect(array_keys($s))->toEqualCanonicalizing(TemplateElements::FIELDS)
-        ->and($s)->toMatchArray(['student_name' => 'Asha Verma (आशा वर्मा)', 'course_title' => 'Sample Certificate Course', 'score_marks' => '18/20',
+        ->and($s)->toMatchArray(['student_name' => 'Asha Verma (आशा वर्मा)', 'course_title' => 'Sample Certificate Course', 'score_marks' => '18 out of 20',
             'score_percent' => '90%', 'grade' => 'A', 'certificate_number' => 'DEPT-2026-000000', 'course_duration' => '1 h 30 min',
             'issue_date' => now()->setTimezone(config('certificates.timezone'))->format('j F Y')]);
 });
