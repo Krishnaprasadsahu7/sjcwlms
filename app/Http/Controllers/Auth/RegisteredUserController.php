@@ -55,10 +55,13 @@ class RegisteredUserController extends Controller
             'password' => Hash::make($data['password']),
             'department_id' => $data['department_id'] ?? null,
         ]);
-        $user->forceFill(['role' => Role::Student, 'status' => UserStatus::Pending])->save();
+        $needsApproval = (bool) Settings::get('signup_requires_approval');
+        $user->forceFill(['role' => Role::Student, 'status' => $needsApproval ? UserStatus::Pending : UserStatus::Active])->save();
 
         event(new Registered($user));
 
-        return redirect('/login')->with('status', 'Thanks! Your account is awaiting approval.');
+        return redirect('/login')->with('status', $needsApproval
+            ? 'Thanks! Your account is awaiting approval.'
+            : 'Your account is ready. You can log in now.');
     }
 }

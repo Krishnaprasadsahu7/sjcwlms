@@ -1,6 +1,6 @@
 <x-guest-layout>
     <h1 class="text-3xl font-bold text-ink">Create your student account</h1>
-    <p class="mt-2 text-sm text-slate-500">Use your college email. An admin will approve your account before you can sign in.</p>
+    <p class="mt-2 text-sm text-slate-500">Use your college email.@if (\App\Support\Settings::get('signup_requires_approval')) An admin will approve your account before you can sign in.@endif</p>
 
     <form method="POST" action="{{ route('register') }}" class="mt-8 space-y-5">
         @csrf

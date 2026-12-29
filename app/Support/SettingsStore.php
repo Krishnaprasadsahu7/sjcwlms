@@ -10,6 +10,7 @@ class SettingsStore
     public const DEFAULTS = [
         'college_name' => 'College LMS',
         'signup_enabled' => false,
+        'signup_requires_approval' => false,
         'bulk_upload_enabled' => true,
         'allowed_email_domains' => [],
         'weekly_summary_enabled' => false,
