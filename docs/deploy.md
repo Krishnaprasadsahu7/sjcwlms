@@ -581,7 +581,7 @@ Do these once, signed in as the super admin, before anyone else uses the site:
 
 ### What runs by itself
 
-Every night at **01:30** (in `SCHEDULE_TIMEZONE`) the cron job runs `php artisan lms:backup`. It
+Every night at **02:00** (in `SCHEDULE_TIMEZONE`) the cron job runs `php artisan lms:backup`. It
 writes two files into the backup folder:
 
 - `lms-backup-<date>-<time>-db.sql.gz`: the whole database (the date and time in the name are UTC).

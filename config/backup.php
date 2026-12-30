@@ -16,6 +16,7 @@ return [
     // Tables backed up as structure only (their rows are throwaway).
     'skip_data' => ['sessions', 'cache', 'cache_locks'],
 
-    // Daily run time, in config('lms.schedule_timezone').
-    'time' => '01:30',
+    // Daily run time, in config('lms.schedule_timezone'). On the hour, so it still runs when the
+    // host only starts the scheduler every few minutes (e.g. */16 runs at :00, :16, :32, :48).
+    'time' => '02:00',
 ];
