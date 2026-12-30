@@ -24,10 +24,16 @@ final readonly class CertificateScore
 
     public static function for(Enrollment $e, ?QuizAttempt $final): ?self
     {
-        $lessons = self::lessonFraction($e);
-        $finalFraction = $final !== null && (int) $final->marks_total > 0
-            ? (int) $final->marks_obtained / (int) $final->marks_total
-            : null;
+        return self::fromFractions(self::lessonFractions($e), $final !== null ? self::fraction($final) : null);
+    }
+
+    /**
+     * @param  array<int, float>  $lessonFractions  the share earned (0..1) on each passed lesson quiz
+     * @param  ?float  $finalFraction  the share earned on the final quiz, or null when it does not count
+     */
+    public static function fromFractions(array $lessonFractions, ?float $finalFraction): ?self
+    {
+        $lessons = $lessonFractions === [] ? null : array_sum($lessonFractions) / count($lessonFractions);
 
         $score = match (true) {
             $lessons !== null && $finalFraction !== null => self::LESSON_SHARE * $lessons + self::FINAL_SHARE * $finalFraction,
@@ -51,8 +57,14 @@ final readonly class CertificateScore
         return intdiv($this->tenths, 10);
     }
 
-    /** The mean share earned over the passed lesson quizzes (0..1), or null when none counts. */
-    private static function lessonFraction(Enrollment $e): ?float
+    /** The share of the marks an attempt earned (0..1), or null for an attempt with no marks. */
+    public static function fraction(QuizAttempt $a): ?float
+    {
+        return (int) $a->marks_total > 0 ? (int) $a->marks_obtained / (int) $a->marks_total : null;
+    }
+
+    /** @return array<int, float> the best share earned on each passed lesson quiz */
+    private static function lessonFractions(Enrollment $e): array
     {
         $lessons = Lesson::query()->where('course_id', $e->course_id)->whereHas('questions')->get();
 
@@ -66,6 +78,6 @@ final readonly class CertificateScore
             }
         }
 
-        return $fractions === [] ? null : array_sum($fractions) / count($fractions);
+        return $fractions;
     }
 }

@@ -8,6 +8,7 @@ use App\Http\Controllers\Admin\CertificateController;
 use App\Http\Controllers\Admin\CertificateSignatureController;
 use App\Http\Controllers\Admin\CertificateTemplateController;
 use App\Http\Controllers\Admin\CourseController;
+use App\Http\Controllers\Admin\CourseMarksController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\DepartmentController;
 use App\Http\Controllers\Admin\EnrollmentResetController;
@@ -103,6 +104,10 @@ Route::middleware(['auth', 'role:super_admin,dept_admin,faculty'])
         Route::get('learners/export', [LearnerController::class, 'exportIndex'])->name('learners.export');
         Route::get('courses/{course}/learners', [LearnerController::class, 'course'])->name('courses.learners');
         Route::get('courses/{course}/learners/export', [LearnerController::class, 'exportCourse'])->name('courses.learners.export');
+        Route::get('courses/{course}/marks', [CourseMarksController::class, 'marks'])->name('courses.marks');
+        Route::get('courses/{course}/marks/export', [CourseMarksController::class, 'export'])->name('courses.marks.export');
+        Route::get('courses/{course}/marks/{enrollment}', [CourseMarksController::class, 'student'])->whereNumber('enrollment')->name('courses.marks.student');
+        Route::get('courses/{course}/analytics', [CourseMarksController::class, 'analytics'])->name('courses.analytics');
         Route::get('students', [StudentController::class, 'index'])->name('students.index');
         Route::get('students/import', [StudentImportController::class, 'form'])->name('students.import.form');
         Route::post('students/import', [StudentImportController::class, 'import'])->name('students.import');

@@ -5,7 +5,9 @@
             <x-slot name="actions">
                 @include('admin.courses._dates')
                 <x-status-badge :status="$course->status" />
-                <a href="{{ route('admin.courses.learners', $course) }}" class="btn-secondary btn-sm"><x-icon name="chart" class="h-4 w-4" /> Learners</a>
+                <a href="{{ route('admin.courses.learners', $course) }}" class="btn-secondary btn-sm"><x-icon name="users" class="h-4 w-4" /> Learners</a>
+                <a href="{{ route('admin.courses.marks', $course) }}" class="btn-secondary btn-sm"><x-icon name="award" class="h-4 w-4" /> Marks</a>
+                <a href="{{ route('admin.courses.analytics', $course) }}" class="btn-secondary btn-sm"><x-icon name="chart" class="h-4 w-4" /> Analytics</a>
                 <a href="{{ route('admin.courses.quiz.edit', $course) }}" class="btn-secondary btn-sm"><x-icon name="clipboard" class="h-4 w-4" /> Quiz <span class="badge-neutral !px-1.5 !py-0">{{ $course->questions_count }}</span><span class="sr-only">{{ \Illuminate\Support\Str::plural('question', $course->questions_count) }}</span></a>
                 @if ($course->status === \App\Enums\CourseStatus::Draft)
                     <form method="POST" action="{{ route('admin.courses.publish', $course) }}">@csrf<button class="btn-primary btn-sm">Publish</button></form>

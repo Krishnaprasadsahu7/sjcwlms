@@ -57,6 +57,11 @@ function matrixObjectRoutes(): array
         ['admin.courses.faculty', 'PUT', ['course' => 'course'], 'admin', ['faculty_ids' => []], ['course']],
         ['admin.courses.learners', 'GET', ['course' => 'course'], 'course', [], []],
         ['admin.courses.learners.export', 'GET', ['course' => 'course'], 'course', [], []],
+        // Marks sheet, report card and analytics: CoursePolicy::viewLearners, like the learners list.
+        ['admin.courses.marks', 'GET', ['course' => 'course'], 'course', [], []],
+        ['admin.courses.marks.export', 'GET', ['course' => 'course'], 'course', [], []],
+        ['admin.courses.marks.student', 'GET', ['course' => 'course', 'enrollment' => 'enrollment'], 'course', [], []],
+        ['admin.courses.analytics', 'GET', ['course' => 'course'], 'course', [], []],
         ['admin.courses.lessons.create', 'GET', ['course' => 'course'], 'course', [], []],
         ['admin.courses.lessons.store', 'POST', ['course' => 'course'], 'course', $lesson, ['course']],
         ['admin.courses.lessons.reorder', 'POST', ['course' => 'course'], 'course', ['order' => []], ['course']],
