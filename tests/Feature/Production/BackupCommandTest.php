@@ -270,12 +270,12 @@ it('logs only the masked failure message', function () {
         ->not->toContain('Sup3r-Secret-pw');
 });
 
-it('is scheduled daily at 01:30 in the schedule timezone', function () {
+it('is scheduled daily at 02:00 in the schedule timezone', function () {
     $event = collect(app(Schedule::class)->events())
         ->first(fn ($e) => str_contains((string) $e->command, 'lms:backup'));
 
     expect($event)->not->toBeNull()
-        ->and($event->expression)->toBe('30 1 * * *')
+        ->and($event->expression)->toBe('0 2 * * *')
         ->and($event->timezone)->toBe(config('lms.schedule_timezone'))
         ->and($event->withoutOverlapping)->toBeTrue()
         ->and($event->expiresAt)->toBe(180);
