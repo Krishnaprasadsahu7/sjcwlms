@@ -11,6 +11,8 @@
         <x-page-header :title="'Learners · '.$course->title" :subtitle="'Students from every department learning this '.$course->department->name.' course.'">
             <x-slot name="actions">
                 <a href="{{ route('admin.courses.edit', $course) }}" class="btn-secondary"><x-icon name="arrow-left" class="h-4 w-4" /> Course</a>
+                <a href="{{ route('admin.courses.marks', $course) }}" class="btn-secondary"><x-icon name="award" class="h-4 w-4" /> Marks sheet</a>
+                <a href="{{ route('admin.courses.analytics', $course) }}" class="btn-secondary"><x-icon name="chart" class="h-4 w-4" /> Analytics</a>
                 <a href="{{ $exportUrl }}" class="btn-primary"><x-icon name="download" class="h-4 w-4" /> Download Excel</a>
             </x-slot>
         </x-page-header>
@@ -78,7 +80,7 @@
                                     <div class="flex items-center gap-3">
                                         <x-avatar :name="$e->user->name" />
                                         <div class="min-w-0">
-                                            <p class="truncate font-medium text-ink">{{ $e->user->name }}</p>
+                                            <a href="{{ route('admin.courses.marks.student', [$course, $e]) }}" class="block truncate font-medium text-ink hover:underline">{{ $e->user->name }}</a>
                                             <p class="truncate text-xs text-slate-500">{{ $e->user->roll_number ? $e->user->roll_number.' · ' : '' }}{{ $e->user->email }}</p>
                                         </div>
                                     </div>
