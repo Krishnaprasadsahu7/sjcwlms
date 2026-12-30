@@ -24,7 +24,10 @@ class RegisteredUserController extends Controller
     {
         abort_unless(Settings::get('signup_enabled'), 404);
 
-        return view('auth.register', ['departments' => Department::active()->orderBy('name')->get()]);
+        return view('auth.register', [
+            'departments' => Department::active()->orderBy('name')->get(),
+            'emailDomains' => array_values(array_map('strtolower', (array) Settings::get('allowed_email_domains', []))),
+        ]);
     }
 
     /**
@@ -33,6 +36,21 @@ class RegisteredUserController extends Controller
     public function store(Request $request): RedirectResponse
     {
         abort_unless(Settings::get('signup_enabled'), 404);
+
+        // The form asks only for the part before the @ (usually the roll number);
+        // the college domain is fixed beside it. Build the full address here.
+        if ($request->has('email_local')) {
+            $local = trim((string) $request->input('email_local'));
+            if (! preg_match('/^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,62}[A-Za-z0-9])?$/', $local)) {
+                throw ValidationException::withMessages(['email' => 'Enter your roll number (letters, numbers, dot, dash or underscore; no spaces or @).']);
+            }
+            $allowed = array_map('strtolower', (array) Settings::get('allowed_email_domains', []));
+            $domain = Str::lower(trim((string) $request->input('email_domain', '')));
+            if ($domain === '' && count($allowed) === 1) {
+                $domain = $allowed[0];
+            }
+            $request->merge(['email' => Str::lower($local).'@'.$domain]);
+        }
 
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
