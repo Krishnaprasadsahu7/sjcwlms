@@ -306,7 +306,7 @@ it('prints the score as marks out of the total on new certificates', function ()
     $sentence = collect(DefaultLayout::elements())->firstWhere('id', 'sentence')['text'];
 
     expect(FieldValues::fill($sentence, FieldValues::sample()))
-        ->toContain('with a score of 18 out of 20 marks.')
+        ->toContain('with a score of 90 out of 100 marks.')
         ->not->toContain('%');
 });
 

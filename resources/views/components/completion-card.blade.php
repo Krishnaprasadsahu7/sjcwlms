@@ -9,7 +9,7 @@
     // Past the end date nothing is left to do; a pass stays a pass.
     $ended = ! $passed && $course->hasEnded();
     if ($passed) {
-        $score = \App\Services\Quiz\LessonQuizScore::for($enrollment);
+        $score = \App\Services\Quiz\CertificateScore::for($enrollment, null);
         $certificate = \App\Models\Certificate::active()->where('user_id', $enrollment->user_id)->where('course_id', $enrollment->course_id)->latest('id')->first();
         // Pending only while one may still be issued: a revoked certificate stays revoked until a reset.
         $awaitingCertificate = $certificate === null && \App\Models\Enrollment::whereKey($enrollment->id)->awaitingCertificate()->exists();
@@ -34,7 +34,7 @@
                     <span class="tile-teal tile h-12 w-12 rounded-xl"><x-icon name="award" class="h-6 w-6" /></span>
                     <div class="min-w-0">
                         <p class="font-display text-base font-semibold text-ink">Course complete</p>
-                        <p class="mt-0.5 text-sm text-slate-500">{{ $score ? 'Lesson quizzes: '.$score->obtained.' out of '.$score->total.' marks ('.$score->percent().'%)' : 'Completed on '.$enrollment->passed_at->format('j M Y') }}</p>
+                        <p class="mt-0.5 text-sm text-slate-500">{{ $score ? 'Score: '.$score->marks().' out of 100 ('.$score->percent().'%)' : 'Completed on '.$enrollment->passed_at->format('j M Y') }}</p>
                     </div>
                 @elseif ($ended)
                     <span class="tile bg-slate-100 text-slate-400 h-12 w-12 rounded-xl"><x-icon name="lock" class="h-6 w-6" /></span>
