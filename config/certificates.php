@@ -69,7 +69,7 @@ return [
         'student_department' => 'Sample Department',
         'course_title' => 'Sample Certificate Course',
         'course_department' => 'Sample Department',
-        'score_marks' => '18 out of 20',
+        'score_marks' => '90 out of 100',
         'score_percent' => '90%',
         'grade' => 'A',
         'certificate_number' => 'DEPT-2026-000000',

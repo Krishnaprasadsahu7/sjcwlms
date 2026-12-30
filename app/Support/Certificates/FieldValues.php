@@ -4,7 +4,7 @@ namespace App\Support\Certificates;
 
 use App\Models\Enrollment;
 use App\Models\QuizAttempt;
-use App\Services\Quiz\LessonQuizScore;
+use App\Services\Quiz\CertificateScore;
 use App\Services\Quiz\NoFinalQuizPass;
 use Carbon\CarbonInterface;
 
@@ -17,9 +17,9 @@ final class FieldValues
     public const DATE_FORMAT = 'j F Y';
 
     /**
-     * The score is the passing final quiz attempt's. Without one (a course completed without a final
-     * quiz) it is the total of the lesson quizzes (LessonQuizScore), or blank when nothing counts,
-     * and the completion date is when the student finished (NoFinalQuizPass::completedAt).
+     * The score is out of 100: lesson quizzes 30 (shared equally) + final quiz 70 (CertificateScore),
+     * or blank when nothing counts. The completion date is the passing final attempt's, or without
+     * one (a course completed without a final quiz) when the student finished (NoFinalQuizPass::completedAt).
      *
      * @return array<string, string> keyed by FieldKey
      */
@@ -29,14 +29,9 @@ final class FieldValues
         $course = $enrollment->course;
         $seconds = (int) $course->lessons()->sum('video_duration_seconds');
 
-        if ($passing !== null) {
-            $score = [$passing->marks_obtained, $passing->marks_total, (int) $passing->percent];
-            $completed = $passing->submitted_at;
-        } else {
-            $lessons = LessonQuizScore::for($enrollment);
-            $score = $lessons ? [$lessons->obtained, $lessons->total, $lessons->percent()] : null;
-            $completed = app(NoFinalQuizPass::class)->completedAt($enrollment);
-        }
+        $result = CertificateScore::for($enrollment, $passing);
+        $score = $result ? [$result->marks(), 100, $result->percent()] : null;
+        $completed = $passing !== null ? $passing->submitted_at : app(NoFinalQuizPass::class)->completedAt($enrollment);
 
         return [
             'student_name' => (string) $user->name,

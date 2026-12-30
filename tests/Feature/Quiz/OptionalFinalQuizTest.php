@@ -118,7 +118,7 @@ it('shows the switch greyed out to faculty and as a form to the dept admin', fun
         ->assertSee('Final quiz needed to complete the course')->assertSee(route('admin.courses.quiz.final', $this->course));
 });
 
-it('passes a student who finishes the lessons and every lesson quiz, scoring the lesson quiz totals', function () {
+it('passes a student who finishes the lessons and every lesson quiz, scoring the lesson quizzes equally out of 100', function () {
     ($this->switchOff)();
     ($this->addQuiz)($this->l1, count: 4, marks: 2);
     ($this->addQuiz)($this->l2, count: 2, marks: 3);
@@ -138,8 +138,8 @@ it('passes a student who finishes the lessons and every lesson quiz, scoring the
     $cert = Certificate::sole();
     expect($cert->quiz_attempt_id)->toBeNull()
         ->and($cert->enrollment_id)->toBe($e->id)
-        ->and($cert->data_snapshot['score_marks'])->toBe('12 out of 14')
-        ->and($cert->data_snapshot['score_percent'])->toBe('85%')
+        ->and($cert->data_snapshot['score_marks'])->toBe('87.5 out of 100') // 6/8 and 6/6: (75% + 100%) / 2
+        ->and($cert->data_snapshot['score_percent'])->toBe('87%')
         ->and($cert->data_snapshot['grade'])->toBe('A')
         ->and($cert->data_snapshot['completion_date'])->toBe('29 December 2026')
         ->and($e->certificates()->pluck('id')->all())->toBe([$cert->id])
@@ -156,7 +156,7 @@ it('passes on the last lesson when the lesson quizzes are already passed, and ig
     // Lesson 2 has no quiz yet: finishing it passes the course.
     ($this->complete)($this->l2);
     $passedAt = ($this->e)()->passed_at;
-    expect($passedAt)->not->toBeNull()->and(Certificate::sole()->data_snapshot['score_marks'])->toBe('1 out of 2');
+    expect($passedAt)->not->toBeNull()->and(Certificate::sole()->data_snapshot['score_marks'])->toBe('50 out of 100');
 
     // A lesson 2 quiz added and passed later changes neither the pass nor the certificate.
     ($this->addQuiz)($this->l2, count: 1);
@@ -227,7 +227,7 @@ it('catches up students who already finished when the switch is turned off', fun
 
     expect(($this->e)()->passed_at)->not->toBeNull()
         ->and($other->fresh()->passed_at)->toBeNull()
-        ->and(Certificate::sole()->data_snapshot['score_marks'])->toBe('2 out of 2');
+        ->and(Certificate::sole()->data_snapshot['score_marks'])->toBe('100 out of 100');
 });
 
 it('keeps passed students and their certificates when the switch is turned back on', function () {
@@ -273,7 +273,7 @@ it('verifies, lists, reissues and revokes a certificate without a quiz attempt',
     expect($new->id)->not->toBe($cert->id)
         ->and($new->quiz_attempt_id)->toBeNull()
         ->and($new->enrollment_id)->toBe($this->enrollment->id)
-        ->and($new->data_snapshot['score_marks'])->toBe('2 out of 2')
+        ->and($new->data_snapshot['score_marks'])->toBe('100 out of 100')
         ->and($cert->fresh()->replaced_by_id)->toBe($new->id)
         ->and(($this->e)()->certificates()->count())->toBe(2);
 
