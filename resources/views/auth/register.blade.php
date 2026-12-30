@@ -2,7 +2,7 @@
     <h1 class="text-3xl font-bold text-ink">Create your student account</h1>
     <p class="mt-2 text-sm text-slate-500">Use your college email.@if (\App\Support\Settings::get('signup_requires_approval')) An admin will approve your account before you can sign in.@endif</p>
 
-    <form method="POST" action="{{ route('register') }}" class="mt-8 space-y-5">
+    <form method="POST" action="{{ route('register') }}" class="mt-8 space-y-5" x-data="{ edited: {{ old('email_local') ? 'true' : 'false' }} }" x-on:input="if ($event.target.id === 'email_local') edited = true; else if ($event.target.id === 'roll_number' && ! edited && $refs.local) $refs.local.value = $event.target.value.trim()">
         @csrf
 
         <div>
@@ -29,11 +29,32 @@
             </div>
         </div>
 
-        <div>
-            <x-input-label for="email" :value="__('Email')" />
-            <x-text-input id="email" class="mt-1 block w-full" type="email" name="email" :value="old('email')" required autocomplete="username" placeholder="you@college.edu" />
-            <x-input-error :messages="$errors->get('email')" class="mt-2" />
-        </div>
+        @if ($emailDomains)
+            <div>
+                <x-input-label for="email_local" :value="__('College email')" />
+                <div class="mt-1 flex items-stretch">
+                    <x-text-input id="email_local" class="block w-full min-w-0 rounded-r-none" type="text" name="email_local" x-ref="local" :value="old('email_local')" required autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="roll number" />
+                    @if (count($emailDomains) === 1)
+                        <span class="inline-flex items-center rounded-r-lg border border-l-0 border-slate-300 bg-slate-50 px-3 text-sm text-slate-600">{{ '@'.$emailDomains[0] }}</span>
+                        <input type="hidden" name="email_domain" value="{{ $emailDomains[0] }}">
+                    @else
+                        <select id="email_domain" name="email_domain" class="rounded-r-lg border border-l-0 border-slate-300 bg-slate-50 text-sm text-slate-600" aria-label="Email domain">
+                            @foreach ($emailDomains as $d)
+                                <option value="{{ $d }}" @selected(old('email_domain') === $d)>{{ '@'.$d }}</option>
+                            @endforeach
+                        </select>
+                    @endif
+                </div>
+                <p class="mt-1 text-xs text-slate-500">Type your roll number; the college address is added for you.</p>
+                <x-input-error :messages="$errors->get('email')" class="mt-2" />
+            </div>
+        @else
+            <div>
+                <x-input-label for="email" :value="__('Email')" />
+                <x-text-input id="email" class="mt-1 block w-full" type="email" name="email" :value="old('email')" required autocomplete="username" placeholder="you@college.edu" />
+                <x-input-error :messages="$errors->get('email')" class="mt-2" />
+            </div>
+        @endif
 
         <div class="grid gap-5 sm:grid-cols-2">
             <div>
