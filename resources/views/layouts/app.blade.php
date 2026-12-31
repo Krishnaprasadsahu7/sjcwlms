@@ -82,19 +82,17 @@
                         <span class="flex items-center gap-2"><x-brand-logo surface="#FFFFFF" height="h-9" square="w-9" /><span class="font-display font-bold text-ink">{{ $college }}</span></span>
                         <button type="button" @click="menu = false" class="rounded-lg p-2 text-slate-500 hover:bg-slate-100" aria-label="Close menu"><x-icon name="x" /></button>
                     </div>
+                    <x-user-chip />
                     @include('layouts.navigation')
                 </div>
             </div>
 
             <div class="relative mx-auto {{ $wide ? 'max-w-[1600px]' : 'max-w-7xl' }} px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-                @unless ($wide)
-                    <x-profile-banner />
-                @endunless
-
-                <div class="{{ $wide ? '' : 'mt-6 grid gap-6 lg:grid-cols-[250px_minmax(0,1fr)]' }}">
+                <div class="{{ $wide ? '' : 'grid gap-6 lg:grid-cols-[250px_minmax(0,1fr)]' }}">
                     @unless ($wide)
                         <aside class="hidden lg:block">
                             <div class="card sticky top-24 p-3">
+                                <x-user-chip />
                                 @include('layouts.navigation')
                             </div>
                         </aside>
